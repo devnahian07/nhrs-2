@@ -317,10 +317,13 @@
   <div class="section-card-body">
     {% if pending_pharmacists %}
       <p class="form-help mb-3">
-        Pharmacy owners register themselves on the NHRS Pharmacy site. Approving the owner also approves their pharmacy;
-        they can then sign in, list their stock and prices and serve patients.
+        Pharmacy owners register themselves on the NHRS Pharmacy site with their licensing documents. A pharmacy can be approved
+        only when all six Model Pharmacy requirements (air conditioning, cold chain, Grade-A pharmacist, DGDA drug licence,
+        business &amp; tax documents, pharmacist contract) are verified. Approving the owner also approves their pharmacy.
       </p>
+      {% from "_compliance.html" import checklist with context %}
       {% for p in pending_pharmacists %}
+        {% set ready = p.center is not none and p.center.compliance_complete %}
         <article class="pending-doctor" id="pending-pharmacy-{{ p.id }}" aria-labelledby="pending-pharmacy-{{ p.id }}-name">
           <div class="pending-doctor-head">
             <div class="d-flex align-items-start gap-3 min-w-0">
@@ -330,17 +333,33 @@
                 <div class="d-flex flex-wrap gap-2 mt-1">
                   <span class="badge-pending"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting approval</span>
                   {% if p.center and p.center.is_approved %}<span class="badge-approved">Pharmacy already approved</span>{% endif %}
+                  {% if p.center and p.center.is_pharmacy %}
+                    <span class="{{ 'badge-verified' if ready else 'badge-soft' }}">{{ p.center.compliance.verified_count if p.center.compliance else 0 }}/6 requirements verified</span>
+                  {% endif %}
                 </div>
               </div>
             </div>
-            <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=p.id) }}" class="inline-form" data-live-form
-                  data-confirm="Approve {{ p.full_name }}{% if p.center %} and {{ p.center.name }}{% endif %}?">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#pending-pharmacies">
-              <button type="submit" class="btn btn-teal u-press" aria-label="Approve {{ p.full_name }}">
-                <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Approve
-              </button>
-            </form>
+            <div class="d-flex flex-wrap gap-2">
+              {% if p.center and p.center.is_pharmacy %}
+                <a class="btn {{ 'btn-soft' if ready else 'btn-teal' }} u-press" href="{{ url_for('admin_pharmacy_compliance', center_id=p.center.id) }}">
+                  <i class="fa-solid fa-list-check me-1" aria-hidden="true"></i>Review &amp; verify documents
+                </a>
+              {% endif %}
+              {% if ready %}
+                <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=p.id) }}" class="inline-form" data-live-form
+                      data-confirm="Approve {{ p.full_name }}{% if p.center %} and {{ p.center.name }}{% endif %}?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#pending-pharmacies">
+                  <button type="submit" class="btn btn-teal u-press" aria-label="Approve {{ p.full_name }}">
+                    <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Approve
+                  </button>
+                </form>
+              {% else %}
+                <button type="button" class="btn btn-teal" disabled title="All six requirements must be verified first">
+                  <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Approve
+                </button>
+              {% endif %}
+            </div>
           </div>
           <dl class="kv-list pending-facts">
             <dt>Owner</dt>
@@ -356,6 +375,9 @@
             <dt>Registered</dt>
             <dd>{{ p.created_at|dt }}</dd>
           </dl>
+          {% if p.center and p.center.is_pharmacy %}
+            {{ checklist(p.center.compliance.requirement_rows() if p.center.compliance else empty_compliance_rows(), 'admin_pharmacy_document', {'center_id': p.center.id}, true) }}
+          {% endif %}
         </article>
       {% endfor %}
     {% else %}
@@ -409,6 +431,12 @@
                     <td>
                       <div class="fw-semibold">{{ c.name }}</div>
                       <div class="cell-sub">Added {{ c.created_at|date_only }}{% if is_own %} &middot; your facility{% endif %}</div>
+                      {% if c.is_pharmacy %}
+                        <a class="cell-sub d-inline-flex align-items-center gap-1" href="{{ url_for('admin_pharmacy_compliance', center_id=c.id) }}">
+                          <i class="fa-solid {{ 'fa-shield-halved text-success' if c.compliance_complete else 'fa-triangle-exclamation text-warning' }}" aria-hidden="true"></i>
+                          Licensing: {{ c.compliance.verified_count if c.compliance else 0 }}/6 verified
+                        </a>
+                      {% endif %}
                     </td>
                     <td>{{ c.address }}</td>
                     <td>

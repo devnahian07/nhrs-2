@@ -3,19 +3,21 @@
 {% block title %}Register your Pharmacy{% endblock %}
 
 {% block content %}
-<div class="shop-auth is-wide u-rise-in">
+{% from "_compliance.html" import compliance_fields with context %}
+<div class="shop-auth is-wider u-rise-in">
   <div class="shop-auth-head">
     <span class="shop-brand-icon" aria-hidden="true"><i class="fa-solid fa-shop"></i></span>
     <h1 class="page-title h3 mb-1">Register your pharmacy</h1>
     <p class="page-subtitle mb-0">
       Open your own shop on NHRS: list your medicines and surgical items with prices, serve patients from their verified
-      prescriptions and send itemised bills to their NHRS app. An administrator approves every new pharmacy before it can sign in.
+      prescriptions and send itemised bills to their NHRS app. Only <strong>Model Pharmacies</strong> that meet all six licensing
+      requirements below are approved: the NHRS administrator checks every document before your pharmacy can sign in.
     </p>
   </div>
 
   <section class="section-card">
     <div class="section-card-body">
-      <form method="post" action="{{ url_for('pharmacy_register') }}" data-submit-once novalidate>
+      <form method="post" action="{{ url_for('pharmacy_register') }}" enctype="multipart/form-data" data-submit-once novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-section">
@@ -62,6 +64,14 @@
               <input class="form-control" id="confirm_password" name="confirm_password" type="password" maxlength="128" autocomplete="new-password" required>
             </div>
           </div>
+        </div>
+
+        <div class="form-section">
+          <h2 class="form-section-title"><i class="fa-solid fa-certificate me-1" aria-hidden="true"></i>Model Pharmacy requirements</h2>
+          <p class="form-section-hint">
+            All six are required for approval. Attach clear scans or photos (PDF, JPG or PNG; up to {{ max_upload_mb }} MB for all files together).
+          </p>
+          {{ compliance_fields(compliance_form, degrees, documents, true) }}
         </div>
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">

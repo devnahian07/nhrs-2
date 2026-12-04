@@ -25,10 +25,11 @@
       {% if shop_staff %}
         <ul class="navbar-nav me-auto mb-2 mb-lg-0 nhrs-nav-links">
           {% for ep, label, icon, matches in [
-               ('pharmacy_home', 'Overview', 'fa-store', ('pharmacy_home',)),
+               ('pharmacy_home', 'Dashboard', 'fa-gauge-high', ('pharmacy_home',)),
                ('pharmacy_counter', 'Counter', 'fa-cash-register', ('pharmacy_counter',)),
                ('pharmacy_inventory', 'Inventory', 'fa-boxes-stacked', ('pharmacy_inventory', 'pharmacy_product')),
                ('pharmacy_bills', 'Bills', 'fa-file-invoice-dollar', ('pharmacy_bills', 'pharmacy_bill')),
+               ('pharmacy_compliance', 'Licence', 'fa-certificate', ('pharmacy_compliance',)),
              ] %}
             {% set is_active = endpoint in matches %}
             <li class="nav-item">

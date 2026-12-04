@@ -1,0 +1,144 @@
+{#- Model Pharmacy licensing macros. Import with:
+      {% from "_compliance.html" import checklist, compliance_fields with context %}
+    checklist(rows, doc_endpoint=None, doc_args={}, compact=False)
+        rows = PharmacyCompliance.requirement_rows(); doc_endpoint opens a document by kind.
+    compliance_fields(form, degrees, documents, signup, compliance=None, doc_endpoint=None, doc_args={})
+        The six requirement fieldsets (sign-up: all required; admin review: uploads optional). -#}
+
+{% set status_badge = {'verified': 'badge-verified', 'awaiting': 'badge-pending', 'missing': 'badge-revoked', 'expired': 'badge-tampered'} %}
+{% set status_icon = {'verified': 'fa-circle-check', 'awaiting': 'fa-hourglass-half', 'missing': 'fa-circle-xmark', 'expired': 'fa-calendar-xmark'} %}
+
+{% macro checklist(rows, doc_endpoint=None, doc_args={}, compact=False) -%}
+<ul class="compliance-list{% if compact %} is-compact{% endif %}">
+  {% for row in rows %}
+    <li class="compliance-item is-{{ row.status }}">
+      <span class="compliance-icon" aria-hidden="true"><i class="fa-solid {{ row.icon }}"></i></span>
+      <div class="compliance-body">
+        <div class="compliance-head">
+          <span class="compliance-label">{{ loop.index }}. {{ row.label }}</span>
+          <span class="{{ status_badge[row.status] }}"><i class="fa-solid {{ status_icon[row.status] }}" aria-hidden="true"></i>{{ row.status_label }}</span>
+        </div>
+        {% if not compact %}<div class="compliance-desc">{{ row.description }}</div>{% endif %}
+        <div class="compliance-detail">{{ row.detail }}</div>
+        {% if row.documents %}
+          <div class="compliance-docs">
+            {% for kind, label, present in row.documents %}
+              {% if present and doc_endpoint %}
+                <a class="doc-chip" href="{{ url_for(doc_endpoint, kind=kind, **doc_args) }}" target="_blank" rel="noopener">
+                  <i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{ label }}
+                </a>
+              {% elif present %}
+                <span class="doc-chip"><i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{ label }}</span>
+              {% else %}
+                <span class="doc-chip is-missing"><i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i>{{ label }}: not uploaded</span>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro _file_input(kind, documents, signup, compliance, doc_endpoint, doc_args) -%}
+  {% set label = documents[kind][0] %}
+  <label class="form-label" for="doc_{{ kind }}">{{ label }}{% if signup %} <span class="required-mark">*</span>{% endif %}</label>
+  <input class="form-control" id="doc_{{ kind }}" name="doc_{{ kind }}" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"{% if signup %} required{% endif %}>
+  <div class="form-help">
+    PDF, JPG or PNG.
+    {% if compliance and compliance.document_path(kind) %}
+      {% if doc_endpoint %}<a href="{{ url_for(doc_endpoint, kind=kind, **doc_args) }}" target="_blank" rel="noopener">Open current file</a>{% else %}A file is on record{% endif %}; upload a new one only to replace it.
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro compliance_fields(form, degrees, documents, signup, compliance=None, doc_endpoint=None, doc_args={}) -%}
+{% set req = ' <span class="required-mark">*</span>'|safe if signup else '' %}
+<div class="requirement-grid">
+  <fieldset class="requirement-card">
+    <legend class="requirement-title"><span class="requirement-no">1</span><i class="fa-solid fa-snowflake" aria-hidden="true"></i>Air conditioning</legend>
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="has_air_conditioning" name="has_air_conditioning" value="1"{% if form.has_air_conditioning %} checked{% endif %}{% if signup %} required{% endif %}>
+      <label class="form-check-label" for="has_air_conditioning">The sales and storage area is air-conditioned (kept below 25 &deg;C){{ req }}</label>
+    </div>
+    <label class="form-label mt-2" for="air_conditioning_details">Details</label>
+    <input class="form-control" id="air_conditioning_details" name="air_conditioning_details" value="{{ form.air_conditioning_details }}" maxlength="200" placeholder="e.g. 2 split ACs, thermometer on display">
+  </fieldset>
+
+  <fieldset class="requirement-card">
+    <legend class="requirement-title"><span class="requirement-no">2</span><i class="fa-solid fa-temperature-low" aria-hidden="true"></i>Cold chain management</legend>
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="has_cold_chain" name="has_cold_chain" value="1"{% if form.has_cold_chain %} checked{% endif %}{% if signup %} required{% endif %}>
+      <label class="form-check-label" for="has_cold_chain">Pharmaceutical refrigerator at 2-8 &deg;C with a daily temperature log{{ req }}</label>
+    </div>
+    <label class="form-label mt-2" for="cold_chain_details">Details</label>
+    <input class="form-control" id="cold_chain_details" name="cold_chain_details" value="{{ form.cold_chain_details }}" maxlength="200" placeholder="e.g. 300 L medical fridge, data logger, backup generator">
+  </fieldset>
+
+  <fieldset class="requirement-card is-wide">
+    <legend class="requirement-title"><span class="requirement-no">3</span><i class="fa-solid fa-user-graduate" aria-hidden="true"></i>Grade-A pharmacist</legend>
+    <p class="form-help mt-0">A Model Pharmacy must employ at least one full-time Grade-A pharmacist: a university graduate with a B.Pharm degree registered with the Pharmacy Council of Bangladesh (PCB).</p>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label" for="pharmacist_name">Pharmacist's full name{{ req }}</label>
+        <input class="form-control" id="pharmacist_name" name="pharmacist_name" value="{{ form.pharmacist_name }}" maxlength="100"{% if signup %} required{% endif %}>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="pcb_registration_number">PCB registration no. (A register){{ req }}</label>
+        <input class="form-control mono" id="pcb_registration_number" name="pcb_registration_number" value="{{ form.pcb_registration_number }}" maxlength="30" placeholder="A-12345"{% if signup %} required{% endif %}>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="pharmacist_degree">Degree{{ req }}</label>
+        <select class="form-select" id="pharmacist_degree" name="pharmacist_degree">
+          {% for degree in degrees %}<option value="{{ degree }}"{% if form.pharmacist_degree == degree %} selected{% endif %}>{{ degree }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label" for="pharmacist_university">University{{ req }}</label>
+        <input class="form-control" id="pharmacist_university" name="pharmacist_university" value="{{ form.pharmacist_university }}" maxlength="150" placeholder="e.g. University of Dhaka"{% if signup %} required{% endif %}>
+      </div>
+      <div class="col-12">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="pharmacist_full_time" name="pharmacist_full_time" value="1"{% if form.pharmacist_full_time %} checked{% endif %}{% if signup %} required{% endif %}>
+          <label class="form-check-label" for="pharmacist_full_time">Employed full-time at this pharmacy{{ req }}</label>
+        </div>
+      </div>
+      <div class="col-12">{{ _file_input('pharmacist_certificate', documents, signup, compliance, doc_endpoint, doc_args) }}</div>
+    </div>
+  </fieldset>
+
+  <fieldset class="requirement-card">
+    <legend class="requirement-title"><span class="requirement-no">4</span><i class="fa-solid fa-file-shield" aria-hidden="true"></i>DGDA drug licence</legend>
+    <label class="form-label" for="dgda_license_number">Drug licence number{{ req }}</label>
+    <input class="form-control mono" id="dgda_license_number" name="dgda_license_number" value="{{ form.dgda_license_number }}" maxlength="60" placeholder="e.g. DC-12345"{% if signup %} required{% endif %}>
+    <label class="form-label mt-2" for="dgda_license_expiry">Valid until{{ req }}</label>
+    <input class="form-control" id="dgda_license_expiry" name="dgda_license_expiry" type="date" value="{{ form.dgda_license_expiry }}"{% if signup %} required{% endif %}>
+    <div class="mt-2">{{ _file_input('dgda_license', documents, signup, compliance, doc_endpoint, doc_args) }}</div>
+  </fieldset>
+
+  <fieldset class="requirement-card">
+    <legend class="requirement-title"><span class="requirement-no">5</span><i class="fa-solid fa-briefcase" aria-hidden="true"></i>Business &amp; tax documents</legend>
+    <label class="form-label" for="trade_license_number">Trade licence number{{ req }}</label>
+    <input class="form-control mono" id="trade_license_number" name="trade_license_number" value="{{ form.trade_license_number }}" maxlength="60"{% if signup %} required{% endif %}>
+    <div class="row g-2 mt-0">
+      <div class="col-sm-6">
+        <label class="form-label" for="tin_number">e-TIN (12 digits){{ req }}</label>
+        <input class="form-control mono" id="tin_number" name="tin_number" value="{{ form.tin_number }}" maxlength="12" inputmode="numeric" pattern="\d{12}"{% if signup %} required{% endif %}>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="bin_number">VAT BIN (optional)</label>
+        <input class="form-control mono" id="bin_number" name="bin_number" value="{{ form.bin_number }}" maxlength="13" inputmode="numeric">
+      </div>
+    </div>
+    <div class="mt-2">{{ _file_input('business', documents, signup, compliance, doc_endpoint, doc_args) }}</div>
+  </fieldset>
+
+  <fieldset class="requirement-card">
+    <legend class="requirement-title"><span class="requirement-no">6</span><i class="fa-solid fa-file-signature" aria-hidden="true"></i>Pharmacist contract</legend>
+    <label class="form-label" for="contract_start_date">Contract start date{{ req }}</label>
+    <input class="form-control" id="contract_start_date" name="contract_start_date" type="date" value="{{ form.contract_start_date }}"{% if signup %} required{% endif %}>
+    <div class="mt-2">{{ _file_input('pharmacist_contract', documents, signup, compliance, doc_endpoint, doc_args) }}</div>
+  </fieldset>
+</div>
+{%- endmacro %}

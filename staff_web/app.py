@@ -3246,7 +3246,8 @@ def admin_create_center():
 
     Form fields: csrf_token, name (3-150 chars, unique), center_type ('medical_center' |
     'diagnostic_center' | 'pharmacy'), address (5-255 chars), phone (optional), email
-    (optional), is_approved ('1'). Success: flash + 302 to admin_approvals; errors:
+    (optional), is_approved ('1'; ignored for a pharmacy, which always starts pending and is sent
+    to its licensing review page). Success: flash + 302 to admin_approvals; errors:
     admin_approvals.html with 400 and the values kept (center_form, open_form='center').
     """
     db = get_db()
@@ -3271,6 +3272,10 @@ def admin_create_center():
         _flash_errors(errors)
         return _render_admin_approvals(center_form=form, status_code=400, open_form="center")
 
+    pharmacy_needs_review = form["center_type"] == "pharmacy"
+    if pharmacy_needs_review:
+        # A pharmacy is approved only after its six licensing requirements are verified.
+        form["is_approved"] = False
     center = MedicalCenter(
         name=form["name"],
         center_type=form["center_type"],
@@ -3281,6 +3286,13 @@ def admin_create_center():
     )
     db.add(center)
     db.commit()
+    if pharmacy_needs_review:
+        flash(
+            f"Pharmacy '{center.name}' created (pending). Enter and verify its six Model Pharmacy licensing "
+            "requirements below, then approve it.",
+            "success",
+        )
+        return redirect(url_for("admin_pharmacy_compliance", center_id=center.id))
     flash(
         f"{center.center_type_label} '{center.name}' created"
         + (" and approved." if center.is_approved else " (pending approval)."),
@@ -3393,6 +3405,9 @@ def admin_create_staff():
 def toggle_approval(target_type, target_id):
     """Approve / revoke a facility ('center') or a staff account ('staff'); any other type -> 404.
 
+    A pharmacy (or the owner of a pending pharmacy) is approved only when all six Model Pharmacy
+    licensing requirements are verified (otherwise the request is refused with the open items).
+
     Form fields: csrf_token, next (optional safe relative URL; default admin_approvals).
     An admin can never revoke their own account (nor the facility their own account belongs to).
     Unknown id -> 404. Always 302.
@@ -3407,6 +3422,13 @@ def toggle_approval(target_type, target_id):
         center = _get_or_404(MedicalCenter, target_id, f"Facility #{target_id} was not found.")
         if center.is_approved and admin.center_id == center.id:
             flash("You cannot revoke the facility your own administrator account is linked to.", "danger")
+            return redirect(target)
+        if not center.is_approved and not center.compliance_complete:
+            flash(
+                f"{center.name} cannot be approved yet: every Model Pharmacy requirement must be submitted and "
+                f"verified first (open: {', '.join(center.compliance_problems)}). Open its licensing review.",
+                "danger",
+            )
             return redirect(target)
         center.is_approved = not center.is_approved
         db.commit()
@@ -3424,6 +3446,20 @@ def toggle_approval(target_type, target_id):
     member = _get_or_404(Staff, target_id, f"Staff account #{target_id} was not found.")
     if member.id == admin.id:
         flash("You cannot revoke your own administrator account.", "danger")
+        return redirect(target)
+    if (
+        not member.is_approved
+        and member.role == "pharmacist"
+        and member.center is not None
+        and member.center.is_pharmacy
+        and not member.center.is_approved
+        and not member.center.compliance_complete
+    ):
+        flash(
+            f"{member.full_name} cannot be approved yet: {member.center.name} has not met every Model Pharmacy "
+            f"requirement (open: {', '.join(member.center.compliance_problems)}). Review its licensing documents first.",
+            "danger",
+        )
         return redirect(target)
     member.is_approved = not member.is_approved
     approved_pharmacy = None

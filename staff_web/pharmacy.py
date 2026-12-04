@@ -1,7 +1,8 @@
 """NHRS Pharmacy site: a separate, shop-style portal for pharmacy owners (mounted under /pharmacy/).
 
-Each pharmacy owner signs up (pharmacy + owner account, both pending until an administrator
-approves them), then runs their own shop:
+Each pharmacy owner signs up (pharmacy + owner account + the six Model Pharmacy licensing
+requirements with their documents, all pending until an administrator verifies every requirement
+and approves them - see staff_web/compliance.py), then runs their own shop:
 
 * Inventory - their own catalogue of medicines, surgical items, devices ... with a price label
   per item, stock levels, reorder levels and a full stock-movement log (opening, restock, sale,
@@ -11,6 +12,8 @@ approves them), then runs their own shop:
   over-the-counter items) in a cart and checks out. Checkout creates a PharmacyBill, takes the
   items out of stock, marks the prescribed medicines as dispensed (only when the prescription
   still verifies against the blockchain) - and the bill appears in the patient's mobile app.
+  The same "Serve a patient" workspace is built into the shop overview (dashboard), so a sale can
+  be made without leaving it.
 * Bills - every sale with paid / unpaid status (patients pay at the counter).
 
 Every query is scoped to the signed-in owner's pharmacy (g.staff.center_id), so a pharmacy can
@@ -33,16 +36,27 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
 from shared.database import utcnow
+from staff_web.compliance import (
+    apply_compliance_form,
+    blank_compliance_form,
+    parse_compliance_form,
+    register_compliance_routes,
+    remove_files,
+    store_documents,
+)
 from shared.models import (
     BILL_STATUSES,
     PAYMENT_METHOD_LABELS,
     PAYMENT_METHODS,
+    PHARMACIST_DEGREES,
+    PHARMACY_DOCUMENTS,
     PRODUCT_CATEGORIES,
     PRODUCT_CATEGORY_LABELS,
     MedicalCenter,
     Patient,
     PharmacyBill,
     PharmacyBillItem,
+    PharmacyCompliance,
     PharmacyProduct,
     PrescriptionItem,
     Staff,
@@ -202,26 +216,44 @@ def register_pharmacy_site(app, core) -> None:
     def _blank_signup_form() -> dict:
         return {"pharmacy_name": "", "address": "", "phone": "", "email": "", "full_name": "", "username": ""}
 
+    def _render_register(form: dict, compliance_form: dict, status_code: int = 200):
+        return (
+            render_template(
+                "pharmacy_register.html",
+                form=form,
+                compliance_form=compliance_form,
+                degrees=PHARMACIST_DEGREES,
+                documents=PHARMACY_DOCUMENTS,
+                min_password_length=core.MIN_PASSWORD_LENGTH,
+                max_upload_mb=core.MAX_UPLOAD_MB,
+            ),
+            status_code,
+        )
+
     @app.route("/pharmacy/register", methods=["GET", "POST"])
     def pharmacy_register():
-        """Pharmacy owner self-registration (pharmacy_register.html; errors -> 400).
+        """Pharmacy owner self-registration (pharmacy_register.html, multipart; errors -> 400).
 
         Context: form (dict: pharmacy_name, address, phone, email, full_name, username),
-        min_password_length (int).
-        Form: csrf_token, the fields above, password, confirm_password.
+        compliance_form (dict: see staff_web.compliance.TEXT_FIELDS / BOOL_FIELDS), degrees,
+        documents (PHARMACY_DOCUMENTS), min_password_length, max_upload_mb.
+        Form: csrf_token, the fields above, password, confirm_password, the six licensing
+        requirements (has_air_conditioning, has_cold_chain, pharmacist_*, pcb_registration_number,
+        dgda_license_*, trade_license_number, tin_number, bin_number, contract_start_date) and the
+        four documents doc_dgda_license, doc_business, doc_pharmacist_certificate,
+        doc_pharmacist_contract (PDF / JPG / PNG).
         Success: MedicalCenter(center_type='pharmacy', is_approved=False) + Staff(role='pharmacist',
-        is_approved=False) in one commit; the administrator approves the owner (which also approves
-        the pharmacy) on the Approvals page. Flash + 302 to pharmacy_login.
+        is_approved=False) + PharmacyCompliance (nothing verified yet) in one commit; the
+        administrator verifies the six requirements and approves on the Approvals page. Flash + 302
+        to pharmacy_login.
         """
         if request.method == "GET":
-            return render_template(
-                "pharmacy_register.html", form=_blank_signup_form(), min_password_length=core.MIN_PASSWORD_LENGTH
-            )
+            return _render_register(_blank_signup_form(), blank_compliance_form())
         db = get_db()
         form = {key: core._form_value(key) for key in _blank_signup_form()}
         password = request.form.get("password", "") or ""
         confirm = request.form.get("confirm_password", "") or ""
-        errors: List[str] = []
+        compliance_form, documents, errors = parse_compliance_form(core, signup=True)
         if not (2 <= len(form["pharmacy_name"]) <= 150):
             errors.append("Pharmacy name must be 2-150 characters.")
         if not (5 <= len(form["address"]) <= 255):
@@ -244,10 +276,7 @@ def register_pharmacy_site(app, core) -> None:
             errors.append("Password and confirmation do not match.")
         if errors:
             core._flash_errors(errors)
-            return (
-                render_template("pharmacy_register.html", form=form, min_password_length=core.MIN_PASSWORD_LENGTH),
-                400,
-            )
+            return _render_register(form, compliance_form, 400)
 
         pharmacy = MedicalCenter(
             name=form["pharmacy_name"],
@@ -265,19 +294,27 @@ def register_pharmacy_site(app, core) -> None:
             center=pharmacy,
             is_approved=False,
         )
-        db.add_all([pharmacy, owner])
+        compliance = PharmacyCompliance(center=pharmacy)
+        apply_compliance_form(compliance, compliance_form)
+        db.add_all([pharmacy, owner, compliance])
+        written = []
         try:
+            db.flush()
+            written = store_documents(compliance, pharmacy.id, documents)
             db.commit()
         except IntegrityError:
             db.rollback()
+            remove_files(written)
             flash("This username was just registered by someone else. Please choose another one.", "danger")
-            return (
-                render_template("pharmacy_register.html", form=form, min_password_length=core.MIN_PASSWORD_LENGTH),
-                400,
-            )
+            return _render_register(form, compliance_form, 400)
+        except Exception:
+            db.rollback()
+            remove_files(written)
+            raise
         flash(
-            f"Thank you, {owner.full_name}. {pharmacy.name} has been submitted for approval. "
-            "You can sign in as soon as the NHRS administrator approves your pharmacy.",
+            f"Thank you, {owner.full_name}. {pharmacy.name} and its licensing documents have been submitted. "
+            "The NHRS administrator verifies all six Model Pharmacy requirements; you can sign in as soon as "
+            "your pharmacy is approved.",
             "success",
         )
         return redirect(url_for("pharmacy_login"))
@@ -287,12 +324,15 @@ def register_pharmacy_site(app, core) -> None:
     @app.route("/pharmacy/")
     @pharmacy_login_required
     def pharmacy_home():
-        """Shop overview (pharmacy_home.html).
+        """Shop overview / dashboard (pharmacy_home.html) with the "Serve a patient" section.
 
+        Query: q (patient NID / Unique ID) and find, exactly as on the counter page.
         Context: pharmacy (MedicalCenter), kpis (ViewData: sales_today_paisa, bills_today,
         unpaid_paisa, unpaid_bills, products, low_stock, out_of_stock, units_in_stock,
         stock_value_paisa), recent_bills (list[PharmacyBill], 8 newest), low_stock_products
-        (list[PharmacyProduct], up to 8: out of stock first).
+        (list[PharmacyProduct], up to 8: out of stock first), compliance (PharmacyCompliance),
+        dgda_days_left (int | None), plus every key of _serve_context() with
+        serve_endpoint='pharmacy_home'.
         """
         db = get_db()
         pharmacy = g.pharmacy
@@ -328,8 +368,16 @@ def register_pharmacy_site(app, core) -> None:
             (p for p in products if p.is_low_stock or p.is_out_of_stock),
             key=lambda p: (p.stock_quantity > 0, p.stock_quantity, p.name.lower()),
         )[:8]
+        compliance = pharmacy.compliance
+        expiry = compliance.dgda_expiry_date if compliance is not None else None
         return render_template(
-            "pharmacy_home.html", pharmacy=pharmacy, kpis=kpis, recent_bills=recent_bills, low_stock_products=low
+            "pharmacy_home.html",
+            kpis=kpis,
+            recent_bills=recent_bills,
+            low_stock_products=low,
+            compliance=compliance,
+            dgda_days_left=(expiry - utcnow().date()).days if expiry is not None else None,
+            **_serve_context(db, "pharmacy_home"),
         )
 
     # ------------------------------------------------------------------ inventory
@@ -737,8 +785,15 @@ def register_pharmacy_site(app, core) -> None:
         patient_id = core._parse_int(request.form.get("patient_id"))
         return db.get(Patient, patient_id) if patient_id is not None else None
 
+    def _serve_endpoint() -> str:
+        """Where the serve forms came from: the dashboard (origin=home) or the counter page."""
+        return "pharmacy_home" if request.form.get("origin") == "home" else "pharmacy_counter"
+
     def _counter_url(patient: Optional[Patient], **extra) -> str:
-        return url_for("pharmacy_counter", q=patient.health_id if patient else None, **extra)
+        endpoint = _serve_endpoint()
+        if endpoint == "pharmacy_home":
+            extra.setdefault("_anchor", "serve")
+        return url_for(endpoint, q=patient.health_id if patient else None, **extra)
 
     def _suggestions(products: List[PharmacyProduct], medicine_name: str) -> List[PharmacyProduct]:
         """Catalogue products that look like the prescribed medicine (best matches first)."""
@@ -756,13 +811,13 @@ def register_pharmacy_site(app, core) -> None:
         scored.sort(key=lambda row: (-row[0], not row[1], row[2]))
         return [row[3] for row in scored[:6]]
 
-    @app.route("/pharmacy/counter")
-    @pharmacy_login_required
-    def pharmacy_counter():
-        """Serve a patient (pharmacy_counter.html).
+    def _serve_context(db, serve_endpoint: str) -> dict:
+        """Everything the "Serve a patient" workspace (_pharmacy_serve.html) needs.
 
         Query: q (patient NID / Unique ID), find (catalogue search for extra items).
-        Context: query, find, patient (Patient | None), not_found (bool),
+        Keys: pharmacy, serve_endpoint ('pharmacy_counter' | 'pharmacy_home'), serve_origin
+        ('counter' | 'home', posted back by every form so redirects return to the same page),
+        query, find, patient (Patient | None), not_found (bool),
         prescriptions (list[ViewData] from _pharmacy_prescriptions: record, items, verified,
             integrity_label, doctor, dispensed_count, pending_count, all_dispensed),
         suggestions (dict prescription_item.id -> list[PharmacyProduct]) for undispensed items,
@@ -770,9 +825,8 @@ def register_pharmacy_site(app, core) -> None:
         catalog (list[PharmacyProduct]): active products (for the add-item select),
         find_results (list[PharmacyProduct]), cart (ViewData: lines [key, product, rx, quantity,
             line_total, problems], subtotal, count, has_problems),
-        payment_methods (dict), recent_bills (list[PharmacyBill]: this patient's bills here).
+        payment_methods (dict), patient_bills (list[PharmacyBill]: this patient's bills here).
         """
-        db = get_db()
         query = core._clean(request.args.get("q"), 50)
         find = core._clean(request.args.get("find"), 80)
         patient = None
@@ -817,9 +871,10 @@ def register_pharmacy_site(app, core) -> None:
                         for p in catalog
                         if needle in f"{p.name} {p.generic_name or ''} {p.manufacturer or ''} {p.sku or ''}".lower()
                     ][:20]
-        return render_template(
-            "pharmacy_counter.html",
+        return dict(
             pharmacy=g.pharmacy,
+            serve_endpoint=serve_endpoint,
+            serve_origin="home" if serve_endpoint == "pharmacy_home" else "counter",
             query=query,
             find=find,
             patient=patient,
@@ -831,8 +886,14 @@ def register_pharmacy_site(app, core) -> None:
             find_results=find_results,
             cart=cart,
             payment_methods=PAYMENT_METHOD_LABELS,
-            recent_bills=recent_bills,
+            patient_bills=recent_bills,
         )
+
+    @app.route("/pharmacy/counter")
+    @pharmacy_login_required
+    def pharmacy_counter():
+        """Serve a patient on a page of its own (pharmacy_counter.html; context: _serve_context())."""
+        return render_template("pharmacy_counter.html", **_serve_context(get_db(), "pharmacy_counter"))
 
     @app.route("/pharmacy/counter/cart/add", methods=["POST"])
     @pharmacy_login_required
@@ -843,7 +904,7 @@ def register_pharmacy_site(app, core) -> None:
         patient = _patient_from_form(db)
         if patient is None:
             flash("Look up the patient first.", "warning")
-            return redirect(url_for("pharmacy_counter"))
+            return redirect(_counter_url(None))
         target = _counter_url(patient, find=core._clean(request.form.get("find"), 80) or None)
         product_id = core._parse_int(request.form.get("product_id"))
         product = db.get(PharmacyProduct, product_id) if product_id is not None else None
@@ -907,7 +968,7 @@ def register_pharmacy_site(app, core) -> None:
         db = get_db()
         patient = _patient_from_form(db)
         if patient is None:
-            return redirect(url_for("pharmacy_counter"))
+            return redirect(_counter_url(None))
         key = core._clean(request.form.get("key"), 20)
         quantity = core._parse_int(request.form.get("quantity"))
         lines = _cart_lines(patient.id)
@@ -950,7 +1011,7 @@ def register_pharmacy_site(app, core) -> None:
         patient = _patient_from_form(db)
         if patient is None:
             flash("Look up the patient first.", "warning")
-            return redirect(url_for("pharmacy_counter"))
+            return redirect(_counter_url(None))
         target = _counter_url(patient)
         cart = _resolve_cart(db, patient)
         if not cart["lines"]:
@@ -1149,3 +1210,5 @@ def register_pharmacy_site(app, core) -> None:
     @app.context_processor
     def _pharmacy_globals() -> dict:
         return {"parse_money": parse_money, "taka_string": taka_string}
+
+    register_compliance_routes(app, core, pharmacy_login_required)

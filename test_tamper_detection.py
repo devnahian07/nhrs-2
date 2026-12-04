@@ -58,6 +58,7 @@ from shared.models import (
     Patient,
     PharmacyBill,
     PharmacyBillItem,
+    PharmacyCompliance,
     PharmacyProduct,
     PrescriptionItem,
     Staff,
@@ -264,6 +265,7 @@ class Tracker:
             ).delete(synchronize_session=False)
             db.query(Staff).filter(Staff.id.in_(sids)).delete(synchronize_session=False)
             db.query(Patient).filter(Patient.id.in_(pids)).delete(synchronize_session=False)
+            db.query(PharmacyCompliance).filter(PharmacyCompliance.center_id.in_(cids)).delete(synchronize_session=False)
             db.query(MedicalCenter).filter(MedicalCenter.id.in_(cids)).delete(synchronize_session=False)
             db.commit()
 
@@ -957,8 +959,26 @@ def test_clinical_pipeline(ctx):
                 phone="01900000000",
                 is_approved=True,
             )
-            db.add_all([unapproved, test_pharmacy])
+            # A copy of CarePlus's verified Model Pharmacy licensing (all six requirements met).
+            source = careplus.compliance
+            licensing = PharmacyCompliance(
+                center=test_pharmacy,
+                **{
+                    column.name: getattr(source, column.name)
+                    for column in PharmacyCompliance.__table__.columns
+                    if column.name not in ("id", "center_id", "reviewed_by_id", "created_at", "updated_at")
+                },
+            )
+            unlicensed = MedicalCenter(
+                name=f"Unlicensed Test Pharmacy {rand_hex(6)}",
+                center_type="pharmacy",
+                address="House 2, Test Road, Dhaka",
+                is_approved=False,
+            )
+            db.add_all([unapproved, test_pharmacy, licensing, unlicensed])
             db.flush()
+            tracker.center_ids.add(unlicensed.id)
+            unlicensed_id = unlicensed.id
             revoked = Staff(
                 username=f"test_ph_{rand_hex(6).lower()}",
                 password_hash=hash_password(TEST_PASSWORD),
@@ -998,6 +1018,19 @@ def test_clinical_pipeline(ctx):
         web_post(admin, f"/admin/toggle-approval/center/{test_pharmacy_id}", {})
         with session_scope() as db:
             check("Pharmacy approval restored", db.get(MedicalCenter, test_pharmacy_id).is_approved is True)
+
+        # Model Pharmacy licensing gates (air conditioning, cold chain, Grade-A pharmacist, DGDA
+        # licence, business & tax documents, pharmacist contract).
+        web_post(admin, f"/admin/toggle-approval/center/{unlicensed_id}", {})
+        with session_scope() as db:
+            check("A pharmacy without verified licensing cannot be approved",
+                  db.get(MedicalCenter, unlicensed_id).is_approved is False)
+            db.get(MedicalCenter, test_pharmacy_id).compliance.verified_cold_chain = False
+            db.commit()
+        blocked_licence = web_login(web_app.test_client(), revoked_name, TEST_PASSWORD)
+        check("Un-verifying one requirement (cold chain) blocks the pharmacist's sign-in",
+              blocked_licence.status_code == 403 and b"Cold chain management" in blocked_licence.data,
+              str(blocked_licence.status_code))
     finally:
         if tampered_path is not None and tampered_original is not None:
             tampered_path.write_bytes(tampered_original)

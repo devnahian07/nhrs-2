@@ -1,6 +1,6 @@
 {% extends "pharmacy_base.html" %}
 
-{% block title %}{{ pharmacy.name }} - Overview{% endblock %}
+{% block title %}{{ pharmacy.name }} - Dashboard{% endblock %}
 
 {% block content %}
 <header class="page-header u-rise-in">
@@ -11,11 +11,21 @@
   </div>
   <div class="page-actions">
     <span class="live-pill" title="Figures update automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
-    <a class="btn btn-teal u-press" href="{{ url_for('pharmacy_counter') }}">
+    <a class="btn btn-teal u-press" href="#serve">
       <i class="fa-solid fa-cash-register me-1" aria-hidden="true"></i>Serve a patient
     </a>
   </div>
 </header>
+
+{% if dgda_days_left is not none and dgda_days_left <= dgda_warning_days %}
+  <div class="alert alert-warning d-flex gap-2 align-items-start">
+    <i class="fa-solid fa-calendar-xmark mt-1" aria-hidden="true"></i>
+    <div>
+      Your DGDA drug licence expires {% if dgda_days_left > 0 %}in {{ dgda_days_left }} day{{ '' if dgda_days_left == 1 else 's' }}{% else %}today{% endif %}
+      ({{ compliance.dgda_license_expiry }}). Renew it to keep your Model Pharmacy approval. <a href="{{ url_for('pharmacy_compliance') }}">Licence &amp; compliance</a>
+    </div>
+  </div>
+{% endif %}
 
 <section class="stat-grid is-six mb-4" aria-label="Shop figures" data-live-region="shop-kpis">
   <div class="stat-tile u-hover-lift">
@@ -66,6 +76,18 @@
       <div class="stat-hint"><a href="{{ url_for('pharmacy_inventory', stock='out') }}">Restock now</a></div>
     </div>
   </div>
+</section>
+
+<section class="serve-panel u-rise-in" id="serve" aria-labelledby="serve-title">
+  <div class="serve-panel-head">
+    <span class="serve-panel-icon" aria-hidden="true"><i class="fa-solid fa-cash-register"></i></span>
+    <div class="flex-grow-1">
+      <h2 class="serve-panel-title" id="serve-title">Serve a patient</h2>
+      <p class="serve-panel-sub">Enter the patient's NID or Unique ID, allocate medicines to their verified prescriptions, add other items and complete the sale &mdash; without leaving the dashboard.</p>
+    </div>
+    {% if patient %}<span class="live-pill" title="Prescriptions, stock and cart update automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>{% endif %}
+  </div>
+  {% include "_pharmacy_serve.html" %}
 </section>
 
 <div class="row g-4">
@@ -144,4 +166,23 @@
     </section>
   </div>
 </div>
+
+<section class="section-card u-rise-in mt-4" aria-labelledby="licence-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="licence-title"><i class="fa-solid fa-certificate" aria-hidden="true"></i>Model Pharmacy licence</h2>
+    <div class="section-actions"><a class="btn btn-sm btn-soft" href="{{ url_for('pharmacy_compliance') }}">Details</a></div>
+  </div>
+  <div class="section-card-body">
+    <div class="licence-chips">
+      {% for row in (compliance.requirement_rows() if compliance else []) %}
+        <span class="licence-chip is-{{ row.status }}" title="{{ row.detail }}">
+          <i class="fa-solid {{ 'fa-circle-check' if row.status == 'verified' else 'fa-circle-exclamation' }}" aria-hidden="true"></i>{{ row.label }}
+        </span>
+      {% endfor %}
+    </div>
+    {% if compliance and compliance.dgda_license_expiry %}
+      <p class="small text-secondary mb-0 mt-2">DGDA drug licence {{ compliance.dgda_license_number }} valid until {{ compliance.dgda_license_expiry }}.</p>
+    {% endif %}
+  </div>
+</section>
 {% endblock %}

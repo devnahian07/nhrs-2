@@ -310,8 +310,11 @@ Reload.) The database and uploads are untouched by a code update, and any new sc
 reload.
 
 If the Flutter app changed, also rebuild and upload `patient_web` (step 8b). After the pharmacy-shop
-update you can run `python seed.py` once more: it only adds what is missing (here: the demo catalogue
-of CarePlus Pharmacy with prices and stock) and never changes existing data or passwords.
+and Model Pharmacy licensing updates run `python seed.py` once more: it only adds what is missing (the
+demo catalogue of CarePlus Pharmacy and its six verified licensing requirements with sample documents)
+and never changes existing data or passwords. **Without this step `pharma_rahim` cannot sign in**,
+because a pharmacy now needs verified licensing; other existing pharmacies must be reviewed by the
+administrator (Approvals -> Licensing).
 
 ---
 

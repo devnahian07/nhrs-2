@@ -92,6 +92,66 @@ BILL_STATUS_LABELS = {"unpaid": "Unpaid", "paid": "Paid"}
 PAYMENT_METHODS = ("cash", "card", "mobile_banking")
 PAYMENT_METHOD_LABELS = {"cash": "Cash", "card": "Card", "mobile_banking": "Mobile banking (bKash/Nagad)"}
 
+# Model Pharmacy licensing requirements: ALL six must be submitted by the owner and verified by an
+# administrator before a pharmacy can be approved (and stay approved: see Staff.approval_block_reason).
+# (key, label, Font Awesome icon, what is required)
+PHARMACY_REQUIREMENTS = (
+    (
+        "air_conditioning",
+        "Air conditioning",
+        "fa-snowflake",
+        "The sales and storage area is air-conditioned so medicines are kept below 25 \u00b0C.",
+    ),
+    (
+        "cold_chain",
+        "Cold chain management",
+        "fa-temperature-low",
+        "A pharmaceutical refrigerator (2-8 \u00b0C) with a daily temperature log for insulin, vaccines and "
+        "other cold-chain products.",
+    ),
+    (
+        "grade_a_pharmacist",
+        "Grade-A pharmacist",
+        "fa-user-graduate",
+        "At least one full-time Grade-A pharmacist: a university graduate with a B.Pharm degree, registered "
+        "with the Pharmacy Council of Bangladesh.",
+    ),
+    (
+        "dgda_license",
+        "DGDA drug licence",
+        "fa-file-shield",
+        "A valid drug licence issued by the Directorate General of Drug Administration (DGDA).",
+    ),
+    (
+        "business_documents",
+        "Business & tax documents",
+        "fa-briefcase",
+        "Trade licence and e-TIN certificate (plus the VAT BIN when registered).",
+    ),
+    (
+        "pharmacist_contract",
+        "Pharmacist contract",
+        "fa-file-signature",
+        "A signed employment contract with the Grade-A pharmacist.",
+    ),
+)
+PHARMACY_REQUIREMENT_KEYS = tuple(row[0] for row in PHARMACY_REQUIREMENTS)
+PHARMACY_REQUIREMENT_LABELS = {row[0]: row[1] for row in PHARMACY_REQUIREMENTS}
+# Supporting documents: kind -> (label, the requirement it proves)
+PHARMACY_DOCUMENTS = {
+    "dgda_license": ("DGDA drug licence (copy)", "dgda_license"),
+    "business": ("Trade licence & e-TIN certificate", "business_documents"),
+    "pharmacist_certificate": ("Pharmacist's B.Pharm degree & PCB registration", "grade_a_pharmacist"),
+    "pharmacist_contract": ("Signed pharmacist contract", "pharmacist_contract"),
+}
+PHARMACIST_DEGREES = ("B.Pharm", "B.Pharm (Hons)", "M.Pharm")
+COMPLIANCE_STATUS_LABELS = {
+    "verified": "Verified",
+    "awaiting": "Awaiting verification",
+    "missing": "Missing",
+    "expired": "Expired",
+}
+
 
 def format_taka(paisa: Optional[int]) -> str:
     """12345 -> 'Tk 123.45' written with the Taka sign (amounts are integer paisa to avoid float rounding)."""
@@ -249,10 +309,37 @@ class MedicalCenter(Base):
     staff_members = relationship("Staff", back_populates="center", order_by=lambda: Staff.full_name.asc())
     appointments = relationship("Appointment", back_populates="center")
     chambers = relationship("DoctorChamber", back_populates="center")
+    compliance = relationship(
+        "PharmacyCompliance",
+        back_populates="center",
+        uselist=False,
+        cascade="all, delete-orphan",
+        foreign_keys="PharmacyCompliance.center_id",
+    )
 
     @property
     def center_type_label(self) -> str:
         return CENTER_TYPE_LABELS.get(self.center_type, self.center_type or "")
+
+    @property
+    def is_pharmacy(self) -> bool:
+        return self.center_type == "pharmacy"
+
+    @property
+    def compliance_complete(self) -> bool:
+        """Pharmacies: all six licensing requirements verified (other facility types: always True)."""
+        if not self.is_pharmacy:
+            return True
+        return self.compliance is not None and self.compliance.is_complete
+
+    @property
+    def compliance_problems(self) -> List[str]:
+        """Pharmacies: labels of the requirements that are not verified yet (empty when complete)."""
+        if not self.is_pharmacy:
+            return []
+        if self.compliance is None:
+            return [label for _key, label, _icon, _text in PHARMACY_REQUIREMENTS]
+        return self.compliance.open_requirement_labels
 
     def to_dict(self) -> dict:
         return {
@@ -269,6 +356,175 @@ class MedicalCenter(Base):
 
     def __repr__(self) -> str:
         return f"<MedicalCenter #{self.id} {self.name!r} ({self.center_type})>"
+
+
+# --------------------------------------------------------------------------- PharmacyCompliance
+
+
+class PharmacyCompliance(Base):
+    """Licensing details of a pharmacy (one row per pharmacy) and the administrator's verification.
+
+    A requirement is *submitted* when the owner has provided everything it needs (facts and the
+    supporting document), and *verified* when an administrator has checked it. A pharmacy can only
+    be approved, and its owner can only sign in, while all six requirements are submitted and
+    verified and the DGDA drug licence has not expired.
+    """
+
+    __tablename__ = "pharmacy_compliance"
+
+    id = Column(Integer, primary_key=True, index=True)
+    center_id = Column(Integer, ForeignKey("medical_centers.id"), unique=True, index=True, nullable=False)
+
+    has_air_conditioning = Column(Boolean, default=False, nullable=False)
+    air_conditioning_details = Column(String(200), nullable=True)
+    has_cold_chain = Column(Boolean, default=False, nullable=False)
+    cold_chain_details = Column(String(200), nullable=True)
+
+    pharmacist_name = Column(String(100), nullable=True)
+    pharmacist_degree = Column(String(30), nullable=True)
+    pharmacist_university = Column(String(150), nullable=True)
+    pcb_registration_number = Column(String(30), nullable=True)
+    pharmacist_full_time = Column(Boolean, default=False, nullable=False)
+
+    dgda_license_number = Column(String(60), nullable=True)
+    dgda_license_expiry = Column(String(10), nullable=True)  # YYYY-MM-DD
+
+    trade_license_number = Column(String(60), nullable=True)
+    tin_number = Column(String(12), nullable=True)
+    bin_number = Column(String(13), nullable=True)
+
+    contract_start_date = Column(String(10), nullable=True)  # YYYY-MM-DD
+
+    doc_dgda_license = Column(String(500), nullable=True)
+    doc_business = Column(String(500), nullable=True)
+    doc_pharmacist_certificate = Column(String(500), nullable=True)
+    doc_pharmacist_contract = Column(String(500), nullable=True)
+
+    verified_air_conditioning = Column(Boolean, default=False, nullable=False)
+    verified_cold_chain = Column(Boolean, default=False, nullable=False)
+    verified_grade_a_pharmacist = Column(Boolean, default=False, nullable=False)
+    verified_dgda_license = Column(Boolean, default=False, nullable=False)
+    verified_business_documents = Column(Boolean, default=False, nullable=False)
+    verified_pharmacist_contract = Column(Boolean, default=False, nullable=False)
+
+    review_note = Column(String(500), nullable=True)
+    reviewed_by_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    center = relationship("MedicalCenter", back_populates="compliance", foreign_keys=[center_id])
+    reviewed_by = relationship("Staff", foreign_keys=[reviewed_by_id])
+
+    def document_path(self, kind: str) -> Optional[str]:
+        return getattr(self, f"doc_{kind}", None) if kind in PHARMACY_DOCUMENTS else None
+
+    @property
+    def dgda_expiry_date(self) -> Optional[date]:
+        try:
+            return datetime.strptime(str(self.dgda_license_expiry or ""), "%Y-%m-%d").date()
+        except ValueError:
+            return None
+
+    def dgda_expired(self, today: Optional[date] = None) -> bool:
+        expiry = self.dgda_expiry_date
+        return expiry is not None and expiry < (today or utcnow().date())
+
+    def _submitted(self, key: str) -> bool:
+        if key == "air_conditioning":
+            return bool(self.has_air_conditioning)
+        if key == "cold_chain":
+            return bool(self.has_cold_chain)
+        if key == "grade_a_pharmacist":
+            return bool(
+                self.pharmacist_name
+                and self.pharmacist_degree in PHARMACIST_DEGREES
+                and self.pcb_registration_number
+                and self.pharmacist_full_time
+                and self.doc_pharmacist_certificate
+            )
+        if key == "dgda_license":
+            return bool(self.dgda_license_number and self.dgda_expiry_date and self.doc_dgda_license)
+        if key == "business_documents":
+            return bool(self.trade_license_number and self.tin_number and self.doc_business)
+        if key == "pharmacist_contract":
+            return bool(self.contract_start_date and self.doc_pharmacist_contract)
+        return False
+
+    def _detail(self, key: str) -> str:
+        if key == "air_conditioning":
+            return self.air_conditioning_details or ("Declared" if self.has_air_conditioning else "Not declared")
+        if key == "cold_chain":
+            return self.cold_chain_details or ("Declared" if self.has_cold_chain else "Not declared")
+        if key == "grade_a_pharmacist":
+            if not self.pharmacist_name:
+                return "No pharmacist given"
+            parts = [self.pharmacist_name, self.pharmacist_degree or "degree?", f"PCB {self.pcb_registration_number or '?'}"]
+            parts.append("full-time" if self.pharmacist_full_time else "NOT full-time")
+            return ", ".join(parts)
+        if key == "dgda_license":
+            if not self.dgda_license_number:
+                return "No licence number"
+            return f"{self.dgda_license_number}, valid until {self.dgda_license_expiry or '?'}"
+        if key == "business_documents":
+            parts = [f"Trade licence {self.trade_license_number or '?'}", f"e-TIN {self.tin_number or '?'}"]
+            if self.bin_number:
+                parts.append(f"BIN {self.bin_number}")
+            return ", ".join(parts)
+        if key == "pharmacist_contract":
+            return f"Signed, starting {self.contract_start_date}" if self.contract_start_date else "No contract date"
+        return ""
+
+    def requirement_rows(self, today: Optional[date] = None) -> List[dict]:
+        """One dict per requirement: key, label, icon, description, detail, submitted, verified,
+        status ('verified' | 'awaiting' | 'missing' | 'expired'), status_label, documents
+        (list of (kind, label, present))."""
+        rows = []
+        for key, label, icon, description in PHARMACY_REQUIREMENTS:
+            submitted = self._submitted(key)
+            verified = bool(getattr(self, f"verified_{key}", False))
+            if key == "dgda_license" and self.dgda_expired(today):
+                status = "expired"
+            elif not submitted:
+                status = "missing"
+            elif not verified:
+                status = "awaiting"
+            else:
+                status = "verified"
+            rows.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "icon": icon,
+                    "description": description,
+                    "detail": self._detail(key),
+                    "submitted": submitted,
+                    "verified": verified,
+                    "status": status,
+                    "status_label": COMPLIANCE_STATUS_LABELS[status],
+                    "documents": [
+                        (kind, doc_label, bool(self.document_path(kind)))
+                        for kind, (doc_label, requirement) in PHARMACY_DOCUMENTS.items()
+                        if requirement == key
+                    ],
+                }
+            )
+        return rows
+
+    @property
+    def open_requirement_labels(self) -> List[str]:
+        return [row["label"] for row in self.requirement_rows() if row["status"] != "verified"]
+
+    @property
+    def is_complete(self) -> bool:
+        return not self.open_requirement_labels
+
+    @property
+    def verified_count(self) -> int:
+        return sum(1 for row in self.requirement_rows() if row["status"] == "verified")
+
+    def __repr__(self) -> str:
+        return f"<PharmacyCompliance center={self.center_id} complete={self.is_complete}>"
 
 
 # --------------------------------------------------------------------------- Staff
@@ -328,6 +584,11 @@ class Staff(Base):
             )
         if self.role == "pharmacist" and (self.center is None or self.center.center_type != "pharmacy"):
             return "Your pharmacy account is not linked to an approved pharmacy."
+        if self.role == "pharmacist" and not self.center.compliance_complete:
+            return (
+                f"{self.center.name} does not meet all Model Pharmacy licensing requirements "
+                f"({', '.join(self.center.compliance_problems)}). Please contact the NHRS administrator."
+            )
         return None
 
     @property

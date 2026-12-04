@@ -4,6 +4,8 @@
  *  <form data-submit-once>                                  block double submits
  *  <button data-copy="text">                                copy to the clipboard
  *  <button data-print>                                      print the page (receipts)
+ *  <form data-checkout>                                     pharmacy bill total / payment preview
+ *  .btn, .nav-link, .chip ...                               Material ripple on press
  *  chamber editor rows (data-chamber-toggle / data-chamber-field)
  *  Bootstrap tooltips, auto-dismissing flash messages
  *
@@ -578,6 +580,75 @@
   });
 
   /* Plain GET filter forms inside the page (search boxes) keep working as normal navigation. */
+
+  /* ------------------------------------------------------------------ Material ripple */
+  var RIPPLE_SELECTOR = ".btn, .nhrs-nav-links .nav-link, .category-chip, .doc-chip";
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.addEventListener("pointerdown", function (event) {
+    if (reduceMotion || event.button !== 0 || !(event.target instanceof Element)) {
+      return;
+    }
+    var host = event.target.closest(RIPPLE_SELECTOR);
+    if (!host || host.disabled || host.classList.contains("disabled")) {
+      return;
+    }
+    var rect = host.getBoundingClientRect();
+    var size = Math.max(rect.width, rect.height) * 2;
+    var ripple = document.createElement("span");
+    ripple.className = "md-ripple";
+    ripple.setAttribute("aria-hidden", "true");
+    ripple.style.width = ripple.style.height = size + "px";
+    ripple.style.left = event.clientX - rect.left - size / 2 + "px";
+    ripple.style.top = event.clientY - rect.top - size / 2 + "px";
+    host.appendChild(ripple);
+    ripple.addEventListener("animationend", function () {
+      ripple.remove();
+    });
+    window.setTimeout(function () {
+      ripple.remove();
+    }, 1200);
+  });
+
+  /* ------------------------------------------------------------------ pharmacy checkout preview
+   * <form data-checkout>: [data-subtotal] (paisa) + discount input -> [data-grand-total];
+   * the "Paid by" block ([data-payment-method]) hides while "Not paid yet" is selected. */
+  function checkoutPaisa(text) {
+    var clean = String(text || "").replace(/,/g, "").trim();
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(clean)) {
+      return null;
+    }
+    var parts = clean.split(".");
+    return parseInt(parts[0], 10) * 100 + parseInt(((parts[1] || "") + "00").slice(0, 2), 10);
+  }
+  function checkoutTaka(value) {
+    var whole = Math.floor(value / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return "৳" + whole + "." + ("0" + (value % 100)).slice(-2);
+  }
+  function syncCheckout(form) {
+    if (!form) {
+      return;
+    }
+    var subtotalEl = form.querySelector("[data-subtotal]");
+    var grandEl = form.querySelector("[data-grand-total]");
+    var discountInput = form.querySelector("[name=discount]");
+    if (subtotalEl && grandEl && discountInput) {
+      var subtotal = parseInt(subtotalEl.getAttribute("data-subtotal"), 10) || 0;
+      var discount = discountInput.value ? checkoutPaisa(discountInput.value) : 0;
+      grandEl.textContent = discount === null || discount > subtotal ? "check discount" : checkoutTaka(subtotal - discount);
+    }
+    var unpaid = form.querySelector("input[name=payment_status][value=unpaid]");
+    var method = form.querySelector("[data-payment-method]");
+    if (method && unpaid) {
+      method.hidden = unpaid.checked;
+    }
+  }
+  ["input", "change"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      if (event.target instanceof Element) {
+        syncCheckout(event.target.closest("[data-checkout]"));
+      }
+    });
+  });
 
   /* ------------------------------------------------------------------ boot */
   initRegion(document);

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Licensing review - {{ center.name }}{% endblock %}
+
+{% block content %}
+{% from "_compliance.html" import checklist, compliance_fields with context %}
+{% set status_badge = {'verified': 'badge-verified', 'awaiting': 'badge-pending', 'missing': 'badge-revoked', 'expired': 'badge-tampered'} %}
+{% set doc_args = {'center_id': center.id} %}
+
+<header class="page-header u-rise-in">
+  <div>
+    <a class="page-eyebrow" href="{{ url_for('admin_approvals') }}#pending-pharmacies"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Approvals</a>
+    <h1 class="page-title">{{ center.name }}</h1>
+    <p class="page-subtitle">
+      Model Pharmacy licensing review &middot; {{ center.address }}{% if center.phone %} &middot; {{ center.phone }}{% endif %}
+    </p>
+  </div>
+  <div class="page-actions align-items-center">
+    {% if center.is_approved and complete %}
+      <span class="badge-approved"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Approved</span>
+    {% elif center.is_approved %}
+      <span class="badge-tampered"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Approved but suspended</span>
+    {% else %}
+      <span class="badge-pending"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Pending approval</span>
+    {% endif %}
+    <span class="badge-soft">{{ rows|selectattr('status', 'equalto', 'verified')|list|length }}/6 verified</span>
+  </div>
+</header>
+
+<form method="post" action="{{ url_for('admin_pharmacy_compliance', center_id=center.id) }}" enctype="multipart/form-data" data-submit-once novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="row g-4">
+    <div class="col-xl-5">
+      <section class="section-card u-rise-in" aria-labelledby="verify-title">
+        <div class="section-card-header">
+          <h2 class="section-card-title" id="verify-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Verify requirements</h2>
+        </div>
+        <div class="section-card-body">
+          <p class="form-help mt-0">
+            Open each document, check it against the details, then tick the requirement as verified. A requirement the
+            pharmacy has not submitted cannot be verified. The pharmacy can be approved only when all six are verified and the
+            DGDA licence is valid.
+          </p>
+          <ul class="compliance-list">
+            {% for row in rows %}
+              <li class="compliance-item is-{{ row.status }}">
+                <span class="compliance-icon" aria-hidden="true"><i class="fa-solid {{ row.icon }}"></i></span>
+                <div class="compliance-body">
+                  <div class="compliance-head">
+                    <span class="compliance-label">{{ loop.index }}. {{ row.label }}</span>
+                    <span class="{{ status_badge[row.status] }}">{{ row.status_label }}</span>
+                  </div>
+                  <div class="compliance-detail">{{ row.detail }}</div>
+                  {% if row.documents %}
+                    <div class="compliance-docs">
+                      {% for kind, label, present in row.documents %}
+                        {% if present %}
+                          <a class="doc-chip" href="{{ url_for('admin_pharmacy_document', center_id=center.id, kind=kind) }}" target="_blank" rel="noopener"><i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{ label }}</a>
+                        {% else %}
+                          <span class="doc-chip is-missing"><i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i>{{ label }}: not uploaded</span>
+                        {% endif %}
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                  <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="verify_{{ row.key }}" name="verify_{{ row.key }}" value="1"
+                           {% if row.verified %}checked{% endif %}{% if not row.submitted %} disabled{% endif %}>
+                    <label class="form-check-label" for="verify_{{ row.key }}">
+                      {{ 'Verified by the administrator' if row.submitted else 'Cannot be verified: not submitted' }}
+                    </label>
+                  </div>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+
+          <label class="form-label mt-3" for="review_note">Review note</label>
+          <textarea class="form-control" id="review_note" name="review_note" rows="2" maxlength="500" placeholder="Optional, e.g. inspected on site">{{ compliance.review_note if compliance and compliance.review_note else '' }}</textarea>
+          {% if compliance and compliance.reviewed_at %}
+            <div class="form-help">Last reviewed {{ compliance.reviewed_at|dt }}{% if compliance.reviewed_by %} by {{ compliance.reviewed_by.full_name }}{% endif %}.</div>
+          {% endif %}
+
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" name="action" value="save" class="btn btn-soft u-press">
+              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save review
+            </button>
+            {% if not center.is_approved %}
+              <button type="submit" name="action" value="approve" class="btn btn-teal u-press">
+                <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Save &amp; approve pharmacy
+              </button>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="section-card u-rise-in" aria-labelledby="owners-title">
+        <div class="section-card-header">
+          <h2 class="section-card-title" id="owners-title"><i class="fa-solid fa-user-tie" aria-hidden="true"></i>Owner &amp; pharmacist accounts</h2>
+        </div>
+        <div class="section-card-body">
+          {% if owners %}
+            <ul class="list-unstyled mb-0">
+              {% for o in owners %}
+                <li class="d-flex justify-content-between align-items-center gap-2 py-2{% if not loop.last %} border-bottom{% endif %}">
+                  <span><strong>{{ o.full_name }}</strong> <span class="mono small text-secondary">{{ o.username }}</span></span>
+                  <span class="{{ 'badge-approved' if o.is_approved else 'badge-pending' }}">{{ 'Approved' if o.is_approved else 'Pending' }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+            <p class="form-help mb-0 mt-2">Approving the pharmacy also approves these accounts.</p>
+          {% else %}
+            <p class="small text-secondary mb-0">No pharmacist account is linked yet. Create one on the Approvals page.</p>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-7">
+      <section class="section-card u-rise-in" aria-labelledby="details-title">
+        <div class="section-card-header">
+          <h2 class="section-card-title" id="details-title"><i class="fa-solid fa-certificate" aria-hidden="true"></i>Submitted details &amp; documents</h2>
+        </div>
+        <div class="section-card-body">
+          <p class="form-help mt-0">Correct a detail or upload a replacement document if the pharmacy sent it by other means. Changes are saved with the review.</p>
+          {{ compliance_fields(form, degrees, documents, false, compliance, 'admin_pharmacy_document', doc_args) }}
+        </div>
+      </section>
+    </div>
+  </div>
+</form>
+{% endblock %}

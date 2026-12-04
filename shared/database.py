@@ -352,6 +352,7 @@ def migrate_db(target_engine: Optional[Engine] = None) -> List[str]:
     3. medical_records: add email_sent (DEFAULT 0), email_sent_at, email_recipient.
     4. create any new tables (medical_centers, doctor_chambers, appointments, diagnostic_orders,
        prescription_items, surgery_orders, pharmacy_products, stock_movements, pharmacy_bills,
+       pharmacy_compliance,
        pharmacy_bill_items, live_state) and the single live_state row.
 
     Returns a human-readable list of the changes that were applied (empty when up to date).

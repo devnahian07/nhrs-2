@@ -315,9 +315,20 @@ The seven steps match the table in `README.md` ("Clinical workflow (7 steps)").
 - The pharmacy site (`/pharmacy/`) is separate from the staff portal. Pharmacy owners register
   themselves; only an owner whose account **and** pharmacy are approved by the administrator can sign
   in (otherwise a specific reason is shown).
+- **Model Pharmacy approval.** At sign-up the owner declares the six requirements and uploads four
+  documents: (1) air conditioning, (2) cold chain management (2-8 °C refrigerator, temperature log),
+  (3) a full-time Grade-A pharmacist (B.Pharm, Pharmacy Council of Bangladesh 'A' register, e.g.
+  A-12345; B / C numbers are rejected), (4) a valid DGDA drug licence (expired licences are rejected),
+  (5) business & tax documents (trade licence, 12-digit e-TIN, optional BIN) and (6) a signed
+  pharmacist contract. The administrator opens each document on the licensing review page
+  (`/admin/pharmacies/<id>/compliance`) and ticks each requirement; **Approve stays locked until all six
+  are verified**, and the server refuses it too. The check runs on every request
+  (`Staff.approval_block_reason`), so un-verifying one requirement or an expiring DGDA licence
+  suspends the pharmacy at once.
 - Each pharmacy keeps its own catalogue (medicines, surgical items, devices ...) with a price label per
   item, stock, reorder level and a stock-movement log; no pharmacy can see another one's data.
-- **Counter**: `/pharmacy/counter?q=<NID or Unique ID>` shows each prescription with a live
+- **Counter** (also built into the pharmacy dashboard as **Serve a patient**, so the whole sale happens
+  there): `/pharmacy/counter?q=<NID or Unique ID>` shows each prescription with a live
   **VERIFIED** or **TAMPERED** badge (computed by `verify_record()` on every page load). The pharmacist
   allocates a product from stock to each verified medicine (matching products are suggested), adds
   any other items and completes the sale.

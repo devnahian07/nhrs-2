@@ -14,7 +14,7 @@ doctor, the pharmacist and the auditor.
 
 | | |
 |---|---|
-| Staff, diagnostic center, pharmacy and admin portal | Flask 3 + Jinja2 + Bootstrap 5, port **5000** |
+| Staff, diagnostic center, pharmacy and admin portal | Flask 3 + Jinja2 + Bootstrap 5 with a Material Design 3 theme, port **5000** |
 | Patient REST API | FastAPI + Pydantic v2 + Uvicorn, port **8000** |
 | Patient mobile app | Flutter 3 (Android, iOS, web, Windows) |
 | Shared core | SQLAlchemy 2, SQLite, PBKDF2-SHA256, HS256 JWT, SHA-256 ledger |
@@ -109,14 +109,26 @@ Full instructions for Windows, Linux and macOS follow below.
   surgeries are rendered into a PDF and anchored on the ledger together with their rows in one
   transaction (or the doctor uploads a signed PDF).
 - **NHRS Pharmacy site** (`/pharmacy/`, a separate shop-style portal): pharmacy owners sign up
-  themselves (an administrator approves them), keep their own catalogue of medicines, surgical items,
+  themselves with their licensing documents, keep their own catalogue of medicines, surgical items,
   devices and personal-care products with a **price label per item**, stock, reorder levels and a full
   stock-movement log. At the **counter** the patient gives their NID / Unique ID; the pharmacist sees
   the patient's prescriptions with a live **VERIFIED** / **TAMPERED** badge, allocates products from
   stock to each prescribed medicine (plus any other items) in a cart and completes the sale. Checkout
   takes the items out of stock, marks the medicines dispensed (refused for a tampered prescription,
   race-safe) and creates an itemised **bill** (paid at the counter or left unpaid) that appears in the
-  patient's app. Every pharmacy sees only its own stock, prices and bills.
+  patient's app. Every pharmacy sees only its own stock, prices and bills. The whole counter is also
+  built into the pharmacy **dashboard** ("Serve a patient"), so a sale can be made without leaving it.
+- **Model Pharmacy approval**: a pharmacy is approved only when all six requirements are met and
+  verified by the administrator: **air conditioning**, **cold chain management** (2-8 °C refrigerator
+  with a temperature log), a full-time **Grade-A pharmacist** (B.Pharm, Pharmacy Council of Bangladesh
+  'A' register number), a valid **DGDA drug licence**, **business & tax documents** (trade licence,
+  12-digit e-TIN, optional VAT BIN) and a signed **pharmacist contract**. The owner uploads the four
+  supporting documents (PDF / JPG / PNG) when registering; the administrator opens each one on the
+  licensing review page, ticks each requirement and approves. If a requirement is later un-verified or
+  the DGDA licence expires, the pharmacy is suspended immediately (its owner cannot sign in).
+- **Material Design 3 look**: blue Material You colour roles, Roboto type, pill buttons with a ripple,
+  elevated cards, outlined text fields and chip-style badges on every staff and pharmacy page (the
+  Flutter patient app already uses Material 3).
 - **Live updates, no manual refresh**: every staff and pharmacy page updates itself when anything
   changes (another user's action, a patient's app, a sale); forms such as Start Consultation, Assign,
   Restock or Add to cart update the page in place. The patient app refreshes itself the same way.
@@ -255,6 +267,7 @@ National Health Record System 2.0/
 |   |-- __init__.py
 |   |-- app.py                  Flask portal: routes, CSRF, RBAC, uploads, admin, /live/version
 |   |-- pharmacy.py             NHRS Pharmacy site: inventory, counter, cart, checkout, bills
+|   |-- compliance.py           Model Pharmacy licensing: sign-up fields, documents, admin review
 |   |-- static/css/style.css
 |   |-- static/js/nhrs.js       shared behaviour + live updates (polling, region swap, live forms)
 |   `-- templates/              base, login, dashboard, appointments, patient_detail,
@@ -262,7 +275,8 @@ National Health Record System 2.0/
 |                               doctor_profile, new_prescription, upload_image, admin_approvals,
 |                               blockchain_audit, pharmacy_base, pharmacy_login, pharmacy_register,
 |                               pharmacy_home, pharmacy_inventory, pharmacy_product,
-|                               pharmacy_counter, pharmacy_bills, pharmacy_bill (.html)
+|                               pharmacy_counter, _pharmacy_serve, pharmacy_bills, pharmacy_bill,
+|                               pharmacy_compliance, admin_pharmacy_compliance, _compliance (.html)
 `-- patient_app/                Flutter patient app
     |-- pubspec.yaml
     |-- README.md
@@ -656,6 +670,7 @@ Generate production secrets with `python -c "import secrets; print(secrets.token
 | Atomicity | Record + block (+ medicines, surgeries, completed order or appointment) commit together; on any error the transaction rolls back and the written file is deleted | `store_record_with_block` |
 | Dispensing | Refused unless the prescription verifies (checked when allocating and again at checkout); checkout is one transaction with conditional `UPDATE ... WHERE is_dispensed = false` and `WHERE stock_quantity >= n`, so a medicine is never dispensed twice and stock never goes negative | `/pharmacy/counter/checkout` |
 | Pharmacy isolation | Every pharmacy query is scoped to the signed-in owner's pharmacy; another shop's products and bills answer 404 | `staff_web/pharmacy.py` |
+| Pharmacy licensing | Approval (of the pharmacy or its pending owner) is refused until all six Model Pharmacy requirements are submitted and verified; re-checked on every request, so an un-verified requirement or an expired DGDA licence suspends the pharmacy at once. Licensing documents are type-checked by signature, stored in `uploads/_pharmacy_documents/<id>/` and served only to administrators and the pharmacy's own owner | `staff_web/compliance.py`, `Staff.approval_block_reason` |
 | Browser hardening | `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, `nosniff`; signed-in pages are `no-store`; `?next=` only accepts relative paths; Jinja autoescaping on | `apply_security_headers`, `_safe_next` |
 | API hardening | CORS without credentials (GET, POST, OPTIONS; headers Authorization and Content-Type); `no-store` on `/api/auth`, `/api/patients`, `/api/files` | `fastapi_patient_api/main.py` |
 | Database | SQLite foreign keys enforced on every connection; ORM parameterised queries; unique indexes on NID, Unique ID, e-mail, username and BMDC number | `shared/database.py`, `shared/models.py` |
@@ -826,27 +841,30 @@ required role is redirected to their home page with *"Access denied. This page i
 | `/records/file/<record_id>` | GET | admin, doctor, assistant, pharmacist (prescriptions only) | Stream a document; `?download=1` downloads it |
 | `/records/verify/<record_id>` | GET | admin, doctor, assistant | Verify against the ledger (flash + back to chart, or `?format=json`) |
 | `/live/version` | GET | signed-in | `{"v": n}`, the change counter the pages poll for live updates |
-| `/pharmacy/login`, `/pharmacy/register`, `/pharmacy/logout` | GET, POST | public | Pharmacy sign-in (pharmacists only) and owner self-registration (pending until an admin approves) |
-| `/pharmacy/` | GET | pharmacist | Shop overview: sales today, unpaid bills, stock value, low / out of stock, latest bills |
+| `/pharmacy/login`, `/pharmacy/register`, `/pharmacy/logout` | GET, POST | public | Pharmacy sign-in (pharmacists only) and owner self-registration with the six licensing requirements and four documents (pending until an admin verifies and approves) |
+| `/pharmacy/` | GET | pharmacist | Dashboard: sales today, unpaid bills, stock value, low / out of stock, latest bills, licence status and the **Serve a patient** section (`?q=<NID or Unique ID>`, `&find=`, same as the counter) |
+| `/pharmacy/compliance`, `/pharmacy/compliance/documents/<kind>` | GET | pharmacist | The pharmacy's own licence status and documents |
 | `/pharmacy/inventory` | GET | pharmacist | Catalogue with price labels and stock; `?q=`, `?category=`, `?stock=low|out`, `?show=inactive` |
 | `/pharmacy/products/new` | POST | pharmacist | Add a product (price in Taka, opening stock, reorder level) |
 | `/pharmacy/products/<id>` | GET | pharmacist | Product details, price, edit form, stock change form, stock-movement log |
 | `/pharmacy/products/<id>/edit`, `/stock`, `/toggle` | POST | pharmacist | Edit details / price; restock or adjust (with reason); discontinue / bring back |
 | `/pharmacy/counter` | GET | pharmacist | `?q=<NID or Unique ID>`: prescriptions with VERIFIED / TAMPERED, product suggestions, cart; `&find=` searches other items |
-| `/pharmacy/counter/cart/add`, `/update`, `/clear` | POST | pharmacist | Cart of the patient being served (kept in the session) |
+| `/pharmacy/counter/cart/add`, `/update`, `/clear` | POST | pharmacist | Cart of the patient being served (kept in the session); `origin=home` returns to the dashboard |
 | `/pharmacy/counter/checkout` | POST | pharmacist | Sell, dispense and create the bill (discount, paid / unpaid, payment method, note) |
 | `/pharmacy/bills`, `/pharmacy/bills/<id>` | GET | pharmacist | Sales history (`?status=`, `?q=`, `?days=`) and the printable receipt |
 | `/pharmacy/bills/<id>/status` | POST | pharmacist | Mark a bill paid (with payment method) or unpaid |
 | `/admin/approvals` | GET | admin | Facilities, staff and pending doctors; create forms |
 | `/admin/centers/create` | POST | admin | Create a medical center, diagnostic center or pharmacy |
 | `/admin/staff/create` | POST | admin | Create a staff account |
-| `/admin/toggle-approval/<target_type>/<target_id>` | POST | admin | Approve / revoke a `center` or `staff` account |
+| `/admin/toggle-approval/<target_type>/<target_id>` | POST | admin | Approve / revoke a `center` or `staff` account (a pharmacy only when its licensing is verified) |
+| `/admin/pharmacies/<id>/compliance` | GET, POST | admin | Licensing review: open documents, correct details, verify each requirement, save or approve |
+| `/admin/pharmacies/<id>/documents/<kind>` | GET | admin | Open a licensing document (`dgda_license`, `business`, `pharmacist_certificate`, `pharmacist_contract`) |
 | `/blockchain/audit` | GET | admin | Blockchain explorer and audit |
 
 Navigation by role: **Dashboard** (everyone except pharmacists), **Register Patient** (admin,
 assistant), **Appointments** (assistant, admin), **Approvals** (admin), **Blockchain Audit** (admin),
 **My Profile & Chambers** (doctor), **Sign out**. Pharmacists use the separate NHRS Pharmacy site
-(**Overview**, **Counter**, **Inventory**, **Bills**).
+(**Dashboard** with Serve a patient, **Counter**, **Inventory**, **Bills**, **Licence**).
 
 **Live updates.** Pages mark their changing parts with `data-live-region`. `static/js/nhrs.js` polls
 `/live/version` every 4 seconds (20 seconds in a background tab); the number changes whenever any
@@ -1019,6 +1037,7 @@ gunicorn -w 1 -b 0.0.0.0:8080 wsgi:application
 | Portal: "Your form session expired or its security token was invalid, so nothing was saved." | The CSRF token was missing or stale (page opened before a restart with a changed `FLASK_SECRET_KEY`, cookies blocked, or an expired session). Reload the page and submit again. |
 | Login refused with "... pending administrator approval." | The account (doctor, pharmacist or staff) has not been approved yet. An administrator approves it on **Approvals**. |
 | "Your facility (...) is not currently approved." | The facility linked to the account was revoked. An administrator re-approves the facility on **Approvals**. |
+| "... does not meet all Model Pharmacy licensing requirements (...)" | A requirement of the pharmacy is not verified or its DGDA licence expired. The administrator opens **Approvals** -> the pharmacy's **Licensing** link, checks the documents and ticks the requirements again. After an update of an existing installation run `python seed.py` once, which adds the verified licensing of the demo pharmacy CarePlus. |
 | "Your pharmacy account is not linked to an approved pharmacy." | Pharmacists must belong to a pharmacy. The administrator creates the pharmacist account with a pharmacy selected. |
 | A record shows TAMPERED although nobody changed it | The file is missing or was rewritten: `uploads/` was not copied with the database, a program re-saved the file, or it was opened and saved by an editor. Any byte change is tampering by design. Restore the original file from a backup. |
 | "File is too large. The maximum upload size is 10 MB." | Upload limit `MAX_CONTENT_LENGTH`. Compress the scan or raise the value in `.env` and restart. |

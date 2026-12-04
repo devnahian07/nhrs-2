@@ -1,0 +1,42 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}Licence &amp; compliance - {{ pharmacy.name }}{% endblock %}
+
+{% block content %}
+{% from "_compliance.html" import checklist with context %}
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">{{ pharmacy.name }}</span>
+    <h1 class="page-title">Licence &amp; compliance</h1>
+    <p class="page-subtitle">
+      NHRS approves only Model Pharmacies that meet all six requirements below. If a requirement stops being met (for example the
+      DGDA drug licence expires), the pharmacy is suspended until the administrator verifies it again.
+    </p>
+  </div>
+  <div class="page-actions align-items-center">
+    {% if compliance and compliance.is_complete %}
+      <span class="badge-verified"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Model Pharmacy: all 6 verified</span>
+    {% endif %}
+  </div>
+</header>
+
+{% if dgda_days_left is not none and dgda_days_left <= dgda_warning_days %}
+  <div class="alert alert-warning d-flex gap-2 align-items-start">
+    <i class="fa-solid fa-calendar-xmark mt-1" aria-hidden="true"></i>
+    <div>
+      Your DGDA drug licence expires {% if dgda_days_left > 0 %}in {{ dgda_days_left }} day{{ '' if dgda_days_left == 1 else 's' }}{% else %}today{% endif %}
+      ({{ compliance.dgda_license_expiry }}). Renew it and send the new licence to the NHRS administrator to avoid a suspension.
+    </div>
+  </div>
+{% endif %}
+
+<section class="section-card u-rise-in" aria-labelledby="req-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="req-title"><i class="fa-solid fa-certificate" aria-hidden="true"></i>Model Pharmacy requirements</h2>
+    {% if compliance and compliance.reviewed_at %}<span class="small text-secondary">Last reviewed {{ compliance.reviewed_at|date_only }}</span>{% endif %}
+  </div>
+  <div class="section-card-body">
+    {{ checklist(rows, 'pharmacy_compliance_document') }}
+  </div>
+</section>
+{% endblock %}
