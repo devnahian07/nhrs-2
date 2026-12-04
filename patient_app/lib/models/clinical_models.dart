@@ -53,8 +53,8 @@ const List<String> kAppointmentFlow = <String>[
 ];
 
 const Map<String, String> kAppointmentStatusLabels = {
-  'pending_assignment': 'Pending Assignment',
-  'assigned': 'Assigned to Doctor',
+  'pending_assignment': 'Awaiting Doctor Choice',
+  'assigned': 'Doctor Booked',
   'in_consultation': 'In Consultation',
   'completed': 'Completed',
 };
@@ -269,7 +269,10 @@ class AppointmentModel {
 
   bool get hasDoctor => doctorName != null;
 
-  /// Position in [kAppointmentFlow] (0 = pending assignment ... 3 = completed).
+  /// The patient may choose (or change) the doctor until the consultation starts.
+  bool get canChooseDoctor => status == 'pending_assignment' || status == 'assigned';
+
+  /// Position in [kAppointmentFlow] (0 = awaiting doctor choice ... 3 = completed).
   int get progressStep {
     final index = kAppointmentFlow.indexOf(status);
     return index < 0 ? 0 : index;
@@ -299,7 +302,7 @@ class SymptomTriageResponse {
       doctors: json.readObjectList('doctors', DoctorSuggestion.fromJson),
       fallbackUsed: json.readBool('fallback_used'),
       message: json.readNonEmptyString('message') ??
-          'Your symptoms were recorded. A medical assistant will assign you to a doctor.',
+          'Your symptoms were recorded. Choose the doctor you want to see.',
     );
   }
 }

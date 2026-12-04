@@ -8,10 +8,12 @@ import '../services/api_service.dart';
 import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
+import 'notifications_screen.dart';
 
 /// Symptoms tab: describe symptoms -> suggested specialties and approved doctors with their
-/// BMDC number and daily chamber schedule; the request is saved as an appointment whose status
-/// (pending assignment -> assigned -> in consultation -> completed) is tracked below.
+/// BMDC number and daily chamber schedule. The PATIENT chooses whom to see (any approved doctor;
+/// the triage list is only a suggestion) and can change the choice until the consultation starts.
+/// Status: awaiting doctor choice -> doctor booked -> in consultation -> completed.
 class SymptomsScreen extends StatefulWidget {
   const SymptomsScreen({super.key});
 
@@ -42,6 +44,7 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
   int? _selectedCenterId;
 
   List<AppointmentModel> _appointments = const <AppointmentModel>[];
+  int? _bookingAppointmentId;
   bool _appointmentsLoading = true;
   bool _appointmentsLoaded = false;
   String? _appointmentsError;
@@ -144,6 +147,52 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
     }
   }
 
+  /// Books [doctor] for [appointment] (the patient's own choice).
+  Future<void> _book(AppointmentModel appointment, DoctorSuggestion doctor) async {
+    if (_bookingAppointmentId != null) return;
+    setState(() => _bookingAppointmentId = appointment.id);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final booked = await apiService.bookDoctor(appointment.id, doctor.id);
+      if (!mounted) return;
+      setState(() {
+        _bookingAppointmentId = null;
+        _appointments = <AppointmentModel>[
+          for (final existing in _appointments) existing.id == booked.id ? booked : existing,
+          if (!_appointments.any((existing) => existing.id == booked.id)) booked,
+        ];
+      });
+      messenger?.showSnackBar(
+        SnackBar(
+          key: const Key('booked-snackbar'),
+          content: Text('Booked ${doctor.fullName}${booked.centerName == null ? '' : ' at ${booked.centerName}'}'),
+          persist: false,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _bookingAppointmentId = null);
+      messenger?.showSnackBar(SnackBar(content: Text(e.message), persist: false));
+    }
+  }
+
+  /// Lets the patient pick any approved doctor for [appointment] from the directory.
+  Future<void> _chooseDoctor(AppointmentModel appointment) async {
+    final suggested = appointment.suggestedSpecialties;
+    final doctor = await Navigator.of(context).push<DoctorSuggestion>(
+      MaterialPageRoute<DoctorSuggestion>(
+        builder: (_) => _DoctorDirectoryScreen(
+          pickFor: appointment,
+          initialSpecialty: suggested.isNotEmpty && kSpecialties.contains(suggested.first) ? suggested.first : null,
+        ),
+      ),
+    );
+    if (doctor != null && mounted) await _book(appointment, doctor);
+  }
+
+  AppointmentModel _current(AppointmentModel appointment) =>
+      _appointments.firstWhere((existing) => existing.id == appointment.id, orElse: () => appointment);
+
   void _startOver() {
     setState(() {
       _triage = null;
@@ -168,6 +217,8 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
             onPressed: _openDirectory,
             icon: const Icon(Icons.person_search_outlined),
           ),
+          const NotificationBell(),
+          const SizedBox(width: 4),
         ],
       ),
       body: RefreshIndicator(
@@ -195,7 +246,13 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
             if (triage != null)
               KeyedSubtree(
                 key: _resultsKey,
-                child: _TriageResults(triage: triage, onStartOver: _startOver),
+                child: _TriageResults(
+                  triage: triage,
+                  appointment: _current(triage.appointment),
+                  booking: _bookingAppointmentId == triage.appointment.id,
+                  onBook: (doctor) => _book(_current(triage.appointment), doctor),
+                  onStartOver: _startOver,
+                ),
               ),
             const SizedBox(height: 20),
             const SectionHeader(
@@ -355,7 +412,11 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
           child: FadeSlideIn.staggered(
             key: ValueKey<int>(_appointments[i].id),
             index: i,
-            child: _AppointmentCard(appointment: _appointments[i]),
+            child: _AppointmentCard(
+              appointment: _appointments[i],
+              booking: _bookingAppointmentId == _appointments[i].id,
+              onChooseDoctor: () => _chooseDoctor(_appointments[i]),
+            ),
           ),
         ),
     ];
@@ -368,13 +429,23 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
 
 class _TriageResults extends StatelessWidget {
   final SymptomTriageResponse triage;
+
+  /// The request as it is now (it changes when the patient books a doctor).
+  final AppointmentModel appointment;
+  final bool booking;
+  final ValueChanged<DoctorSuggestion> onBook;
   final VoidCallback onStartOver;
 
-  const _TriageResults({required this.triage, required this.onStartOver});
+  const _TriageResults({
+    required this.triage,
+    required this.appointment,
+    required this.booking,
+    required this.onBook,
+    required this.onStartOver,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final appointment = triage.appointment;
     final centerName = appointment.centerName;
     final children = <Widget>[
       const SizedBox(height: 16),
@@ -395,7 +466,7 @@ class _TriageResults extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.verified),
                     ),
                   ),
-                  StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status)),
+                  Flexible(child: StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status))),
                 ],
               ),
               const SizedBox(height: 8),
@@ -421,10 +492,10 @@ class _TriageResults extends StatelessWidget {
         ),
       const SizedBox(height: 8),
       SectionHeader(
-        title: 'Matching Doctors',
+        title: 'Choose Your Doctor',
         subtitle: triage.doctors.isEmpty
             ? 'Approved, BMDC-verified doctors'
-            : '${triage.doctors.length} approved, BMDC-verified doctor${triage.doctors.length == 1 ? '' : 's'}',
+            : 'Suggested for you - or pick anyone from the directory',
         icon: Icons.medical_services_outlined,
       ),
       if (triage.fallbackUsed)
@@ -433,18 +504,29 @@ class _TriageResults extends StatelessWidget {
           child: MessageBanner(
             tone: BannerTone.warning,
             message: 'No approved doctor of the suggested specialties is available right now, so all approved '
-                'doctors are listed. A medical assistant will refer you to the right specialist.',
+                'doctors are listed.',
           ),
         ),
       if (triage.doctors.isEmpty)
         const InlineStateCard(
           icon: Icons.person_search_outlined,
-          message: 'No approved doctors are listed yet. A medical assistant will assign a doctor when you visit '
-              'a medical or diagnostic center.',
+          message: 'No approved doctors are listed yet. Check the doctor directory later.',
         )
       else
         for (final doctor in triage.doctors)
-          Padding(padding: const EdgeInsets.only(bottom: 12), child: _DoctorCard(doctor: doctor)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _DoctorCard(
+              doctor: doctor,
+              action: appointment.canChooseDoctor
+                  ? _BookButton(
+                      booked: appointment.doctorId == doctor.id,
+                      busy: booking,
+                      onPressed: () => onBook(doctor),
+                    )
+                  : null,
+            ),
+          ),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -536,7 +618,10 @@ class _SpecialtyCard extends StatelessWidget {
 class _DoctorCard extends StatelessWidget {
   final DoctorSuggestion doctor;
 
-  const _DoctorCard({required this.doctor});
+  /// Optional button under the card (Book / Choose).
+  final Widget? action;
+
+  const _DoctorCard({required this.doctor, this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -630,8 +715,39 @@ class _DoctorCard extends StatelessWidget {
             else
               for (final chamber in doctor.chambers)
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: _ChamberTile(chamber: chamber)),
+            if (action != null) ...[const SizedBox(height: 6), action!],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Book this doctor" (or "Booked" once chosen) under a doctor card.
+class _BookButton extends StatelessWidget {
+  final bool booked;
+  final bool busy;
+  final VoidCallback onPressed;
+  final String label;
+
+  const _BookButton({required this.booked, required this.busy, required this.onPressed, this.label = 'Book this doctor'});
+
+  @override
+  Widget build(BuildContext context) {
+    if (booked) {
+      return const Align(
+        alignment: Alignment.centerLeft,
+        child: StatusBadge(label: 'Booked', tone: StatusTone.success),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: busy ? null : onPressed,
+        icon: busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2))
+            : const Icon(Icons.event_available_outlined),
+        label: Text(label),
       ),
     );
   }
@@ -735,8 +851,10 @@ class _IconText extends StatelessWidget {
 
 class _AppointmentCard extends StatelessWidget {
   final AppointmentModel appointment;
+  final bool booking;
+  final VoidCallback onChooseDoctor;
 
-  const _AppointmentCard({required this.appointment});
+  const _AppointmentCard({required this.appointment, required this.booking, required this.onChooseDoctor});
 
   @override
   Widget build(BuildContext context) {
@@ -759,7 +877,7 @@ class _AppointmentCard extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
                   ),
                 ),
-                StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status)),
+                Flexible(child: StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status))),
               ],
             ),
             const SizedBox(height: 8),
@@ -792,15 +910,26 @@ class _AppointmentCard extends StatelessWidget {
             if (centerName != null) DetailRow(icon: Icons.apartment_outlined, label: 'Center', value: centerName),
             DetailRow(icon: Icons.schedule, label: 'Submitted', value: formatDateTimeLabel(appointment.createdAt)),
             if (assignedAt != null)
-              DetailRow(icon: Icons.assignment_ind_outlined, label: 'Assigned', value: formatDateTimeLabel(assignedAt)),
+              DetailRow(icon: Icons.event_available_outlined, label: 'Booked', value: formatDateTimeLabel(assignedAt)),
             if (completedAt != null)
               DetailRow(icon: Icons.task_alt, label: 'Completed', value: formatDateTimeLabel(completedAt)),
-            if (appointment.status == 'pending_assignment') ...[
-              const SizedBox(height: 6),
-              const Text(
-                'Visit an approved medical or diagnostic center: a medical assistant will review these symptoms '
-                'and assign you to a specialist.',
-                style: TextStyle(color: Palette.textMuted, fontSize: 12.5, height: 1.4),
+            if (appointment.canChooseDoctor) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: appointment.hasDoctor
+                    ? OutlinedButton.icon(
+                        key: Key('change-doctor-${appointment.id}'),
+                        onPressed: booking ? null : onChooseDoctor,
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: const Text('Change doctor'),
+                      )
+                    : FilledButton.icon(
+                        key: Key('choose-doctor-${appointment.id}'),
+                        onPressed: booking ? null : onChooseDoctor,
+                        icon: const Icon(Icons.person_search_outlined),
+                        label: const Text('Choose a doctor'),
+                      ),
               ),
             ],
           ],
@@ -811,7 +940,7 @@ class _AppointmentCard extends StatelessWidget {
 }
 
 class _ProgressTracker extends StatelessWidget {
-  static const List<String> _labels = <String>['Submitted', 'Assigned', 'Consultation', 'Completed'];
+  static const List<String> _labels = <String>['Submitted', 'Booked', 'Consultation', 'Completed'];
 
   final int step;
   final bool completed;
@@ -882,7 +1011,11 @@ class _ProgressTracker extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------
 
 class _DoctorDirectoryScreen extends StatefulWidget {
-  const _DoctorDirectoryScreen();
+  /// When set, every doctor gets a "Choose" button that returns the doctor to the caller.
+  final AppointmentModel? pickFor;
+  final String? initialSpecialty;
+
+  const _DoctorDirectoryScreen({this.pickFor, this.initialSpecialty});
 
   @override
   State<_DoctorDirectoryScreen> createState() => _DoctorDirectoryScreenState();
@@ -898,6 +1031,7 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
   @override
   void initState() {
     super.initState();
+    _specialty = widget.initialSpecialty;
     _load();
   }
 
@@ -932,7 +1066,9 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Doctor Directory')),
+      appBar: AppBar(
+        title: Text(widget.pickFor == null ? 'Doctor Directory' : 'Choose a Doctor'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1007,7 +1143,17 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
         itemBuilder: (context, index) => FadeSlideIn.staggered(
           key: ValueKey<int>(_doctors[index].id),
           index: index,
-          child: _DoctorCard(doctor: _doctors[index]),
+          child: _DoctorCard(
+            doctor: _doctors[index],
+            action: widget.pickFor == null
+                ? null
+                : _BookButton(
+                    booked: widget.pickFor!.doctorId == _doctors[index].id,
+                    busy: false,
+                    label: 'Choose this doctor',
+                    onPressed: () => Navigator.of(context).pop(_doctors[index]),
+                  ),
+          ),
         ),
       ),
     );

@@ -13,8 +13,8 @@
   {%- endif -%}
 {%- endmacro %}
 
-{#- Doctor <select> of an assign / reassign form: triage-recommended specialists first.
-    Pre-selects the currently assigned doctor, else the best triage match. -#}
+{#- Doctor <select> for booking / changing the doctor the PATIENT chose: matching specialties first.
+    Pre-selects only the doctor already booked; nothing is chosen automatically. -#}
 {% macro doctor_select(select_id, rec_ids, current_id) -%}
   {%- set recommended = assignable_doctors|selectattr('id', 'in', rec_ids)|list -%}
   {%- set others = assignable_doctors|rejectattr('id', 'in', rec_ids)|list -%}
@@ -22,13 +22,11 @@
   {%- set ns = namespace(selected=none) -%}
   {%- if current_id is not none and current_id in listed_ids -%}
     {%- set ns.selected = current_id -%}
-  {%- elif recommended -%}
-    {%- set ns.selected = recommended[0].id -%}
   {%- endif -%}
   <select class="form-select form-select-sm" id="{{ select_id }}" name="doctor_id" required{% if not assignable_doctors %} disabled{% endif %}>
-    <option value="" disabled{% if ns.selected is none %} selected{% endif %}>{{ 'Choose a doctor...' if assignable_doctors else 'No approved doctors available' }}</option>
+    <option value="" disabled{% if ns.selected is none %} selected{% endif %}>{{ "Patient's choice..." if assignable_doctors else 'No approved doctors available' }}</option>
     {%- if recommended %}
-    <optgroup label="Recommended by symptom triage">
+    <optgroup label="Matching specialty">
       {%- for d in recommended %}
       <option value="{{ d.id }}" data-recommended="1"{% if d.id == ns.selected %} selected{% endif %}>{{ doctor_label(d) }}</option>
       {%- endfor %}
@@ -217,10 +215,10 @@
 
 <header class="page-header u-rise-in">
   <div>
-    <span class="page-eyebrow"><i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Center intake &amp; doctor assignment</span>
+    <span class="page-eyebrow"><i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Center intake &amp; doctor booking</span>
     <h1 class="page-title">Appointments &amp; Symptom Intake</h1>
     <p class="page-subtitle">
-      Look up a patient by National ID or Unique ID, record walk-in symptoms and appoint the patient to the right specialist.
+      Record walk-in symptoms and book the doctor the patient chooses.
       {% if my_center %}
         You are working at <strong>{{ my_center.name }}</strong> ({{ my_center.center_type_label }}).
       {% endif %}
@@ -292,20 +290,20 @@
             </div>
 
             <div class="mb-3">
-              <label for="intake_doctor" class="form-label">Assign to doctor <span class="text-secondary fw-normal">(optional)</span></label>
+              <label for="intake_doctor" class="form-label">Doctor the patient chose <span class="text-secondary fw-normal">(optional)</span></label>
               <select class="form-select" id="intake_doctor" name="doctor_id" aria-describedby="doctorHelp">
-                <option value=""{% if not form['doctor_id'] %} selected{% endif %}>Leave pending - assign a doctor later</option>
+                <option value=""{% if not form['doctor_id'] %} selected{% endif %}>Not decided yet</option>
                 {% for d in assignable_doctors %}
                   <option value="{{ d.id }}"{% if form['doctor_id'] == d.id|string %} selected{% endif %}>{{ doctor_label(d) }}</option>
                 {% endfor %}
               </select>
               <div id="doctorHelp" class="form-help">
-                {% if assignable_doctors %}Choosing a doctor assigns the patient immediately; otherwise the intake waits in the pending queue.{% else %}No approved doctors yet - the intake will wait in the pending queue.{% endif %}
+                {% if assignable_doctors %}Ask the patient whom they want to see. Undecided requests wait until they choose (in the app or here).{% else %}No approved doctors yet - the request waits for the patient's choice.{% endif %}
               </div>
             </div>
 
             <button type="submit" class="btn btn-teal w-100 u-press" id="intakeSubmit">
-              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><span id="intakeSubmitLabel">{{ 'Record & Assign' if form['doctor_id'] else 'Record Intake' }}</span>
+              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><span id="intakeSubmitLabel">{{ 'Record & Book' if form['doctor_id'] else 'Record Intake' }}</span>
             </button>
           </form>
         </div>
@@ -429,14 +427,14 @@
                       {%- if a.doctor.center %}<i class="fa-solid fa-hospital me-1" aria-hidden="true"></i>{{ a.doctor.center.name }}{% else %}No primary center{% endif -%}
                     </div>
                   {% else %}
-                    <span class="text-secondary">Not assigned yet</span>
+                    <span class="text-secondary">Not chosen yet</span>
                   {% endif %}
                 </dd>
               </div>
               {% if a.assigned_at %}
                 <div>
-                  <dt>Assigned</dt>
-                  <dd>{{ a.assigned_at|dt }}{% if a.assigned_by %}<div class="small text-secondary">by {{ a.assigned_by.full_name }}</div>{% endif %}</dd>
+                  <dt>Booked</dt>
+                  <dd>{{ a.assigned_at|dt }}<div class="small text-secondary">{% if a.assigned_by %}by {{ a.assigned_by.full_name }} (patient's choice){% else %}by the patient in the app{% endif %}</div></dd>
                 </div>
               {% endif %}
               {% if a.completed_at %}
@@ -452,7 +450,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="next" value="{{ list_url }}#appointment-{{ a.id }}">
                 <label class="assign-label" for="assign-doctor-{{ a.id }}">
-                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Reassign to' if a.doctor_id else 'Assign to' }}
+                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Change to' if a.doctor_id else 'Book' }}
                 </label>
                 {{ doctor_select('assign-doctor-' ~ a.id, rec_ids, a.doctor_id) }}
                 <label class="visually-hidden" for="assign-center-{{ a.id }}">Center for appointment #{{ a.id }}</label>
@@ -465,12 +463,12 @@
                   {% endfor %}
                 </select>
                 <button type="submit" class="btn btn-sm btn-teal"{% if not assignable_doctors %} disabled{% endif %}>
-                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>{{ 'Reassign' if a.doctor_id else 'Assign to Doctor' }}
+                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor_id else 'Book Doctor' }}
                 </button>
               </form>
             {% else %}
               <div class="appt-closed">
-                <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Consultation completed - this appointment can no longer be reassigned.
+                <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Consultation completed - the doctor can no longer be changed.
               </div>
             {% endif %}
 
@@ -527,7 +525,7 @@
     var submitLabel = document.getElementById("intakeSubmitLabel");
     if (doctor && submitLabel) {
       var updateLabel = function () {
-        submitLabel.textContent = doctor.value ? "Record & Assign" : "Record Intake";
+        submitLabel.textContent = doctor.value ? "Record & Book" : "Record Intake";
       };
       doctor.addEventListener("change", updateLabel);
       updateLabel();

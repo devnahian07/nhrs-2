@@ -13,16 +13,16 @@
   {%- endif -%}
 {%- endmacro %}
 
-{#- Doctor <select> for the inline "Assign to Doctor" forms: triage-recommended specialists first (pre-selected). -#}
+{#- Doctor <select> for booking the doctor the PATIENT chose. Nothing is pre-selected: the patient decides. -#}
 {% macro doctor_select(select_id, rec_ids) -%}
   {%- set recommended = assignable_doctors|selectattr('id', 'in', rec_ids)|list -%}
   {%- set others = assignable_doctors|rejectattr('id', 'in', rec_ids)|list -%}
   <select class="form-select form-select-sm" id="{{ select_id }}" name="doctor_id" required{% if not assignable_doctors %} disabled{% endif %}>
-    <option value="" disabled{% if not recommended %} selected{% endif %}>{{ 'Choose a doctor...' if assignable_doctors else 'No approved doctors available' }}</option>
+    <option value="" disabled selected>{{ "Patient's choice..." if assignable_doctors else 'No approved doctors' }}</option>
     {%- if recommended %}
-    <optgroup label="Recommended by symptom triage">
+    <optgroup label="Matching specialty">
       {%- for d in recommended %}
-      <option value="{{ d.id }}" data-recommended="1"{% if loop.first %} selected{% endif %}>{{ doctor_label(d) }}</option>
+      <option value="{{ d.id }}" data-recommended="1">{{ doctor_label(d) }}</option>
       {%- endfor %}
     </optgroup>
     {%- endif %}
@@ -63,14 +63,6 @@
   .stat-value.is-broken {
     color: var(--nhrs-tampered);
   }
-  .stat-hint a {
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .stat-hint a:hover,
-  .stat-hint a:focus-visible {
-    text-decoration: underline;
-  }
   .dash-search .input-group-text {
     min-width: 44px;
     justify-content: center;
@@ -79,33 +71,10 @@
     margin-right: 0.3rem;
     color: var(--nhrs-blue);
   }
-  .queue-card .subsection-title {
-    margin: 0.75rem 0 0.25rem;
-  }
-  .chips-label {
-    align-self: center;
-    margin-right: 0.15rem;
-    color: var(--nhrs-muted);
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
   .intake-assign {
     margin-top: 0.9rem;
     padding-top: 0.9rem;
     border-top: 1px dashed var(--nhrs-border-strong);
-  }
-  .intake-assign .assign-label {
-    color: var(--nhrs-navy);
-    font-size: 0.82rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .assign-hint {
-    margin-top: 0.4rem;
-    color: var(--nhrs-muted);
-    font-size: 0.78rem;
   }
   .chain-error-list {
     margin: 0.4rem 0 0.2rem;
@@ -115,6 +84,13 @@
   .record-desc {
     min-width: 200px;
     max-width: 340px;
+  }
+  .queue-card .symptom-text {
+    margin: 0.6rem 0 0.4rem;
+  }
+  a.stat-tile {
+    color: inherit;
+    text-decoration: none;
   }
   .record-desc .record-title {
     color: var(--nhrs-navy);
@@ -153,20 +129,10 @@
 <header class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow">
-      <i class="fa-solid {{ role_icons.get(role, 'fa-user') }} me-1" aria-hidden="true"></i>{{ role_labels.get(role, role) }} workspace
+      <i class="fa-solid {{ role_icons.get(role, 'fa-user') }} me-1" aria-hidden="true"></i>{{ role_labels.get(role, role) }}
       {%- if current_center %} &middot; {{ current_center.name }}{% endif %}
     </span>
-    <h1 class="page-title">Clinical Dashboard</h1>
-    <p class="page-subtitle">
-      Welcome, <strong>{{ current_user_name }}</strong>.
-      {% if is_doctor %}
-        Your assigned patients and their reported symptoms are listed below, oldest first. This page updates by itself as patients are assigned to you.
-      {% elif role == 'assistant' %}
-        Look up patients by NID or Unique ID, assign pending symptom intakes to the right specialist and keep diagnostic reports flowing.
-      {% else %}
-        System-wide overview of patients, medical records, symptom intakes and the integrity of the blockchain ledger.
-      {% endif %}
-    </p>
+    <h1 class="page-title">Dashboard</h1>
   </div>
   <div class="page-actions">
     {% if can_register_patients %}
@@ -179,31 +145,24 @@
         <i class="fa-solid fa-calendar-check me-1" aria-hidden="true"></i>Appointments
       </a>
     {% endif %}
-    {% if can_audit %}
-      <a class="btn btn-soft u-press" href="{{ url_for('blockchain_audit') }}">
-        <i class="fa-solid fa-link me-1" aria-hidden="true"></i>Blockchain Audit
-      </a>
-    {% endif %}
   </div>
 </header>
 
 {# ------------------------------------------------------------------ metrics #}
 {% if is_doctor %}
-<section class="stat-grid dash-stats" aria-label="My practice overview" data-live-region="dash-stats">
-  <div class="stat-tile u-hover-lift">
+<section class="stat-grid dash-stats" aria-label="Overview" data-live-region="dash-stats">
+  <a class="stat-tile u-hover-lift" href="#doctor-queue">
     <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-user-clock"></i></span>
     <div>
       <div class="stat-value">{{ metrics['my_queue'] }}</div>
       <div class="stat-label">My Queue</div>
-      <div class="stat-hint"><a href="#doctor-queue">Assigned &amp; in consultation</a></div>
     </div>
-  </div>
+  </a>
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-stethoscope"></i></span>
     <div>
       <div class="stat-value">{{ metrics['in_consultation'] }}</div>
       <div class="stat-label">In Consultation</div>
-      <div class="stat-hint">Consultations you have started</div>
     </div>
   </div>
   <div class="stat-tile u-hover-lift">
@@ -211,80 +170,66 @@
     <div>
       <div class="stat-value">{{ metrics['my_patients'] }}</div>
       <div class="stat-label">My Patients</div>
-      <div class="stat-hint">Ever assigned to you</div>
     </div>
   </div>
-  <div class="stat-tile u-hover-lift">
+  <a class="stat-tile u-hover-lift" href="#recent-records">
     <span class="stat-icon icon-violet" aria-hidden="true"><i class="fa-solid fa-file-medical"></i></span>
     <div>
       <div class="stat-value">{{ metrics['my_patient_records'] }}</div>
-      <div class="stat-label">My Patients&rsquo; Records</div>
-      <div class="stat-hint"><a href="#recent-records">Prescriptions, reports &amp; scans</a></div>
+      <div class="stat-label">Records</div>
     </div>
-  </div>
+  </a>
 </section>
 {% else %}
 {% set tile_count = 4 + (1 if can_assign else 0) + (1 if role == 'admin' else 0) %}
-<section class="stat-grid dash-stats{% if tile_count == 6 %} is-six{% endif %}" aria-label="System overview" data-live-region="dash-stats">
+<section class="stat-grid dash-stats{% if tile_count == 6 %} is-six{% endif %}" aria-label="Overview" data-live-region="dash-stats">
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-users"></i></span>
     <div>
       <div class="stat-value">{{ metrics['total_patients'] }}</div>
-      <div class="stat-label">Total Patients</div>
-      <div class="stat-hint">NID &amp; Unique ID holders</div>
+      <div class="stat-label">Patients</div>
     </div>
   </div>
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-file-medical"></i></span>
     <div>
       <div class="stat-value">{{ metrics['total_records'] }}</div>
-      <div class="stat-label">Total Records</div>
-      <div class="stat-hint">Prescriptions, reports &amp; scans</div>
+      <div class="stat-label">Records</div>
     </div>
   </div>
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-violet" aria-hidden="true"><i class="fa-solid fa-cubes"></i></span>
     <div>
       <div class="stat-value">{{ metrics['total_blocks'] }}</div>
-      <div class="stat-label">Blockchain Blocks</div>
-      <div class="stat-hint">Including the genesis block</div>
+      <div class="stat-label">Blocks</div>
     </div>
   </div>
-  <div class="stat-tile {{ 'is-ok' if chain_ok else 'is-alert' }}">
+  <{{ 'a' if can_audit else 'div' }} class="stat-tile {{ 'is-ok' if chain_ok else 'is-alert' }}"{% if can_audit %} href="{{ url_for('blockchain_audit') }}"{% endif %}>
     <span class="stat-icon {{ 'icon-green' if chain_ok else 'icon-red' }}" aria-hidden="true">
       <i class="fa-solid {{ 'fa-shield-halved' if chain_ok else 'fa-link-slash' }}"></i>
     </span>
     <div>
       <div class="stat-value {{ 'is-valid' if chain_ok else 'is-broken' }}">{{ 'VALID' if chain_ok else 'BROKEN' }}</div>
-      <div class="stat-label">Chain Integrity</div>
-      <div class="stat-hint">
-        {%- if chain_ok -%}
-          Every block hash-linked
-        {%- else -%}
-          {{ chain_errors|length }} integrity error{{ '' if chain_errors|length == 1 else 's' }}
-        {%- endif -%}
-      </div>
+      <div class="stat-label">Chain</div>
     </div>
-  </div>
+  </{{ 'a' if can_audit else 'div' }}>
   {% if can_assign %}
-    <div class="stat-tile u-hover-lift">
+    <a class="stat-tile u-hover-lift" href="#pending-intakes">
       <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
       <div>
         <div class="stat-value">{{ metrics['pending_intakes'] }}</div>
-        <div class="stat-label">Pending Intakes</div>
-        <div class="stat-hint"><a href="#pending-intakes">Awaiting a doctor</a></div>
+        <div class="stat-label">Awaiting Doctor</div>
       </div>
-    </div>
+    </a>
   {% endif %}
   {% if role == 'admin' %}
-    <div class="stat-tile u-hover-lift">
+    <a class="stat-tile u-hover-lift" href="{{ url_for('admin_approvals') }}">
       <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
       <div>
         <div class="stat-value">{{ metrics['pending_doctor_approvals'] }}</div>
-        <div class="stat-label">BMDC Verifications</div>
-        <div class="stat-hint"><a href="{{ url_for('admin_approvals') }}">Doctors awaiting approval</a></div>
+        <div class="stat-label">BMDC Pending</div>
       </div>
-    </div>
+    </a>
   {% endif %}
 </section>
 {% endif %}
@@ -294,21 +239,18 @@
     <i class="fa-solid fa-link-slash flash-icon" aria-hidden="true"></i>
     <div class="flash-text">
       <strong>Blockchain integrity check failed.</strong>
-      One or more blocks no longer match their sealed hashes, so the affected records may have been tampered with.
       {% if chain_errors %}
         <ul class="chain-error-list">
           {% for error in chain_errors[:5] %}
             <li>{{ error }}</li>
           {% endfor %}
         </ul>
-        {% if chain_errors|length > 5 %}
-          <div class="small">... and {{ chain_errors|length - 5 }} more.</div>
-        {% endif %}
+        {% if chain_errors|length > 5 %}<div class="small">+{{ chain_errors|length - 5 }} more</div>{% endif %}
       {% endif %}
       {% if can_audit %}
-        <a class="alert-link" href="{{ url_for('blockchain_audit') }}">Open the blockchain audit explorer</a>
+        <a class="alert-link" href="{{ url_for('blockchain_audit') }}">Open audit</a>
       {% else %}
-        <div class="small">Please inform the NHRS administrator.</div>
+        <div class="small">Inform the administrator.</div>
       {% endif %}
     </div>
   </div>
@@ -318,15 +260,11 @@
   <div class="alert alert-warning flash-alert mb-4" role="status">
     <i class="fa-solid fa-user-doctor flash-icon" aria-hidden="true"></i>
     <div class="flash-text">
-      {% if metrics['pending_doctor_approvals'] %}
-        <strong>{{ metrics['pending_doctor_approvals'] }} doctor registration{{ '' if metrics['pending_doctor_approvals'] == 1 else 's' }}</strong>
-        {{ 'is' if metrics['pending_doctor_approvals'] == 1 else 'are' }} waiting for BMDC verification.
-      {% endif %}
-      {% if metrics['pending_pharmacy_approvals'] %}
-        <strong>{{ metrics['pending_pharmacy_approvals'] }} pharmacy sign-up{{ '' if metrics['pending_pharmacy_approvals'] == 1 else 's' }}</strong>
-        {{ 'is' if metrics['pending_pharmacy_approvals'] == 1 else 'are' }} waiting for approval.
-      {% endif %}
-      <a class="alert-link" href="{{ url_for('admin_approvals') }}">Review registrations</a>
+      {% set parts = [] %}
+      {% if metrics['pending_doctor_approvals'] %}{% set _ = parts.append(metrics['pending_doctor_approvals'] ~ ' doctor' ~ ('' if metrics['pending_doctor_approvals'] == 1 else 's')) %}{% endif %}
+      {% if metrics['pending_pharmacy_approvals'] %}{% set _ = parts.append(metrics['pending_pharmacy_approvals'] ~ ' pharmac' ~ ('y' if metrics['pending_pharmacy_approvals'] == 1 else 'ies')) %}{% endif %}
+      <strong>{{ parts|join(' and ') }}</strong> awaiting approval.
+      <a class="alert-link" href="{{ url_for('admin_approvals') }}">Review</a>
     </div>
   </div>
 {% endif %}
@@ -337,27 +275,17 @@
     <h2 class="section-card-title" id="search-title">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>Find a Patient
     </h2>
-    {% if can_register_patients %}
-      <a class="btn btn-sm btn-outline-teal" href="{{ url_for('register_patient') }}">
-        <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>New patient
-      </a>
-    {% endif %}
+    {% if query %}<a class="small" href="{{ url_for('dashboard') }}">Clear</a>{% endif %}
   </div>
   <div class="section-card-body">
     <form method="get" action="{{ url_for('dashboard') }}" class="dash-search" role="search">
-      <label for="patientSearch" class="form-label">National ID (NID), Unique ID (UID) or patient name</label>
+      <label for="patientSearch" class="visually-hidden">NID, UID or name</label>
       <div class="input-group">
         <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
         <input type="search" class="form-control" id="patientSearch" name="q" value="{{ query }}"
-               maxlength="100" placeholder="e.g. NID-0001-DEMO, UID-2026-0001 or Nahian"
-               autocomplete="off" spellcheck="false" aria-describedby="searchHelp">
-        <button type="submit" class="btn btn-teal">
-          <i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>Search
-        </button>
-      </div>
-      <div id="searchHelp" class="form-help mt-1">
-        Partial matches work too. Adults are identified by their NID, patients under 18 by their Unique Health ID.
-        {% if query %}<a href="{{ url_for('dashboard') }}">Clear search</a>{% endif %}
+               maxlength="100" placeholder="NID, UID or name"
+               autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn btn-teal">Search</button>
       </div>
     </form>
 
@@ -365,9 +293,7 @@
       <div class="mt-3" aria-live="polite">
         {% if search_results %}
           <p class="small text-secondary mb-2">
-            {{ search_results|length }} patient{{ '' if search_results|length == 1 else 's' }} matching
-            &ldquo;<strong class="text-navy">{{ query }}</strong>&rdquo;
-            {%- if search_results|length >= 50 %} (showing the first 50 - refine the search to narrow it down){% endif %}.
+            {{ search_results|length }} result{{ '' if search_results|length == 1 else 's' }}{% if search_results|length >= 50 %} (first 50){% endif %}
           </p>
           <div class="table-responsive">
             <table class="table table-nhrs table-hover align-middle results-table">
@@ -377,36 +303,25 @@
                   <th scope="col">Patient</th>
                   <th scope="col">Health ID</th>
                   <th scope="col">Age / Gender</th>
-                  <th scope="col">Contact</th>
-                  <th scope="col" class="table-actions">Actions</th>
+                  <th scope="col" class="table-actions"><span class="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {% for p in search_results %}
                   <tr>
-                    <td>
-                      <div class="fw-semibold text-navy">{{ p.full_name }}</div>
-                      <div class="small text-secondary">Registered {{ p.created_at|date_only }}</div>
-                    </td>
+                    <td class="fw-semibold text-navy">{{ p.full_name }}</td>
                     <td><div class="patient-badges">{{ health_id_badges(p) }}</div></td>
-                    <td class="text-nowrap">{{ p.age }} yrs &middot; {{ p.gender }}</td>
-                    <td class="small">
-                      {% if p.email %}<div><i class="fa-regular fa-envelope me-1 text-teal" aria-hidden="true"></i>{{ p.email }}</div>{% endif %}
-                      {% if p.phone %}<div><i class="fa-solid fa-phone me-1 text-teal" aria-hidden="true"></i>{{ p.phone }}</div>{% endif %}
-                      {% if not p.email and not p.phone %}<span class="text-secondary">-</span>{% endif %}
-                    </td>
+                    <td class="text-nowrap">{{ p.age }} &middot; {{ p.gender }}</td>
                     <td class="table-actions">
                       {% if p.health_id %}
                         <a class="btn btn-sm btn-teal" href="{{ url_for('patient_detail', health_id=p.health_id) }}">
-                          <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open Chart
+                          <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Chart
                         </a>
                         {% if can_assign %}
                           <a class="btn btn-sm btn-outline-teal" href="{{ url_for('appointments', health_id=p.health_id, _anchor='intake') }}">
-                            <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>New Intake
+                            <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>Intake
                           </a>
                         {% endif %}
-                      {% else %}
-                        <span class="text-secondary small">No health ID</span>
                       {% endif %}
                     </td>
                   </tr>
@@ -417,11 +332,10 @@
         {% else %}
           <div class="empty-state u-fade-in">
             <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-user-slash"></i></span>
-            <h3 class="h6 mb-1">No patient matches &ldquo;{{ query }}&rdquo;</h3>
-            <p class="small mb-3">Check the spelling of the NID or Unique ID, or try part of the patient's name.</p>
+            <h3 class="h6 mb-2">No match for &ldquo;{{ query }}&rdquo;</h3>
             {% if can_register_patients %}
               <a class="btn btn-sm btn-teal" href="{{ url_for('register_patient') }}">
-                <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register a new patient
+                <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register
               </a>
             {% endif %}
           </div>
@@ -436,15 +350,9 @@
   <section class="section-card u-rise-in" id="doctor-queue" aria-labelledby="queue-title" data-live-region="doctor-queue">
     <div class="section-card-header">
       <h2 class="section-card-title" id="queue-title">
-        <i class="fa-solid fa-user-doctor" aria-hidden="true"></i>My Assigned Patients &amp; Symptoms Queue
+        <i class="fa-solid fa-user-doctor" aria-hidden="true"></i>My Queue
         <span class="count-pill" aria-label="{{ doctor_queue|length }} patients">{{ doctor_queue|length }}</span>
       </h2>
-      <div class="section-actions">
-        {% if current_staff and current_staff.specialty %}
-          <span class="badge-specialty"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i>{{ current_staff.specialty }}</span>
-        {% endif %}
-        <span class="live-pill" title="This list updates automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
-      </div>
     </div>
     <div class="section-card-body">
       {% if doctor_queue %}
@@ -454,14 +362,13 @@
               <div class="queue-card-header">
                 <div class="queue-patient">
                   {% if a.patient.health_id %}
-                    <a class="patient-name" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}" title="Open the chart and past history">{{ a.patient.full_name }}</a>
+                    <a class="patient-name" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">{{ a.patient.full_name }}</a>
                   {% else %}
                     <span class="patient-name">{{ a.patient.full_name }}</span>
                   {% endif %}
                   <div class="patient-badges">
                     {{ health_id_badges(a.patient) }}
-                    <span class="badge-soft">Age {{ a.patient.age }}</span>
-                    <span class="badge-soft">{{ a.patient.gender }}</span>
+                    <span class="badge-soft">{{ a.patient.age }} &middot; {{ a.patient.gender }}</span>
                   </div>
                 </div>
                 <span class="{{ status_badge_class(a.status) }}">
@@ -470,27 +377,20 @@
               </div>
 
               <div class="queue-meta">
-                <span class="queue-meta-item"><i class="fa-solid fa-hashtag" aria-hidden="true"></i>Appointment {{ a.id }}</span>
-                <span class="queue-meta-item">
-                  <i class="fa-solid fa-hospital" aria-hidden="true"></i>
-                  {%- if a.center %}{{ a.center.name }}{% else %}Center not set{% endif %}
-                </span>
-                <span class="queue-meta-item"><i class="fa-regular fa-clock" aria-hidden="true"></i>Reported {{ a.created_at|dt }}</span>
-                <span class="queue-meta-item">
-                  <i class="fa-solid fa-user-check" aria-hidden="true"></i>Assigned {{ a.assigned_at|dt }}
-                  {%- if a.assigned_by %} by {{ a.assigned_by.full_name }}{% endif %}
+                <span class="queue-meta-item"><i class="fa-solid fa-hospital" aria-hidden="true"></i>{{ a.center.name if a.center else '-' }}</span>
+                <span class="queue-meta-item" title="Booked {{ a.assigned_at|dt }}">
+                  <i class="fa-regular fa-clock" aria-hidden="true"></i>{{ a.assigned_at|dt('%d %b, %H:%M') }}
+                  &middot; {{ 'front desk' if a.assigned_by else 'patient app' }}
                 </span>
               </div>
 
-              <h3 class="subsection-title">Reported symptoms</h3>
               <p class="symptom-text">{{ a.symptoms }}</p>
 
               {% if a.suggested_specialty_list %}
-                <div class="specialty-chips" aria-label="Specialties suggested by symptom triage">
-                  <span class="chips-label">Triage</span>
+                <div class="specialty-chips" aria-label="Suggested specialties">
                   {% for specialty in a.suggested_specialty_list %}
                     {% set mine = current_staff and current_staff.specialty and specialty|lower == current_staff.specialty|lower %}
-                    <span class="specialty-chip{% if mine %} is-recommended{% endif %}"{% if mine %} title="Matches your specialty"{% endif %}>
+                    <span class="specialty-chip{% if mine %} is-recommended{% endif %}">
                       {%- if mine %}<i class="fa-solid fa-star" aria-hidden="true"></i>{% endif %}{{ specialty }}
                     </span>
                   {% endfor %}
@@ -499,17 +399,16 @@
 
               <div class="queue-actions">
                 {% if a.status == 'assigned' %}
-                  {# Starting the consultation opens the chart with the patient's past history. #}
                   <form method="post" action="{{ url_for('start_consultation', appointment_id=a.id) }}" class="inline-form" data-live-form>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-teal">
-                      <i class="fa-solid fa-play me-1" aria-hidden="true"></i>Start Consultation
+                      <i class="fa-solid fa-play me-1" aria-hidden="true"></i>Start
                     </button>
                   </form>
                 {% elif a.status == 'in_consultation' %}
                   {% if a.patient.health_id %}
                     <a class="btn btn-sm btn-teal" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">
-                      <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Continue Consultation
+                      <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Continue
                     </a>
                   {% endif %}
                   <form method="post" action="{{ url_for('complete_appointment', appointment_id=a.id) }}" class="inline-form" data-live-form
@@ -517,7 +416,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
                     <button type="submit" class="btn btn-sm btn-soft">
-                      <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Mark Completed
+                      <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Complete
                     </button>
                   </form>
                 {% endif %}
@@ -528,41 +427,30 @@
       {% else %}
         <div class="empty-state u-fade-in">
           <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-mug-hot"></i></span>
-          <h3 class="h6 mb-1">Your queue is empty</h3>
-          <p class="small mb-0">
-            When a medical assistant assigns a patient to you, the patient's details and reported symptoms appear here.
-            Keep your <a href="{{ url_for('doctor_profile') }}">chamber schedule</a> up to date so patients can reach you.
-          </p>
+          <h3 class="h6 mb-0">No patients in your queue</h3>
         </div>
       {% endif %}
     </div>
   </section>
 {% endif %}
 
-{# ------------------------------------------------------------------ pending symptom intakes #}
+{# ------------------------------------------------------------------ requests waiting for the patient's doctor choice #}
 {% if can_assign %}
   <section class="section-card u-rise-in" id="pending-intakes" aria-labelledby="intakes-title" data-live-region="pending-intakes">
     <div class="section-card-header">
       <h2 class="section-card-title" id="intakes-title">
-        <i class="fa-solid fa-inbox" aria-hidden="true"></i>Pending Symptom Intakes
-        <span class="count-pill" aria-label="{{ pending_intakes|length }} pending">{{ pending_intakes|length }}</span>
+        <i class="fa-solid fa-inbox" aria-hidden="true"></i>Awaiting Doctor Choice
+        <span class="count-pill" aria-label="{{ pending_intakes|length }} waiting">{{ pending_intakes|length }}</span>
       </h2>
-      <div class="section-actions">
-        <a class="btn btn-sm btn-outline-teal" href="{{ url_for('appointments', _anchor='intake') }}">
-          <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>Walk-in intake
-        </a>
-        <a class="btn btn-sm btn-soft" href="{{ url_for('appointments') }}">
-          <i class="fa-solid fa-list me-1" aria-hidden="true"></i>All appointments
-        </a>
-      </div>
+      <a class="btn btn-sm btn-outline-teal" href="{{ url_for('appointments', _anchor='intake') }}">
+        <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>Walk-in
+      </a>
     </div>
     <div class="section-card-body">
       {% if pending_intakes and not assignable_doctors %}
         <div class="alert alert-warning flash-alert mb-3" role="status">
           <i class="fa-solid fa-triangle-exclamation flash-icon" aria-hidden="true"></i>
-          <div class="flash-text">No approved doctors are available for assignment yet.
-            {% if role == 'admin' %}<a class="alert-link" href="{{ url_for('admin_approvals') }}">Approve a doctor</a> first.{% else %}Ask the administrator to approve a doctor.{% endif %}
-          </div>
+          <div class="flash-text">No approved doctors yet.</div>
         </div>
       {% endif %}
 
@@ -576,34 +464,18 @@
                   <span class="patient-name">{{ a.patient.full_name }}</span>
                   <div class="patient-badges">
                     {{ health_id_badges(a.patient) }}
-                    <span class="badge-soft">Age {{ a.patient.age }}</span>
-                    <span class="badge-soft">{{ a.patient.gender }}</span>
+                    <span class="badge-soft">{{ a.patient.age }} &middot; {{ a.patient.gender }}</span>
                   </div>
                 </div>
-                <span class="{{ status_badge_class(a.status) }}">
-                  <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>{{ a.status_label }}
-                </span>
+                <span class="queue-meta-item small text-secondary"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ a.created_at|dt('%d %b, %H:%M') }}</span>
               </div>
 
-              <div class="queue-meta">
-                <span class="queue-meta-item"><i class="fa-solid fa-hashtag" aria-hidden="true"></i>Intake {{ a.id }}</span>
-                <span class="queue-meta-item"><i class="fa-regular fa-clock" aria-hidden="true"></i>Reported {{ a.created_at|dt }}</span>
-                <span class="queue-meta-item">
-                  <i class="fa-solid fa-hospital" aria-hidden="true"></i>
-                  {%- if a.center %}{{ a.center.name }}{% else %}Submitted from the NHRS app (no center yet){% endif %}
-                </span>
-              </div>
-
-              <h3 class="subsection-title">Reported symptoms</h3>
               <p class="symptom-text">{{ a.symptoms }}</p>
 
               {% if a.suggested_specialty_list %}
-                <div class="specialty-chips" aria-label="Specialties suggested by symptom triage">
-                  <span class="chips-label">Triage</span>
+                <div class="specialty-chips" aria-label="Suggested specialties">
                   {% for specialty in a.suggested_specialty_list %}
-                    <span class="specialty-chip{% if loop.first %} is-recommended{% endif %}"{% if loop.first %} title="Best match"{% endif %}>
-                      {%- if loop.first %}<i class="fa-solid fa-star" aria-hidden="true"></i>{% endif %}{{ specialty }}
-                    </span>
+                    <span class="specialty-chip">{{ specialty }}</span>
                   {% endfor %}
                 </div>
               {% endif %}
@@ -611,37 +483,22 @@
               <form method="post" action="{{ url_for('assign_appointment', appointment_id=a.id) }}" class="assign-form intake-assign" data-live-form>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
-                <label class="assign-label" for="assign-doctor-{{ a.id }}">
-                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Assign to
-                </label>
+                <label class="visually-hidden" for="assign-doctor-{{ a.id }}">Doctor chosen by the patient</label>
                 {{ doctor_select('assign-doctor-' ~ a.id, rec_ids) }}
                 <button type="submit" class="btn btn-sm btn-teal"{% if not assignable_doctors %} disabled{% endif %}>
-                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>Assign to Doctor
+                  <i class="fa-solid fa-calendar-plus me-1" aria-hidden="true"></i>Book
                 </button>
                 {% if a.patient.health_id %}
-                  <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">
-                    <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open Chart
-                  </a>
+                  <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">Chart</a>
                 {% endif %}
               </form>
-              <div class="assign-hint">
-                {% if rec_ids %}
-                  <i class="fa-solid fa-wand-magic-sparkles me-1" aria-hidden="true"></i>{{ rec_ids|length }} approved specialist{{ '' if rec_ids|length == 1 else 's' }} match{{ 'es' if rec_ids|length == 1 else '' }} the triage and {{ 'is' if rec_ids|length == 1 else 'are' }} listed first.
-                {% elif assignable_doctors %}
-                  <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>No approved doctor matches the suggested specialties - choose the most suitable doctor (e.g. a General Physician).
-                {% endif %}
-              </div>
             </li>
           {% endfor %}
         </ol>
       {% else %}
         <div class="empty-state u-fade-in">
           <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-check-double"></i></span>
-          <h3 class="h6 mb-1">All caught up</h3>
-          <p class="small mb-3">No symptom intakes are waiting for a doctor. New submissions from the NHRS app and walk-in intakes appear here.</p>
-          <a class="btn btn-sm btn-teal" href="{{ url_for('appointments', _anchor='intake') }}">
-            <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>Record a walk-in intake
-          </a>
+          <h3 class="h6 mb-0">All caught up</h3>
         </div>
       {% endif %}
     </div>
@@ -652,11 +509,8 @@
 <section class="section-card u-rise-in" id="recent-records" aria-labelledby="recent-title" data-live-region="recent-records">
   <div class="section-card-header">
     <h2 class="section-card-title" id="recent-title">
-      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>{{ 'Recent Records of My Patients' if is_doctor else 'Recent Medical Records' }}
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Recent Records
     </h2>
-    <span class="small text-secondary">
-      <i class="fa-solid fa-link me-1" aria-hidden="true"></i>Every upload is sealed with SHA-256 and anchored on the ledger
-    </span>
   </div>
   {% if recent_records %}
     <div class="table-responsive">
@@ -667,10 +521,9 @@
             <th scope="col">Type</th>
             <th scope="col">Record</th>
             <th scope="col">Patient</th>
-            <th scope="col">Uploaded by</th>
-            <th scope="col">Uploaded</th>
+            <th scope="col">Date</th>
             <th scope="col">Block</th>
-            <th scope="col" class="table-actions">Actions</th>
+            <th scope="col" class="table-actions"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -682,11 +535,7 @@
                 </span>
               </td>
               <td class="record-desc">
-                <div class="record-title" title="{{ r.description }}">#{{ r.id }} &middot; {{ r.description|truncate(70, true) }}</div>
-                <div class="small text-secondary">
-                  {{ 'PDF document' if r.is_pdf else ('Image' if r.is_image else r.file_type) }}
-                  {%- if r.email_sent %} &middot; <span class="badge-email-sent" title="{{ r.email_recipient or '' }}"><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i>E-mailed</span>{% endif %}
-                </div>
+                <div class="record-title" title="{{ r.description }}">#{{ r.id }} &middot; {{ r.description|truncate(60, true) }}</div>
               </td>
               <td class="record-patient">
                 {% if r.patient %}
@@ -696,8 +545,7 @@
                   <span class="text-secondary">-</span>
                 {% endif %}
               </td>
-              <td>{{ r.uploaded_by_name }}</td>
-              <td class="text-nowrap small">{{ r.uploaded_at|dt }}</td>
+              <td class="text-nowrap small" title="{{ r.uploaded_at|dt }} by {{ r.uploaded_by_name }}">{{ r.uploaded_at|dt('%d %b, %H:%M') }}</td>
               <td>
                 {% if r.blockchain_block_index is not none %}
                   <span class="badge-block" title="Blockchain block #{{ r.blockchain_block_index }}">#{{ r.blockchain_block_index }}</span>
@@ -707,9 +555,7 @@
               </td>
               <td class="table-actions">
                 {% if r.patient and r.patient.health_id %}
-                  <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=r.patient.health_id, _anchor='record-' ~ r.id) }}">
-                    <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Chart
-                  </a>
+                  <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=r.patient.health_id, _anchor='record-' ~ r.id) }}">Chart</a>
                 {% endif %}
                 {% if not is_doctor %}
                   <a class="btn btn-sm btn-soft" href="{{ url_for('verify_record_route', record_id=r.id) }}" title="Re-verify record #{{ r.id }} against the blockchain">
@@ -726,8 +572,7 @@
     <div class="section-card-body">
       <div class="empty-state u-fade-in">
         <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-folder-open"></i></span>
-        <h3 class="h6 mb-1">No medical records yet</h3>
-        <p class="small mb-0">{% if is_doctor %}Prescriptions and reports of patients assigned to you will appear here.{% else %}Prescriptions issued by doctors and reports uploaded by diagnostic centers will appear here, each with its blockchain block number.{% endif %}</p>
+        <h3 class="h6 mb-0">No records yet</h3>
       </div>
     </div>
   {% endif %}

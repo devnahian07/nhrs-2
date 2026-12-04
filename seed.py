@@ -37,6 +37,7 @@ from shared.models import (
     DoctorChamber,
     MedicalCenter,
     MedicalRecord,
+    Notification,
     Patient,
     PharmacyCompliance,
     PharmacyProduct,
@@ -44,6 +45,7 @@ from shared.models import (
     Staff,
     StockMovement,
 )
+from shared import notifications
 from shared.pdf_generator import build_pdf, build_prescription_pdf, format_medication_lines
 from shared.symptom_triage import analyze_symptoms
 
@@ -438,6 +440,29 @@ def seed_minor_intake(db, minor: Patient, center: MedicalCenter, created: list) 
     created.append(f"pending symptom intake for '{minor.health_id}'")
 
 
+def seed_notifications(db, adult: Patient, minor: Patient, record: MedicalRecord, doctor: Staff, created: list) -> None:
+    """Welcome notifications so the bell is not empty on a fresh install (only for owners without any)."""
+    added = 0
+    if db.query(Notification.id).filter(Notification.patient_id == adult.id).first() is None:
+        notifications.prescription_issued(db, record, doctor, len(SAMPLE_MEDICINES))
+        added += 1
+    if db.query(Notification.id).filter(Notification.patient_id == minor.id).first() is None:
+        notifications.notify_patient(
+            db, minor.id, "appointment", "Choose your doctor",
+            "Your symptoms were recorded. Pick the doctor you want to see in the Symptoms tab.", "appointments",
+        )
+        added += 1
+    if db.query(Notification.id).filter(Notification.staff_id == doctor.id).first() is None:
+        notifications.notify_staff(
+            db, doctor.id, "account", "Welcome to NHRS",
+            "Patients choose their doctor in the NHRS app; new bookings appear in My Queue.", "/dashboard",
+        )
+        added += 1
+    if added:
+        db.flush()
+        created.append(f"{added} demo notification(s)")
+
+
 def seed_pharmacy_products(db, pharmacy: MedicalCenter, pharmacist: Staff, created: list) -> None:
     """Demo catalogue for CarePlus Pharmacy (only products not listed yet are added)."""
     added = 0
@@ -559,6 +584,7 @@ def main() -> int:
         seed_minor_intake(db, minor, centers["dhaka_central"], created)
         seed_pharmacy_products(db, centers[DEMO_PHARMACY_KEY], accounts.get(DEMO_PHARMACIST), created)
         seed_pharmacy_compliance(db, centers[DEMO_PHARMACY_KEY], accounts.get("admin"), created)
+        seed_notifications(db, adult, minor, record, accounts["dr_john"], created)
         db.commit()
 
         chain_ok, chain_errors = is_chain_valid(db)

@@ -7,6 +7,7 @@ import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'record_detail_screen.dart';
+import 'notifications_screen.dart';
 
 /// Care & Orders tab: diagnostic orders with the approved diagnostic center directory,
 /// prescribed medicines with dispense status, and recommended surgeries.
@@ -20,6 +21,7 @@ class OrdersCentersScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Care & Orders'),
+          actions: const [NotificationBell(), SizedBox(width: 4)],
           bottom: const TabBar(
             tabs: [
               Tab(icon: Icon(Icons.biotech_outlined), text: 'Diagnostics'),

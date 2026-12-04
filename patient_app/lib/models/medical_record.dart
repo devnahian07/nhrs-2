@@ -69,7 +69,7 @@ String formatClockTime(String value) {
   return DateFormat('h:mm a').format(DateTime(2000, 1, 1, hour, minute));
 }
 
-/// "pending_assignment" -> "Pending Assignment".
+/// "pending_assignment" -> "Pending Assignment" (fallback when the server sends no label).
 String humanizeCode(String code) {
   return code
       .split(RegExp(r'[_\s]+'))

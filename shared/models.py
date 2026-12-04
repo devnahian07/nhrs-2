@@ -40,8 +40,8 @@ GENDERS = ("Male", "Female", "Other")
 
 APPOINTMENT_STATUSES = ("pending_assignment", "assigned", "in_consultation", "completed")
 APPOINTMENT_STATUS_LABELS = {
-    "pending_assignment": "Pending Assignment",
-    "assigned": "Assigned to Doctor",
+    "pending_assignment": "Awaiting Doctor Choice",
+    "assigned": "Doctor Booked",
     "in_consultation": "In Consultation",
     "completed": "Completed",
 }
@@ -54,6 +54,19 @@ RECORD_TYPE_LABELS = {
     "diagnostic_image": "Diagnostic Image",
 }
 DIAGNOSTIC_RECORD_TYPES = ("lab_report", "scan", "diagnostic_image")
+
+# Notification kinds -> (label, Font Awesome icon for the staff portal).
+NOTIFICATION_KINDS = {
+    "appointment": ("Appointment", "fa-calendar-check"),
+    "consultation": ("Consultation", "fa-stethoscope"),
+    "test_order": ("Diagnostic test", "fa-flask"),
+    "report": ("Report delivered", "fa-file-medical"),
+    "prescription": ("Prescription", "fa-prescription"),
+    "surgery": ("Surgery", "fa-kit-medical"),
+    "bill": ("Pharmacy bill", "fa-receipt"),
+    "account": ("Account", "fa-user-check"),
+}
+NOTIFICATION_LIST_LIMIT = 100
 
 DIAGNOSTIC_ORDER_STATUSES = ("ordered", "completed")
 DIAGNOSTIC_ORDER_STATUS_LABELS = {"ordered": "Ordered", "completed": "Completed"}
@@ -1268,3 +1281,56 @@ class LiveState(Base):
 
     id = Column(Integer, primary_key=True)
     version = Column(Integer, default=0, nullable=False)
+
+
+# --------------------------------------------------------------------------- notifications
+
+
+class Notification(Base):
+    """An important update for one patient (shown in the NHRS app) or one staff member (staff
+    portal / pharmacy site bell). Exactly one of patient_id / staff_id is set.
+
+    link: for staff a relative portal URL; for patients an app target such as "appointments",
+    "records/12", "orders" or "bills/5" (tab[/id]).
+    """
+
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True, index=True)
+    kind = Column(String(30), nullable=False)
+    title = Column(String(160), nullable=False)
+    body = Column(Text, nullable=True)
+    link = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    read_at = Column(DateTime, nullable=True)
+
+    @property
+    def is_read(self) -> bool:
+        return self.read_at is not None
+
+    @property
+    def kind_label(self) -> str:
+        return NOTIFICATION_KINDS.get(self.kind, (self.kind or "Update", ""))[0]
+
+    @property
+    def icon(self) -> str:
+        return NOTIFICATION_KINDS.get(self.kind, ("", "fa-bell"))[1]
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "kind_label": self.kind_label,
+            "title": self.title,
+            "body": self.body,
+            "target": self.link,
+            "created_at": _iso(self.created_at),
+            "read": self.is_read,
+            "read_at": _iso(self.read_at),
+        }
+
+    def __repr__(self) -> str:
+        who = f"patient={self.patient_id}" if self.patient_id else f"staff={self.staff_id}"
+        return f"<Notification #{self.id} {who} {self.kind}>"

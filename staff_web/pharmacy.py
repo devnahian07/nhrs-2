@@ -35,6 +35,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
+from shared import notifications
 from shared.database import utcnow
 from staff_web.compliance import (
     apply_compliance_form,
@@ -301,6 +302,7 @@ def register_pharmacy_site(app, core) -> None:
         try:
             db.flush()
             written = store_documents(compliance, pharmacy.id, documents)
+            notifications.registration_pending(db, owner)
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -1115,6 +1117,7 @@ def register_pharmacy_site(app, core) -> None:
                     note=f"Bill {bill.bill_number} - {patient.full_name}",
                 )
             )
+        notifications.bill_created(db, bill, g.pharmacy.name)
         db.commit()
         _save_cart(patient.id, [])
         flash(
@@ -1197,7 +1200,10 @@ def register_pharmacy_site(app, core) -> None:
             if method not in PAYMENT_METHODS:
                 flash("Choose how the patient paid.", "danger")
                 return redirect(target)
+            was_paid = bill.status == "paid"
             bill.status, bill.payment_method, bill.paid_at = "paid", method, utcnow()
+            if not was_paid:
+                notifications.bill_paid(db, bill)
             flash(f"Bill {bill.bill_number} marked as paid ({PAYMENT_METHOD_LABELS[method]}).", "success")
         else:
             bill.status, bill.payment_method, bill.paid_at = "unpaid", None, None

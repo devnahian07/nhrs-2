@@ -18,6 +18,9 @@ import 'package:nhrs_patient_app/screens/record_detail_screen.dart';
 import 'package:nhrs_patient_app/screens/register_screen.dart';
 import 'package:nhrs_patient_app/services/api_service.dart';
 import 'package:nhrs_patient_app/services/live_sync.dart';
+import 'package:nhrs_patient_app/services/notification_center.dart';
+import 'package:nhrs_patient_app/models/app_notification.dart';
+import 'package:nhrs_patient_app/screens/notifications_screen.dart';
 
 // ---------------------------------------------------------------------------------------------
 // Fake NHRS patient API (JSON shaped exactly like fastapi_patient_api/schemas.py)
@@ -212,6 +215,25 @@ Map<String, Object?> _appointment({
       'completed_at': null,
     };
 
+Map<String, Object?> _notification({
+  required int id,
+  required String kind,
+  required String title,
+  String? target,
+  bool read = false,
+}) =>
+    <String, Object?>{
+      'id': id,
+      'kind': kind,
+      'kind_label': kind == 'bill' ? 'Pharmacy bill' : 'Appointment',
+      'title': title,
+      'body': 'Details of $title',
+      'target': target,
+      'created_at': '2026-01-05T09:00:00',
+      'read': read,
+      'read_at': read ? '2026-01-05T09:05:00' : null,
+    };
+
 final List<Map<String, Object?>> _diagnosticOrders = <Map<String, Object?>>[
   <String, Object?>{
     'id': 3,
@@ -323,6 +345,13 @@ class _FakeBackend {
   /// Change stamp served by /api/patients/me/live; tests change it to simulate server updates.
   String stamp = '0' * 32;
 
+  /// Notifications served by /api/patients/me/notifications (newest first); tests mutate it.
+  List<Map<String, Object?>> notifications = <Map<String, Object?>>[
+    _notification(id: 1, kind: 'appointment', title: 'Appointment booked with Dr. John Doe', target: 'appointments'),
+  ];
+
+  int get unread => notifications.where((n) => n['read'] != true).length;
+
   late final MockClient client = MockClient(_handle);
 
   Future<http.Response> _handle(http.Request request) async {
@@ -331,6 +360,26 @@ class _FakeBackend {
     final isPost = request.method == 'POST';
     if (isPost && path == '/api/auth/login') return _json(_tokenResponse());
     if (isPost && path == '/api/auth/register') return _json(_tokenResponse(minor: true), 201);
+    if (isPost && path == '/api/patients/me/notifications/read') {
+      final ids = (jsonDecode(request.body) as Map<String, dynamic>)['ids'] as List<dynamic>?;
+      var updated = 0;
+      notifications = <Map<String, Object?>>[
+        for (final n in notifications)
+          if (n['read'] != true && (ids == null || ids.contains(n['id'])))
+            <String, Object?>{...n, 'read': true}
+          else
+            n,
+      ];
+      updated = ids == null ? 0 : ids.length;
+      return _json(<String, Object?>{'updated': updated, 'unread_count': unread});
+    }
+    final booking = RegExp(r'^/api/patients/me/appointments/(\d+)/doctor$').firstMatch(path);
+    if (isPost && booking != null) {
+      final id = int.parse(booking.group(1)!);
+      return _json(<String, Object?>{
+        ..._appointment(id: id, status: 'assigned', label: 'Doctor Booked', withDoctor: true),
+      });
+    }
     if (!request.headers.containsKey('Authorization') && path.startsWith('/api/patients/')) {
       return _json(<String, Object?>{'detail': 'Not authenticated'}, 401);
     }
@@ -344,11 +393,11 @@ class _FakeBackend {
       case '/api/patients/me/records/1/verify':
         return _json(_verification(valid: !tampered));
       case '/api/patients/me/appointments':
-        return _json(<Object?>[_appointment(id: 7, status: 'assigned', label: 'Assigned to Doctor', withDoctor: true)]);
+        return _json(<Object?>[_appointment(id: 7, status: 'assigned', label: 'Doctor Booked', withDoctor: true)]);
       case '/api/patients/me/symptoms':
         return _json(
           <String, Object?>{
-            'appointment': _appointment(id: 8, status: 'pending_assignment', label: 'Pending Assignment'),
+            'appointment': _appointment(id: 8, status: 'pending_assignment', label: 'Awaiting Doctor Choice'),
             'suggested_specialties': <Object?>[
               <String, Object?>{
                 'specialty': 'Cardiologist',
@@ -359,7 +408,7 @@ class _FakeBackend {
             ],
             'doctors': <Object?>[_doctor],
             'fallback_used': false,
-            'message': 'Your symptoms were recorded. A medical assistant will assign you to a doctor.',
+            'message': 'Your symptoms were recorded. Choose the doctor you want to see from the list below.',
           },
           201,
         );
@@ -373,6 +422,8 @@ class _FakeBackend {
         return _json(bills);
       case '/api/patients/me/live':
         return _json(<String, Object?>{'stamp': stamp});
+      case '/api/patients/me/notifications':
+        return _json(<String, Object?>{'unread_count': unread, 'notifications': notifications});
       case '/api/centers':
         final type = request.url.queryParameters['center_type'];
         return _json(_centers.where((center) => type == null || center['center_type'] == type).toList());
@@ -451,6 +502,7 @@ void main() {
   setUp(() {
     // Mutable map: the test platform writes into it.
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    notificationCenter = NotificationCenter();
   });
 
   group('LoginScreen', () {
@@ -623,8 +675,19 @@ void main() {
       expect(find.text('BMDC Reg. No.'), findsOneWidget);
       await _scrollTo(tester, find.text('Saturday  ·  4:00 PM - 8:00 PM'));
       await _scrollTo(tester, find.text('Tuesday  ·  5:00 PM - 8:00 PM'));
+      // Nothing is booked automatically: the patient chooses the doctor.
+      final bookCallsBefore = backend.requests.where((r) => r.url.path.endsWith('/doctor')).length;
+      expect(bookCallsBefore, 0);
+      await _scrollTo(tester, find.text('Book this doctor'));
+      await tester.tap(find.text('Book this doctor'));
+      await tester.pumpAndSettle();
+      final bookCall = backend.requests.lastWhere((r) => r.url.path == '/api/patients/me/appointments/8/doctor');
+      expect((jsonDecode(bookCall.body) as Map<String, dynamic>)['doctor_id'], 2);
+      expect(find.text('Booked'), findsWidgets);
+      expect(find.text('Book this doctor'), findsNothing);
       await _scrollTo(tester, find.text('Request #7'));
-      expect(find.text('Assigned to Doctor'), findsOneWidget);
+      expect(find.text('Doctor Booked'), findsWidgets);
+      expect(find.byKey(const Key('change-doctor-7')), findsOneWidget);
 
       // Care & Orders tab: diagnostics + centers, medicines and surgeries.
       await tester.tap(_destination('Care & Orders'));
@@ -757,6 +820,10 @@ void main() {
       final recordsCallsBefore =
           backend.requests.where((request) => request.url.path == '/api/patients/me/records').length;
       backend.bills = <Map<String, Object?>>[_bill(paid: true)];
+      backend.notifications = <Map<String, Object?>>[
+        _notification(id: 2, kind: 'bill', title: 'Bill PH2-20261204-00003 paid: ৳430.00', target: 'bills/3'),
+        ...backend.notifications,
+      ];
       backend.stamp = '1' * 32;
       await tester.pump(LiveSync.defaultInterval);
       await tester.pumpAndSettle();
@@ -777,6 +844,10 @@ void main() {
         _bill(id: 4, pharmacy: 'Lazz Pharma', subtotalPaisa: 12000, discountPaisa: 0),
         _bill(paid: true),
       ];
+      backend.notifications = <Map<String, Object?>>[
+        _notification(id: 3, kind: 'bill', title: 'New bill from Lazz Pharma: ৳120.00', target: 'bills/4'),
+        ...backend.notifications,
+      ];
       backend.stamp = '2' * 32;
       await tester.pump(LiveSync.defaultInterval);
       await tester.pumpAndSettle();
@@ -788,6 +859,65 @@ void main() {
       await tester.pump(LiveSync.defaultInterval);
       await tester.pumpAndSettle();
       expect(backend.requests.where((request) => request.url.path == '/api/patients/me/bills').length, billCalls);
+    });
+
+    testWidgets('the bell counts unread notifications; opening one marks it read and shows its tab', (tester) async {
+      _usePhoneViewport(tester);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{'nhrs_access_token': 'test-token-adult'});
+      final backend = _FakeBackend()
+        ..notifications = <Map<String, Object?>>[
+          _notification(id: 5, kind: 'appointment', title: 'Appointment booked with Dr. John Doe', target: 'appointments'),
+          _notification(id: 4, kind: 'bill', title: 'Old receipt', target: 'bills/3', read: true),
+        ];
+      _installFakeApi(backend);
+      await tester.pumpWidget(const NhrsApp(startLoggedIn: true));
+      await tester.pumpAndSettle();
+
+      final bell = find.byKey(const Key('notification-bell'));
+      expect(bell, findsOneWidget);
+      expect(find.descendant(of: bell, matching: find.text('1')), findsOneWidget);
+
+      await tester.tap(bell);
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationsScreen), findsOneWidget);
+      expect(find.text('Appointment booked with Dr. John Doe'), findsOneWidget);
+      expect(find.text('Old receipt'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('notification-5')));
+      await tester.pumpAndSettle();
+      final readCall = backend.requests.lastWhere((r) => r.url.path == '/api/patients/me/notifications/read');
+      expect((jsonDecode(readCall.body) as Map<String, dynamic>)['ids'], <int>[5]);
+      expect(find.byType(NotificationsScreen), findsNothing);
+      expect(find.text('Symptom Checker'), findsOneWidget);
+      expect(notificationCenter.unreadCount, 0);
+      expect(find.descendant(of: find.byKey(const Key('notification-bell')).first, matching: find.text('1')), findsNothing);
+    });
+
+    testWidgets('a new notification arrives live with a SnackBar whose View opens the record', (tester) async {
+      _usePhoneViewport(tester);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{'nhrs_access_token': 'test-token-adult'});
+      final backend = _FakeBackend();
+      _installFakeApi(backend);
+      await tester.pumpWidget(const NhrsApp(startLoggedIn: true));
+      await tester.pumpAndSettle();
+      // The first feed of a session is never announced.
+      expect(find.byKey(const Key('notification-snackbar')), findsNothing);
+
+      backend.notifications = <Map<String, Object?>>[
+        _notification(id: 9, kind: 'report', title: 'Lab Report ready: Lipid Profile', target: 'records/1'),
+        ...backend.notifications,
+      ];
+      backend.stamp = '9' * 32;
+      await tester.pump(LiveSync.defaultInterval);
+      await tester.pumpAndSettle();
+      expect(find.text('Lab Report ready: Lipid Profile'), findsOneWidget);
+      expect(notificationCenter.unreadCount, 2);
+
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RecordDetailScreen), findsOneWidget);
+      final readCall = backend.requests.lastWhere((r) => r.url.path == '/api/patients/me/notifications/read');
+      expect((jsonDecode(readCall.body) as Map<String, dynamic>)['ids'], <int>[9]);
     });
 
     testWidgets('the Bills tab shows its empty state', (tester) async {
@@ -1226,7 +1356,7 @@ void main() {
 
     test('triage response sorts chambers Saturday to Friday and formats hours', () {
       final triage = SymptomTriageResponse.fromJson(<String, dynamic>{
-        'appointment': _appointment(id: 8, status: 'pending_assignment', label: 'Pending Assignment'),
+        'appointment': _appointment(id: 8, status: 'pending_assignment', label: 'Awaiting Doctor Choice'),
         'suggested_specialties': <Object?>[
           <String, Object?>{'specialty': 'Pediatrician', 'score': 1, 'reason': 'Under 18.'},
         ],
@@ -1241,6 +1371,26 @@ void main() {
       expect(triage.appointment.progressStep, 0);
       expect(triage.fallbackUsed, isFalse);
       expect(triage.doctors.single.initials, 'JD');
+    });
+
+    test('notification feeds parse targets, read flags and the unread count', () {
+      final feed = NotificationFeed.fromJson(<String, dynamic>{
+        'unread_count': 1,
+        'notifications': <Object?>[
+          _notification(id: 2, kind: 'bill', title: 'New bill', target: 'bills/7'),
+          _notification(id: 1, kind: 'report', title: 'Report', read: true),
+        ],
+      });
+      expect(feed.unreadCount, 1);
+      expect(feed.notifications.first.target, 'bills/7');
+      expect(feed.notifications.first.icon, Icons.receipt_long_outlined);
+      expect(feed.notifications.last.read, isTrue);
+      expect(feed.notifications.first.markedRead().read, isTrue);
+      final loose = NotificationFeed.fromJson(<String, dynamic>{
+        'notifications': <Object?>[<String, Object?>{'id': 3}],
+      });
+      expect(loose.unreadCount, 1);
+      expect(loose.notifications.single.title, 'Update');
     });
 
     test('pharmacy bills parse amounts, items and naive UTC timestamps', () {

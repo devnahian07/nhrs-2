@@ -18,6 +18,11 @@ from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 from fastapi_patient_api.routers.auth import get_current_patient, get_current_patient_header_or_query
 from fastapi_patient_api.schemas import (
     AppointmentResponse,
+    BookDoctorRequest,
+    MarkNotificationsReadRequest,
+    MarkNotificationsReadResponse,
+    NotificationFeedResponse,
+    NotificationResponse,
     DiagnosticOrderResponse,
     DoctorSuggestion,
     IntegrityVerificationResponse,
@@ -40,13 +45,23 @@ from shared.models import (
     DiagnosticOrder,
     MedicalCenter,
     MedicalRecord,
+    NOTIFICATION_LIST_LIMIT,
+    Notification,
     Patient,
     PharmacyBill,
     PharmacyBillItem,
     PrescriptionItem,
+    Staff,
     SurgeryOrder,
 )
-from shared.symptom_triage import approved_centers, list_public_doctors, suggest_doctors
+from shared import notifications
+from shared.symptom_triage import (
+    approved_centers,
+    doctor_visit_center,
+    is_doctor_listable,
+    list_public_doctors,
+    suggest_doctors,
+)
 
 logger = logging.getLogger("nhrs.api.patients")
 
@@ -57,6 +72,9 @@ TAMPERED_PREFIX = "TAMPERING DETECTED!"
 RECORD_NOT_FOUND_DETAIL = "Medical record not found"
 FILE_NOT_FOUND_DETAIL = "Document file not found"
 INVALID_CENTER_DETAIL = "center_id must identify an approved medical center or diagnostic center."
+APPOINTMENT_NOT_FOUND_DETAIL = "Appointment not found"
+INVALID_DOCTOR_DETAIL = "doctor_id must identify an approved doctor (see /api/doctors)."
+BOOKING_CLOSED_DETAIL = "The consultation has already started, so the doctor can no longer be changed."
 
 # Facilities where a patient can be received for symptom intake (pharmacies cannot).
 TRIAGE_CENTER_TYPES = ("medical_center", "diagnostic_center")
@@ -156,17 +174,11 @@ def _triage_message(
         f"Your symptoms have been recorded as appointment #{appointment.id} ({appointment.status_label}).",
         f"Suggested specialist(s): {specialties}.",
     ]
-    if center is not None:
-        parts.append(
-            f"Please visit {center.name} ({center.address}) and show your {id_label} {patient.health_id} "
-            "at the front desk so a medical assistant can assign you to the right specialist."
-        )
-    else:
-        parts.append(
-            "Please visit one of the listed medical or diagnostic centers during a doctor's chamber hours "
-            f"and show your {id_label} {patient.health_id} at the front desk so a medical assistant can "
-            "assign you to the right specialist."
-        )
+    parts.append(
+        "Choose the doctor you want to see from the list below (or any doctor in the directory)"
+        + (f", then visit {center.name} ({center.address})" if center is not None else ", then visit their chamber")
+        + f" and show your {id_label} {patient.health_id}."
+    )
     if fallback_used:
         parts.append(
             "No approved doctor of the suggested specialties is registered yet, so all approved doctors are listed."
@@ -334,8 +346,9 @@ def download_my_file(
     description=(
         "Runs the deterministic symptom triage (a Pediatrician is always suggested first for patients "
         "under 18), lists approved doctors of the suggested specialties with their BMDC number and "
-        "daily chamber schedule, and saves an Appointment with status pending_assignment. The optional "
-        "center_id must be an approved medical or diagnostic center."
+        "daily chamber schedule, and saves an Appointment with status pending_assignment (awaiting the "
+        "patient's doctor choice: POST /api/patients/me/appointments/{id}/doctor). No doctor is ever "
+        "assigned automatically. The optional center_id must be an approved medical or diagnostic center."
     ),
     responses={
         400: {"description": "center_id is not an approved medical or diagnostic center"},
@@ -396,6 +409,108 @@ def list_my_appointments(
         .all()
     )
     return [AppointmentResponse.model_validate(appointment.to_dict()) for appointment in appointments]
+
+
+@router.post(
+    "/patients/me/appointments/{appointment_id}/doctor",
+    response_model=AppointmentResponse,
+    summary="Choose (or change) the doctor I want to see for one of my requests",
+    description=(
+        "The patient decides whom to see: any approved doctor from /api/doctors (the triage list is a "
+        "suggestion only). Allowed while the request is awaiting a doctor or booked; once the "
+        "consultation has started it returns 409. The appointment becomes 'assigned' (Doctor Booked); "
+        "the doctor's own center is used when none was chosen. The patient and the doctor are notified."
+    ),
+    responses={
+        400: {"description": "doctor_id is not an approved doctor"},
+        401: {"description": "Missing, invalid or expired token"},
+        404: {"description": "No appointment with this id belongs to the signed-in patient"},
+        409: {"description": "The consultation has already started or is completed"},
+    },
+)
+def book_my_doctor(
+    appointment_id: int,
+    payload: BookDoctorRequest,
+    current_patient: Patient = Depends(get_current_patient),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    appointment = db.get(Appointment, appointment_id) if _valid_database_id(appointment_id) else None
+    if appointment is None or appointment.patient_id != current_patient.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=APPOINTMENT_NOT_FOUND_DETAIL)
+    if appointment.status not in ("pending_assignment", "assigned"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=BOOKING_CLOSED_DETAIL)
+    doctor = db.get(Staff, payload.doctor_id) if _valid_database_id(payload.doctor_id) else None
+    if doctor is None or not is_doctor_listable(doctor):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_DOCTOR_DETAIL)
+
+    if appointment.doctor_id != doctor.id or appointment.status != "assigned":
+        previous = appointment.doctor
+        appointment.doctor = doctor
+        appointment.assigned_by_id = None  # chosen by the patient themselves
+        appointment.assigned_at = utcnow()
+        appointment.status = "assigned"
+        practises_here = appointment.center_id is not None and (
+            doctor.center_id == appointment.center_id
+            or any(c.is_available and c.center_id == appointment.center_id for c in doctor.chambers)
+        )
+        if not practises_here:
+            center = doctor_visit_center(doctor)
+            if center is not None:
+                appointment.center = center
+        notifications.appointment_booked(db, appointment, doctor, by_patient=True, previous_doctor=previous)
+        db.commit()
+        db.refresh(appointment)
+        logger.info("Patient #%s booked doctor #%s for appointment #%s", current_patient.id, doctor.id, appointment.id)
+    return AppointmentResponse.model_validate(appointment.to_dict())
+
+
+@router.get(
+    "/patients/me/notifications",
+    response_model=NotificationFeedResponse,
+    summary="My notifications (newest first) and the unread count",
+    description=(
+        "Important updates: doctor booked, consultation started / completed, test ordered, report "
+        "delivered, prescription issued, surgery recommended and pharmacy bills. At most "
+        f"{NOTIFICATION_LIST_LIMIT} are returned."
+    ),
+    responses=_AUTH_RESPONSES,
+)
+def list_my_notifications(
+    current_patient: Patient = Depends(get_current_patient),
+    db: Session = Depends(get_db),
+) -> NotificationFeedResponse:
+    rows = (
+        db.query(Notification)
+        .filter(Notification.patient_id == current_patient.id)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .limit(NOTIFICATION_LIST_LIMIT)
+        .all()
+    )
+    return NotificationFeedResponse(
+        unread_count=notifications.unread_count(db, patient_id=current_patient.id),
+        notifications=[NotificationResponse.model_validate(row.to_dict()) for row in rows],
+    )
+
+
+@router.post(
+    "/patients/me/notifications/read",
+    response_model=MarkNotificationsReadResponse,
+    summary="Mark my notifications as read (all, or only the given ids)",
+    responses=_AUTH_RESPONSES,
+)
+def mark_my_notifications_read(
+    payload: Optional[MarkNotificationsReadRequest] = None,
+    current_patient: Patient = Depends(get_current_patient),
+    db: Session = Depends(get_db),
+) -> MarkNotificationsReadResponse:
+    ids = payload.ids if payload is not None else None
+    if ids is not None:
+        ids = [value for value in ids if _valid_database_id(value)]
+    updated = notifications.mark_read(db, patient_id=current_patient.id, ids=ids)
+    db.commit()
+    return MarkNotificationsReadResponse(
+        updated=updated, unread_count=notifications.unread_count(db, patient_id=current_patient.id)
+    )
 
 
 @router.get(
@@ -558,6 +673,12 @@ def patient_live_stamp(db: Session, patient_id: int) -> str:
         db.query(PharmacyBill.id, PharmacyBill.status, PharmacyBill.payment_method, PharmacyBill.total_paisa)
         .filter(PharmacyBill.patient_id == patient_id)
         .order_by(PharmacyBill.id)
+        .all()
+    )
+    parts.append(
+        db.query(Notification.id, Notification.read_at)
+        .filter(Notification.patient_id == patient_id)
+        .order_by(Notification.id)
         .all()
     )
     patient = db.get(Patient, patient_id)

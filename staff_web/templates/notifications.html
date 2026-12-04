@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<header class="page-header u-rise-in">
+  <div>
+    <h1 class="page-title">Notifications</h1>
+  </div>
+  <div class="page-actions">
+    {% if unread %}
+      <form method="post" action="{{ url_for('notifications_read_all') }}" class="m-0">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-soft u-press">
+          <i class="fa-solid fa-check-double me-1" aria-hidden="true"></i>Mark all read
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</header>
+
+<section class="section-card u-rise-in" aria-label="Notifications" data-live-region="notification-list">
+  {% if items %}
+    <ul class="notif-list list-unstyled mb-0">
+      {% for n in items %}
+        <li>
+          <a class="notif-row{% if not n.is_read %} is-unread{% endif %}" href="{{ url_for('notification_open', notification_id=n.id) }}">
+            <span class="bell-icon" aria-hidden="true"><i class="fa-solid {{ n.icon }}"></i></span>
+            <span class="notif-main">
+              <span class="notif-title">{{ n.title }}</span>
+              {% if n.body %}<span class="notif-body">{{ n.body }}</span>{% endif %}
+            </span>
+            <span class="notif-meta">
+              <span class="badge-soft">{{ n.kind_label }}</span>
+              <span class="notif-time">{{ n.created_at|dt('%d %b, %H:%M') }}</span>
+            </span>
+            {% if not n.is_read %}<span class="visually-hidden">Unread</span>{% endif %}
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="section-card-body">
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-bell"></i></span>
+        <h2 class="h6 mb-0">No notifications yet</h2>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

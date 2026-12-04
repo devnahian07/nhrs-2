@@ -97,6 +97,42 @@
           </ul>
 
           <div class="nav-user d-flex align-items-center gap-2 flex-wrap">
+            {% if bell is not none %}
+              {% set latest = bell.recent[0] if bell.recent and not bell.recent[0].is_read else none %}
+              <div class="dropdown nav-bell" data-live-region="notif-bell">
+                <button class="btn btn-bell u-press" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                        aria-label="Notifications{% if bell.unread %}, {{ bell.unread }} unread{% endif %}"
+                        data-unread="{{ bell.unread }}"
+                        {% if latest %}data-latest-id="{{ latest.id }}" data-latest-title="{{ latest.title }}" data-latest-url="{{ url_for('notification_open', notification_id=latest.id) }}"{% endif %}>
+                  <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                  {% if bell.unread %}<span class="bell-count" aria-hidden="true">{{ '9+' if bell.unread > 9 else bell.unread }}</span>{% endif %}
+                </button>
+                <div class="dropdown-menu dropdown-menu-end bell-menu">
+                  <div class="bell-head">
+                    <span>Notifications</span>
+                    {% if bell.unread %}
+                      <form method="post" action="{{ url_for('notifications_read_all') }}" class="m-0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else url_for('dashboard') }}">
+                        <button type="submit" class="btn btn-link btn-sm p-0">Mark all read</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                  {% for n in bell.recent %}
+                    <a class="bell-item{% if not n.is_read %} is-unread{% endif %}" href="{{ url_for('notification_open', notification_id=n.id) }}">
+                      <span class="bell-icon" aria-hidden="true"><i class="fa-solid {{ n.icon }}"></i></span>
+                      <span class="bell-text">
+                        <span class="bell-title">{{ n.title }}</span>
+                        <span class="bell-time">{{ n.created_at|dt('%d %b, %H:%M') }}</span>
+                      </span>
+                    </a>
+                  {% else %}
+                    <div class="bell-empty"><i class="fa-regular fa-bell-slash me-1" aria-hidden="true"></i>No notifications</div>
+                  {% endfor %}
+                  <a class="bell-all" href="{{ url_for('notifications_page') }}">See all</a>
+                </div>
+              </div>
+            {% endif %}
             <div class="user-chip"{% if current_center %} title="{{ current_center.name }} ({{ current_center.center_type_label }})" data-bs-toggle="tooltip" data-bs-placement="bottom"{% endif %}>
               <span class="user-avatar {{ role_badge_class(role) }}" aria-hidden="true">
                 <i class="fa-solid {{ role_icons.get(role, 'fa-user') }}"></i>

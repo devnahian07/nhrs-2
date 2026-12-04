@@ -292,7 +292,7 @@
     <div class="min-w-0">
       <div class="fw-bold text-navy">
         <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>
-        {% if visit.status == 'in_consultation' %}Consultation in progress{% else %}Assigned to you{% endif %}
+        {% if visit.status == 'in_consultation' %}Consultation in progress{% else %}Booked with you{% endif %}
         &middot; appointment #{{ visit.id }}
       </div>
       <div class="small text-secondary">
@@ -375,17 +375,17 @@
                     {{ a.doctor.full_name }}
                     {% if a.doctor.specialty %}<span class="badge-specialty ms-1">{{ a.doctor.specialty }}</span>{% endif %}
                   {% else %}
-                    <span class="text-secondary">Not assigned yet</span>
+                    <span class="text-secondary">Not chosen yet</span>
                   {% endif %}
                 </dd>
               </div>
               <div>
-                <dt class="meta-label">Assigned</dt>
+                <dt class="meta-label">Booked</dt>
                 <dd>
                   {% if a.assigned_at %}
-                    {{ a.assigned_at|dt }}{% if a.assigned_by %} by {{ a.assigned_by.full_name }}{% endif %}
+                    {{ a.assigned_at|dt }} &middot; {% if a.assigned_by %}front desk{% else %}patient app{% endif %}
                   {% else %}
-                    <span class="text-secondary">Waiting for a medical assistant</span>
+                    <span class="text-secondary">Waiting for the patient's choice</span>
                   {% endif %}
                 </dd>
               </div>
@@ -429,7 +429,7 @@
                     <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
                     <label class="visually-hidden" for="assign-doctor-{{ a.id }}">Doctor for appointment #{{ a.id }}</label>
                     <select class="form-select form-select-sm" id="assign-doctor-{{ a.id }}" name="doctor_id" required>
-                      <option value="">{{ 'Reassign to another doctor...' if a.doctor else 'Choose a doctor...' }}</option>
+                      <option value="">{{ 'Change to...' if a.doctor else "Patient's choice..." }}</option>
                       {% for doctor in assignable_doctors %}
                         <option value="{{ doctor.id }}"{% if a.doctor_id == doctor.id %} selected{% endif %}>{{ doctor_label(doctor) }}{% if doctor.specialty and doctor.specialty in suggested %} (recommended){% endif %}</option>
                       {% endfor %}
@@ -442,11 +442,11 @@
                       {% endfor %}
                     </select>
                     <button type="submit" class="btn btn-sm btn-teal">
-                      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Reassign' if a.doctor else 'Assign to Doctor' }}
+                      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor else 'Book Doctor' }}
                     </button>
                   </form>
                 {% else %}
-                  <p class="small text-secondary mb-0"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>No approved doctors are available for assignment right now.</p>
+                  <p class="small text-secondary mb-0"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>No approved doctors are available right now.</p>
                 {% endif %}
               </div>
             {% endif %}

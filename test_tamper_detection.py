@@ -55,6 +55,7 @@ from shared.models import (
     DoctorChamber,
     MedicalCenter,
     MedicalRecord,
+    Notification,
     Patient,
     PharmacyBill,
     PharmacyBillItem,
@@ -161,6 +162,9 @@ class Tracker:
         self.health_ids = set()
         self.extra_files = set()
         self.product_ids = set()
+        # Notifications created from here on (also those sent to seeded staff) are removed by purge().
+        with session_scope() as db:
+            self.notification_floor = db.query(func.max(Notification.id)).scalar() or 0
 
     def purge(self, initial_uploads: set, initial_outbox: set) -> None:
         record_files = []
@@ -212,6 +216,13 @@ class Tracker:
                 )
                 .all()
             ]
+            db.query(Notification).filter(
+                or_(
+                    Notification.id > self.notification_floor,
+                    Notification.patient_id.in_(pids),
+                    Notification.staff_id.in_(sids),
+                )
+            ).delete(synchronize_session=False)
             db.query(PharmacyBillItem).filter(
                 or_(
                     PharmacyBillItem.bill_id.in_(bill_ids),
@@ -639,7 +650,7 @@ def test_age_based_registration(ctx):
 
 # --------------------------------------------------------------------------- TEST 7
 def test_doctor_registration_and_triage(ctx):
-    section("TEST 7  Doctor BMDC registration, chamber schedule & symptom triage")
+    section("TEST 7  Doctor BMDC registration, chamber schedule, symptom triage & the patient's doctor choice")
     tracker = Tracker()
     username = f"test_dr_{rand_hex(6).lower()}"
     try:
@@ -736,16 +747,39 @@ def test_doctor_registration_and_triage(ctx):
             appointment_id = body.get("appointment", {}).get("id")
             with session_scope() as db:
                 appointment = db.get(Appointment, appointment_id) if appointment_id else None
-                check("Appointment stored with status pending_assignment",
+                check("Appointment stored with status pending_assignment and NO doctor (the patient chooses)",
                       appointment is not None and appointment.status == "pending_assignment"
+                      and appointment.doctor_id is None
                       and appointment.patient_id == registered.json().get("patient_id"))
+
+            # The patient chooses the doctor; an unapproved doctor is refused.
+            refused = api.post(f"/api/patients/me/appointments/{appointment_id}/doctor",
+                               json={"doctor_id": staff_id("assistant_sarah")}, headers=auth)
+            check("Booking a non-doctor -> 400", refused.status_code == 400, str(refused.status_code))
+            booked = api.post(f"/api/patients/me/appointments/{appointment_id}/doctor",
+                              json={"doctor_id": john["id"] if john else 0}, headers=auth)
+            check("Patient books dr_john -> 200, status assigned", booked.status_code == 200
+                  and booked.json().get("status") == "assigned" and booked.json().get("doctor_id") == (john or {}).get("id"),
+                  booked.text[:200])
+            feed = api.get("/api/patients/me/notifications", headers=auth)
+            titles = [n["title"] for n in feed.json().get("notifications", [])] if feed.status_code == 200 else []
+            check("Patient notified: 'Appointment booked with Dr. John Doe...'",
+                  any(t.startswith("Appointment booked with Dr. John Doe") for t in titles), str(titles))
+            with session_scope() as db:
+                doctor_note = (
+                    db.query(Notification)
+                    .filter(Notification.staff_id == staff_id("dr_john"), Notification.title.like("New patient: Triage%"))
+                    .first()
+                )
+                check("dr_john notified of the new patient (link to the chart)",
+                      doctor_note is not None and doctor_note.link == f"/patients/{nid}")
     finally:
         tracker.purge(ctx["uploads"], ctx["outbox"])
 
 
 # --------------------------------------------------------------------------- TEST 8
 def test_clinical_pipeline(ctx):
-    section("TEST 8  Full clinical pipeline: triage -> assign -> test -> report e-mail -> prescription -> pharmacy")
+    section("TEST 8  Full clinical pipeline: triage -> book doctor -> test -> report e-mail -> prescription -> pharmacy")
     tracker = Tracker()
     john_id = staff_id("dr_john")
     rahim_id = staff_id("pharma_rahim")

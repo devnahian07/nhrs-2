@@ -270,18 +270,32 @@ The seven steps match the table in `README.md` ("Clinical workflow (7 steps)").
 - It lists approved doctors of those specialties with BMDC number, qualification and every chamber (day,
   hours, room, center name and address). If no doctor matches, all approved doctors are listed
   (`fallback_used = true`).
-- An appointment is created with status **Pending Assignment**.
+- An appointment is created with status **Awaiting Doctor Choice** and no doctor.
 
-### Step 3 - Center intake and assignment (medical assistant)
+### Step 3 - The patient chooses the doctor
 
-- Dashboard shows pending intakes (oldest first); *Appointments* lists all with filter and search and a
-  walk-in intake form (*Record a walk-in intake*).
-- The assistant reviews symptoms and suggested specialties and clicks **Assign to Doctor**; doctors
-  matching the triage are marked as recommended. Status becomes **Assigned**.
+- Nothing is assigned automatically. The patient taps **Book this doctor** on a suggested doctor, or
+  **Choose a doctor** to pick any approved doctor from the directory
+  (`POST /api/patients/me/appointments/{id}/doctor`). Status becomes **Doctor Booked**; the choice can be
+  changed until the consultation starts (then 409).
+- For walk-ins the medical assistant records the symptoms and books the doctor the patient asks for;
+  the doctor list has no pre-selection (doctors matching the triage are only grouped first).
+- The patient and the doctor both get a notification.
+
+### Notifications
+
+- One `notifications` table; each row belongs to a patient or a staff member and is written in the same
+  database transaction as the event, so a notification exists exactly when the change was committed.
+- Patients: doctor booked, consultation started / completed, test ordered, report delivered,
+  prescription issued, surgery recommended, pharmacy bill created / paid. Doctors: new or moved
+  booking, test result ready. Admins: doctor / pharmacy sign-ups. Staff: account approved.
+- App: bell with unread count on every tab, list that opens the right screen, pop-up on arrival (via
+  the existing live polling). Portal: bell in the top bar, drop-down, **Notifications** page, toast.
+- In-app only: lock-screen push would need Web Push / FCM, which is future work.
 
 ### Step 4 - Doctor queue and diagnostic orders
 
-- The doctor's dashboard shows **My Assigned Patients & Symptoms Queue**; **Start Consultation** sets
+- The doctor's dashboard shows **My Queue** (the patients who booked them); **Start Consultation** sets
   **In Consultation**.
 - On the patient chart (`/patients/<health_id>`) the doctor orders a test (**Place order**, status
   *ordered*) and can recommend a surgery (**Save recommendation**; urgency elective / urgent /
@@ -363,7 +377,7 @@ with. The suite is organised in 8 groups:
 | 5 | Patient JWT isolation | A patient cannot read another patient's records; forged and expired tokens are rejected |
 | 6 | Age-based registration | 18+ requires an NID; under 18 receives an auto-generated Unique ID; login works with both |
 | 7 | Doctor BMDC self-registration | Invalid BMDC formats rejected; registration with chambers is pending until admin approval; then sign-in works; symptom triage returns the right specialty and the doctor's chamber schedule |
-| 8 | Full clinical pipeline | Intake -> assignment -> diagnostic order -> anchored upload + e-mail (`.eml` in the outbox) -> prescription with medicines and surgery -> approved pharmacy sees VERIFIED and dispenses; a tampered prescription is refused |
+| 8 | Full clinical pipeline | Intake -> doctor booking -> diagnostic order -> anchored upload + e-mail (`.eml` in the outbox) -> prescription with medicines and surgery -> approved pharmacy sees VERIFIED and dispenses; a tampered prescription is refused |
 
 Groups 1 to 5 are the Phase I core; groups 6 to 8 are the Phase II end-to-end tests. The Flutter app
 has its own checks: `flutter analyze` and `flutter test` (21 widget and unit tests) in `patient_app/`.
@@ -415,11 +429,11 @@ Keep a fourth terminal open in the project folder for the tamper commands.
 1. App: sign out, **Demo Quick Fill -> Minor demo** (`UID-2026-0001`). Point out the Unique Health ID.
    *Symptoms* tab: type "chest pain and palpitations". Examiners see Pediatrician first (the patient is
    under 18), then Cardiologist, and Dr. John Doe with `BMDC-A-10421` and his chambers (Saturday, Monday,
-   Wednesday 16:00-20:00, Room 305; Tuesday at Popular hub). Submit; the appointment is *Pending
-   Assignment*.
-2. Private window: `assistant_sarah` / `AssistPass123!` -> Dashboard -> pending intakes -> choose
-   Dr. John Doe (marked recommended) -> **Assign to Doctor**.
-3. Normal window: `dr_john` / `DoctorPass123!` -> Dashboard -> **My Assigned Patients & Symptoms Queue**
+   Wednesday 16:00-20:00, Room 305; Tuesday at Popular hub). Submit; the appointment is *Awaiting
+   Doctor Choice*.
+2. Still in the app: tap **Book this doctor** on Dr. John Doe. The status becomes *Doctor Booked* and the
+   bell shows a notification.
+3. Normal window: `dr_john` / `DoctorPass123!` -> the bell shows "New patient"; Dashboard -> **My Queue**
    shows the minor and the symptoms -> **Start Consultation** -> patient chart -> order test
    "ECG (12-lead)" -> **Place order**.
 4. Private window (assistant): open the minor's chart -> **Upload Report** -> select the ECG order, any

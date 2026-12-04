@@ -222,6 +222,27 @@ def is_doctor_listable(doctor: Staff) -> bool:
     )
 
 
+VISIT_CENTER_TYPES = ("medical_center", "diagnostic_center")
+
+
+def _visitable(center: Optional[MedicalCenter]) -> bool:
+    return center is not None and bool(center.is_approved) and center.center_type in VISIT_CENTER_TYPES
+
+
+def doctor_visit_center(doctor: Optional[Staff]) -> Optional[MedicalCenter]:
+    """Where a patient who booked ``doctor`` goes: the doctor's primary medical / diagnostic center,
+    else the center of their first available chamber (Saturday -> Friday)."""
+    if doctor is None:
+        return None
+    if _visitable(doctor.center):
+        return doctor.center
+    chambers = sorted(doctor.chambers, key=lambda c: (weekday_sort_key(c.day_of_week), c.start_time or ""))
+    for chamber in chambers:
+        if chamber.is_available and _visitable(chamber.center):
+            return chamber.center
+    return None
+
+
 def chamber_public_dict(chamber: DoctorChamber) -> dict:
     center = chamber.center
     return {

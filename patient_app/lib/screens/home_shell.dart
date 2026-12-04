@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/app_notification.dart';
 import '../models/pharmacy_bill.dart';
 import '../services/api_service.dart';
 import '../services/live_sync.dart';
+import '../services/notification_center.dart';
 import '../theme/palette.dart';
 import 'bills_screen.dart';
 import 'orders_centers_screen.dart';
 import 'profile_screen.dart';
+import 'record_detail_screen.dart';
 import 'records_list_screen.dart';
 import 'symptoms_screen.dart';
 
@@ -16,9 +19,10 @@ import 'symptoms_screen.dart';
 ///
 /// The shell owns the live-update lifecycle: it starts [liveSync] when the patient arrives
 /// signed in and stops it when it is disposed (sign-out or an expired session). Every screen
-/// reloads itself silently when [liveSync] reports a change; the shell additionally announces
-/// new pharmacy bills and bills that were just paid with a SnackBar, and badges the Bills tab
-/// with the number of unpaid bills.
+/// reloads itself silently when [liveSync] reports a change; the shell additionally refreshes
+/// [notificationCenter], announces newly arrived notifications (doctor booked, report delivered,
+/// pharmacy bill, ...) with a SnackBar whose View action opens the right tab, and badges the
+/// Bills tab with the number of unpaid bills.
 ///
 /// Tabs are built the first time they are opened and then kept alive, so switching
 /// tabs never reloads data or loses scroll position. The switch itself is a gentle
@@ -41,6 +45,9 @@ class _HomeShellState extends State<HomeShell>
     with SingleTickerProviderStateMixin, LiveRefreshMixin<HomeShell> {
   /// Index of the Bills tab.
   static const int billsIndex = 3;
+  static const int recordsIndex = 0;
+  static const int symptomsIndex = 1;
+  static const int ordersIndex = 2;
 
   static const List<NavigationDestination> _destinations = <NavigationDestination>[
     NavigationDestination(
@@ -87,9 +94,6 @@ class _HomeShellState extends State<HomeShell>
   late final Animation<double> _incomingScale;
   late final Animation<double> _outgoingFade;
 
-  /// Bill id -> paid, as last seen; null until the first successful fetch (the baseline, which
-  /// is never announced).
-  Map<int, bool>? _knownBills;
   int _unpaidBills = 0;
 
   @override
@@ -112,16 +116,18 @@ class _HomeShellState extends State<HomeShell>
     _outgoingFade = Tween<double>(begin: 1, end: 0)
         .animate(CurvedAnimation(parent: _switch, curve: const Interval(0, 0.45, curve: Motion.emphasizedAccelerate)));
 
+    notificationCenter.reset();
+    notificationCenter.openTarget = _openTarget;
     unawaited(liveSync.start());
-    unawaited(_checkBills(announce: false));
+    unawaited(_checkBills());
+    unawaited(notificationCenter.refresh()); // baseline: never announced
   }
 
   @override
-  Future<void> reloadSilently() => _checkBills(announce: true);
+  Future<void> reloadSilently() => Future.wait<void>(<Future<void>>[_checkBills(), _checkNotifications()]);
 
-  /// Fetches the bills, updates the unpaid badge and, when [announce] is set, tells the patient
-  /// about bills that are new or were paid since the last check.
-  Future<void> _checkBills({required bool announce}) async {
+  /// Fetches the bills and updates the unpaid badge of the Bills tab.
+  Future<void> _checkBills() async {
     final List<PharmacyBill> bills;
     try {
       bills = await apiService.getBills();
@@ -129,49 +135,59 @@ class _HomeShellState extends State<HomeShell>
       return;
     }
     if (!mounted) return;
-    final known = _knownBills;
-    final updates = <String>[];
-    if (announce && known != null) {
-      // Oldest first, so the newest bill is the one described when several arrive together.
-      for (final bill in bills.reversed) {
-        final wasPaid = known[bill.id];
-        if (wasPaid == null) {
-          updates.add('New bill from ${bill.pharmacyName}: ${bill.totalLabel}');
-        } else if (!wasPaid && bill.isPaid) {
-          updates.add('Bill ${bill.billNumber} paid: ${bill.totalLabel}');
-        }
-      }
-    }
-    setState(() {
-      _knownBills = <int, bool>{for (final bill in bills) bill.id: bill.isPaid};
-      _unpaidBills = bills.where((bill) => !bill.isPaid).length;
-    });
-    if (updates.isEmpty) return;
-    final message = updates.length == 1 ? updates.single : '${updates.last} (+${updates.length - 1} more)';
+    setState(() => _unpaidBills = bills.where((bill) => !bill.isPaid).length);
+  }
+
+  /// Refreshes the notifications and announces the ones that just arrived.
+  Future<void> _checkNotifications() async {
+    final arrived = await notificationCenter.refresh();
+    if (!mounted || arrived.isEmpty) return;
+    final AppNotification newest = arrived.first; // the server lists newest first
+    final message = arrived.length == 1 ? newest.title : '${newest.title} (+${arrived.length - 1} more)';
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
       SnackBar(
-        key: const Key('bill-update-snackbar'),
+        key: const Key('notification-snackbar'),
         content: Row(
           children: [
-            const Icon(Icons.receipt_long, color: Palette.sky, size: 20),
+            Icon(newest.icon, color: Palette.sky, size: 20),
             const SizedBox(width: 10),
             Expanded(child: Text(message)),
           ],
         ),
         duration: const Duration(seconds: 6),
         persist: false,
-        action: SnackBarAction(label: 'View', textColor: Palette.sky, onPressed: _showBills),
+        action: SnackBarAction(
+          label: 'View',
+          textColor: Palette.sky,
+          onPressed: () => notificationCenter.open(newest),
+        ),
       ),
     );
   }
 
-  /// Brings the Bills tab to the front, closing any screen pushed on top of the shell.
-  void _showBills() {
+  /// Opens a notification target: `appointments`, `orders`, `records/{id}` or `bills/{id}`.
+  /// Any screen pushed on top of the shell is closed first.
+  void _openTarget(String target) {
     if (!mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    _select(billsIndex);
+    final parts = target.split('/');
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    switch (parts.first) {
+      case 'appointments':
+        _select(symptomsIndex);
+      case 'orders':
+        _select(ordersIndex);
+      case 'bills':
+        _select(billsIndex);
+      case 'records':
+        _select(recordsIndex);
+        final id = parts.length > 1 ? int.tryParse(parts[1]) : null;
+        if (id != null) {
+          navigator.push<void>(MaterialPageRoute<void>(builder: (_) => RecordDetailScreen(recordId: id)));
+        }
+    }
   }
 
   void _onSwitchStatus(AnimationStatus status) {
@@ -184,6 +200,8 @@ class _HomeShellState extends State<HomeShell>
   @override
   void dispose() {
     liveSync.stop();
+    if (notificationCenter.openTarget == _openTarget) notificationCenter.openTarget = null;
+    notificationCenter.reset();
     _switch.dispose();
     super.dispose();
   }

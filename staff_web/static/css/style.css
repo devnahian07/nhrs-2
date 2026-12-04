@@ -194,6 +194,12 @@
  *     .shop-auth.is-wider ... wide sign-up page.
  *     .serve-panel / .serve-panel-head / .serve-panel-icon / .serve-panel-title / .serve-panel-sub ..
  *                             "Serve a patient" section on the pharmacy dashboard.
+ * 31. NOTIFICATIONS
+ *     .nav-bell / .btn-bell / .bell-count .. navbar bell with the unread count (Bootstrap dropdown).
+ *     .bell-menu / .bell-head / .bell-item (.is-unread) / .bell-icon / .bell-text / .bell-title /
+ *                             .bell-time / .bell-empty / .bell-all .. bell dropdown.
+ *     .notif-list / .notif-row (.is-unread) / .notif-main / .notif-title / .notif-body / .notif-meta /
+ *                             .notif-time .. notifications page.  .notif-toast-link .. new-notification toast.
  * ===================================================================================== */
 
 
@@ -4577,5 +4583,196 @@ textarea.form-control {
     padding: 0;
     background: none;
     box-shadow: none;
+  }
+}
+
+
+/* 31. NOTIFICATIONS ------------------------------------------------------------------ */
+.nav-bell {
+  position: relative;
+}
+
+.btn-bell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.btn-bell:hover,
+.btn-bell:focus-visible,
+.btn-bell[aria-expanded="true"] {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.btn-bell > i {
+  font-size: 1.05rem;
+}
+
+.bell-count {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--md-error);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--md-primary);
+}
+
+.bell-menu {
+  width: min(360px, 92vw);
+  padding: 0.35rem 0;
+  border: 0;
+  border-radius: var(--md-shape-lg);
+  background: var(--md-surface-container-lowest);
+  box-shadow: 0 4px 8px 3px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem 0.45rem;
+  color: var(--md-on-surface);
+  font-weight: 500;
+}
+
+.bell-head button {
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.bell-item,
+.notif-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  color: var(--md-on-surface);
+  text-decoration: none;
+}
+
+.bell-item:hover,
+.bell-item:focus-visible,
+.notif-row:hover,
+.notif-row:focus-visible {
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+}
+
+.bell-item.is-unread,
+.notif-row.is-unread {
+  background: color-mix(in srgb, var(--md-primary-container) 45%, transparent);
+}
+
+.bell-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-size: 0.85rem;
+}
+
+.is-unread .bell-icon {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.bell-text,
+.notif-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.bell-title,
+.notif-title {
+  font-size: 0.88rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.is-unread .bell-title,
+.is-unread .notif-title {
+  font-weight: 600;
+}
+
+.bell-time,
+.notif-time {
+  color: var(--md-on-surface-variant);
+  font-size: 0.74rem;
+}
+
+.bell-empty {
+  padding: 0.9rem 1rem;
+  color: var(--md-on-surface-variant);
+  font-size: 0.88rem;
+}
+
+.bell-all {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.55rem 1rem 0.35rem;
+  border-top: 1px solid var(--md-outline-variant);
+  color: var(--md-primary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+}
+
+.notif-list li + li {
+  border-top: 1px solid var(--md-surface-container-high);
+}
+
+.notif-row {
+  padding: 0.85rem 1.25rem;
+}
+
+.notif-body {
+  margin-top: 2px;
+  color: var(--md-on-surface-variant);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.notif-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.flash-alert .notif-toast-link {
+  font-weight: 600;
+}
+
+@media (max-width: 575.98px) {
+  .notif-meta {
+    display: none;
   }
 }

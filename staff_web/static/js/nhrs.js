@@ -16,6 +16,7 @@
  *    staff, pharmacy or the patient app) the current page is re-fetched in the background and
  *    the inner HTML of every data-live-region is swapped in place. A region is left alone while
  *    the user is typing in it (focused or edited field) and updated on the next change.
+ *  <div data-live-region="notif-bell">                    navbar bell; a toast announces new notifications
  *  <form data-live-form>
  *    Submitted with fetch(): the server's response (normally a redirect back to this page) is
  *    used to update the regions and show its flash messages - no page reload. If the server
@@ -316,7 +317,7 @@
     if (active && active !== document.body && region.contains(active) && active.matches("input, textarea, select, [contenteditable]")) {
       return true;
     }
-    if (region.querySelector("form[data-live-busy]")) {
+    if (region.querySelector("form[data-live-busy]") || region.querySelector(".dropdown-menu.show")) {
       return true;
     }
     var fields = region.querySelectorAll("input, textarea, select");
@@ -344,6 +345,7 @@
         deferred = true;
         return;
       }
+      var bellBefore = bellState(region);
       var openDetails = [];
       region.querySelectorAll("details[open][id]").forEach(function (details) {
         openDetails.push(details.id);
@@ -370,6 +372,7 @@
       void region.offsetWidth; /* restart the highlight animation */
       region.classList.add("live-updated");
       initRegion(region);
+      announceNotification(bellBefore, bellState(region));
     });
     var title = doc.querySelector("title");
     if (title && title.textContent) {
@@ -383,6 +386,48 @@
       Live.pending = true;
     }
     return deferred;
+  }
+
+  /* ------------------------------------------------------------------ notification bell */
+  function bellState(region) {
+    var button = region.querySelector(".btn-bell[data-unread]");
+    if (!button) {
+      return null;
+    }
+    return {
+      unread: parseInt(button.getAttribute("data-unread"), 10) || 0,
+      id: button.getAttribute("data-latest-id"),
+      title: button.getAttribute("data-latest-title"),
+      url: button.getAttribute("data-latest-url")
+    };
+  }
+
+  /* A toast when the bell gains a new unread notification (text only, never HTML from the server). */
+  function announceNotification(before, after) {
+    if (!before || !after || !after.id || after.id === before.id || after.unread <= before.unread) {
+      return;
+    }
+    var alert = document.createElement("div");
+    alert.className = "alert alert-info flash-alert alert-dismissible fade show";
+    alert.setAttribute("role", "alert");
+    var icon = document.createElement("i");
+    icon.className = "fa-solid fa-bell flash-icon";
+    icon.setAttribute("aria-hidden", "true");
+    var text = document.createElement("div");
+    text.className = "flash-text";
+    var link = document.createElement("a");
+    link.className = "alert-link notif-toast-link";
+    link.href = after.url || "#";
+    link.textContent = after.title || "New notification";
+    text.appendChild(link);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn-close";
+    close.setAttribute("aria-label", "Close");
+    alert.appendChild(icon);
+    alert.appendChild(text);
+    alert.appendChild(close);
+    showFlashNodes([alert]);
   }
 
   function parse(html) {

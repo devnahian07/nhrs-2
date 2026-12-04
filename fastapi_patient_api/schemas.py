@@ -348,3 +348,43 @@ class LiveStampResponse(BaseModel):
     """Changes whenever anything visible to the signed-in patient changes (poll it, then refetch)."""
 
     stamp: str
+
+
+# --------------------------------------------------------------------------- doctor choice & notifications
+
+
+class BookDoctorRequest(BaseModel):
+    """The doctor the patient wants to see (any approved doctor from /api/doctors)."""
+
+    doctor_id: int = Field(..., ge=1)
+
+
+class NotificationResponse(BaseModel):
+    id: int
+    kind: str
+    kind_label: str
+    title: str
+    body: Optional[str] = None
+    target: Optional[str] = Field(
+        default=None,
+        description='Where the update lives in the app: "appointments", "orders", "records/<id>" or "bills/<id>".',
+    )
+    created_at: Optional[datetime] = None
+    read: bool = False
+    read_at: Optional[datetime] = None
+
+
+class NotificationFeedResponse(BaseModel):
+    unread_count: int
+    notifications: List[NotificationResponse] = Field(default_factory=list)
+
+
+class MarkNotificationsReadRequest(BaseModel):
+    """ids to mark as read; omit (or send null) to mark every notification as read."""
+
+    ids: Optional[List[int]] = Field(default=None, max_length=500)
+
+
+class MarkNotificationsReadResponse(BaseModel):
+    updated: int
+    unread_count: int

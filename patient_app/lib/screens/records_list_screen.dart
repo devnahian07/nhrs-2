@@ -7,6 +7,7 @@ import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'record_detail_screen.dart';
+import 'notifications_screen.dart';
 
 /// Records tab: every blockchain-anchored document of the signed-in patient, newest first.
 class RecordsListScreen extends StatefulWidget {
@@ -102,7 +103,7 @@ class _RecordsListScreenState extends State<RecordsListScreen> with LiveRefreshM
         actions: [
           if (identity?.healthId != null)
             Padding(
-              padding: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.only(right: 2),
               child: Tooltip(
                 message: identity?.idType ?? 'Health ID',
                 child: Container(
@@ -120,6 +121,8 @@ class _RecordsListScreenState extends State<RecordsListScreen> with LiveRefreshM
                 ),
               ),
             ),
+          const NotificationBell(),
+          const SizedBox(width: 4),
         ],
       ),
       body: AnimatedSwitcher(

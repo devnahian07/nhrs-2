@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
+import 'notifications_screen.dart';
 
 /// Bills tab: pharmacy bills for medicines and other items handed over at a pharmacy counter,
 /// with an outstanding-balance summary and an itemised receipt for each bill. Bills are paid
@@ -85,7 +86,7 @@ class _BillsScreenState extends State<BillsScreen> with LiveRefreshMixin<BillsSc
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pharmacy Bills')),
+      appBar: AppBar(title: const Text('Pharmacy Bills'), actions: const [NotificationBell(), SizedBox(width: 4)]),
       body: AnimatedSwitcher(
         duration: Motion.medium,
         switchInCurve: Motion.emphasized,

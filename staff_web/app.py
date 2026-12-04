@@ -163,6 +163,7 @@ from shared.database import (  # noqa: E402
     unique_filename,
     utcnow,
 )
+from shared import notifications  # noqa: E402
 from shared.email_utils import send_diagnostic_report_email, smtp_enabled  # noqa: E402
 from shared.models import (  # noqa: E402
     APPOINTMENT_STATUS_LABELS,
@@ -188,6 +189,8 @@ from shared.models import (  # noqa: E402
     DoctorChamber,
     MedicalCenter,
     MedicalRecord,
+    NOTIFICATION_LIST_LIMIT,
+    Notification,
     Patient,
     PharmacyBill,
     PrescriptionItem,
@@ -201,7 +204,12 @@ from shared.pdf_generator import (  # noqa: E402
     format_medication_lines,
     format_surgery_lines,
 )
-from shared.symptom_triage import SPECIALTIES, analyze_symptoms, is_doctor_listable  # noqa: E402
+from shared.symptom_triage import (  # noqa: E402
+    SPECIALTIES,
+    analyze_symptoms,
+    doctor_visit_center,
+    is_doctor_listable,
+)
 
 # --------------------------------------------------------------------------- application
 
@@ -717,6 +725,24 @@ def role_required(*allowed_roles: str):
 # --------------------------------------------------------------------------- context, headers, errors
 
 
+NOTIFICATION_MENU_LIMIT = 6
+
+
+def _bell(staff: Optional[Staff]) -> Optional[dict]:
+    """Unread count + latest notifications for the navbar bell (None for pharmacists / guests)."""
+    if staff is None or staff.role == "pharmacist":
+        return None
+    db = get_db()
+    recent = (
+        db.query(Notification)
+        .filter(Notification.staff_id == staff.id)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .limit(NOTIFICATION_MENU_LIMIT)
+        .all()
+    )
+    return {"unread": notifications.unread_count(db, staff_id=staff.id), "recent": recent}
+
+
 def _live_version_now() -> int:
     """Live-update version for <body data-live-version> (0 when unavailable)."""
     try:
@@ -764,6 +790,7 @@ def inject_globals() -> dict:
         "bill_status_labels": BILL_STATUS_LABELS,
         "payment_method_labels": PAYMENT_METHOD_LABELS,
         "live_version_now": _live_version_now,
+        "bell": _bell(staff),
     }
 
 
@@ -871,21 +898,7 @@ def _staff_intake_center(staff: Optional[Staff]) -> Optional[MedicalCenter]:
 
 def _doctor_intake_center(doctor: Optional[Staff]) -> Optional[MedicalCenter]:
     """The doctor's primary center, else the center of their first available chamber."""
-    if doctor is None:
-        return None
-    center = _staff_intake_center(doctor)
-    if center is not None:
-        return center
-    for chamber in doctor.sorted_chambers:
-        chamber_center = chamber.center
-        if (
-            chamber.is_available
-            and chamber_center is not None
-            and chamber_center.is_approved
-            and chamber_center.center_type in INTAKE_CENTER_TYPES
-        ):
-            return chamber_center
-    return None
+    return doctor_visit_center(doctor)
 
 
 def _listable_doctor(db, doctor_id: Optional[int]) -> Optional[Staff]:
@@ -1517,6 +1530,8 @@ def register_doctor():
         )
     db.add(doctor)
     try:
+        db.flush()
+        notifications.registration_pending(db, doctor)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -1657,12 +1672,12 @@ def dashboard():
             chain_valid (bool), chain_errors (list[str]), pending_intakes (int, all
             pending_assignment appointments), my_queue (int, the doctor's queue length, else 0),
             pending_doctor_approvals (int, unapproved doctors - meaningful for admins).
-        doctor_queue (list[Appointment]): doctors only - "My Assigned Patients & Symptoms Queue":
+        doctor_queue (list[Appointment]): doctors only - "My Queue":
             appointments with doctor_id == current doctor and status assigned / in_consultation,
             oldest first (appointment.patient, .center, .symptoms, .status_label,
             .suggested_specialty_list, .assigned_at are ready to use); [] for other roles.
         pending_intakes (list[Appointment]): assistants and admins only - status
-            pending_assignment, oldest first, each rendered with an inline "Assign to Doctor" form
+            pending_assignment, oldest first, each rendered with an inline "Book" form (the doctor the PATIENT chose; nothing pre-selected)
             (POST url_for('assign_appointment', appointment_id=a.id) with doctor_id, optional
             center_id, next=url_for('dashboard')); [] for doctors.
         assignable_doctors (list[Staff]): approved listable doctors (use doctor_label(d) for the
@@ -1890,18 +1905,22 @@ def _handle_create_appointment():
 
     suggestions = [entry["specialty"] for entry in analyze_symptoms(form["symptoms"], patient.age)]
     appointment = Appointment(
-        patient_id=patient.id,
-        center_id=center.id if center is not None else None,
+        patient=patient,
+        center=center,
         symptoms=form["symptoms"],
         suggested_specialties=json.dumps(suggestions),
         status="pending_assignment",
     )
     if doctor is not None:
-        appointment.doctor_id = doctor.id
+        # The doctor the patient asked for at the front desk (never chosen automatically).
+        appointment.doctor = doctor
         appointment.assigned_by_id = staff.id
         appointment.assigned_at = utcnow()
         appointment.status = "assigned"
     db.add(appointment)
+    if doctor is not None:
+        db.flush()
+        notifications.appointment_booked(db, appointment, doctor, by_patient=False)
     db.commit()
 
     message = (
@@ -1909,7 +1928,7 @@ def _handle_create_appointment():
         f"Suggested specialties: {', '.join(suggestions)}."
     )
     if doctor is not None:
-        message += f" Assigned to {doctor.full_name} ({doctor.specialty or 'Doctor'})."
+        message += f" Booked with {doctor.full_name} ({doctor.specialty or 'Doctor'})."
     flash(message, "success")
     return redirect(_safe_redirect_target(form["next"], allow_absolute=False) or url_for("appointments"))
 
@@ -1969,7 +1988,7 @@ def create_appointment():
 @login_required
 @role_required("assistant", "admin")
 def assign_appointment(appointment_id):
-    """Assign (or re-assign) an appointment to an approved doctor.
+    """Book (or change) the doctor the patient chose for an appointment (never chosen automatically).
 
     Form fields: csrf_token, doctor_id (required; approved listable doctor), center_id (optional
     approved medical/diagnostic center), next (optional safe relative URL, e.g. the dashboard).
@@ -1983,13 +2002,13 @@ def assign_appointment(appointment_id):
     next_target = _safe_redirect_target(request.form.get("next"), allow_absolute=False)
 
     if appointment.status == "completed":
-        flash(f"Appointment #{appointment.id} is already completed and cannot be reassigned.", "warning")
+        flash(f"Appointment #{appointment.id} is already completed and cannot be changed.", "warning")
         return redirect(next_target or url_for("appointments"))
 
     errors: List[str] = []
     doctor = _listable_doctor(db, _parse_int(request.form.get("doctor_id")))
     if doctor is None:
-        errors.append("Choose an approved doctor (at an approved facility) to assign this patient to.")
+        errors.append("Choose the approved doctor the patient wants to see.")
     center = None
     center_raw = _form_value("center_id")
     if center_raw:
@@ -2003,17 +2022,21 @@ def assign_appointment(appointment_id):
     if center is None:
         center = appointment.center or _staff_intake_center(g.staff) or _doctor_intake_center(doctor)
 
-    appointment.doctor_id = doctor.id
+    previous = appointment.doctor
+    changed = previous is None or previous.id != doctor.id or appointment.status != "assigned"
+    appointment.doctor = doctor
     appointment.assigned_by_id = g.staff.id
     appointment.assigned_at = utcnow()
     appointment.status = "assigned"
     if center is not None:
-        appointment.center_id = center.id
+        appointment.center = center
+    if changed:
+        notifications.appointment_booked(db, appointment, doctor, by_patient=False, previous_doctor=previous)
     db.commit()
 
     patient = appointment.patient
     flash(
-        f"Appointment #{appointment.id} for {patient.full_name} ({patient.health_id}) assigned to "
+        f"Appointment #{appointment.id} for {patient.full_name} ({patient.health_id}) booked with "
         f"{doctor.full_name} ({doctor.specialty or 'Doctor'}).",
         "success",
     )
@@ -2051,10 +2074,11 @@ def start_consultation(appointment_id):
         flash(f"The consultation for appointment #{appointment.id} is already in progress.", "info")
         return redirect(target)
     if appointment.doctor_id is None:
-        flash(f"Appointment #{appointment.id} has no doctor yet. Assign a doctor first.", "warning")
+        flash(f"Appointment #{appointment.id} has no doctor yet: the patient has not chosen one.", "warning")
         return redirect(target)
 
     appointment.status = "in_consultation"
+    notifications.consultation_started(db, appointment)
     db.commit()
     flash(
         f"Consultation started for {appointment.patient.full_name} (appointment #{appointment.id}).",
@@ -2086,6 +2110,7 @@ def complete_appointment(appointment_id):
 
     appointment.status = "completed"
     appointment.completed_at = utcnow()
+    notifications.appointment_completed(db, appointment)
     db.commit()
     flash(f"Appointment #{appointment.id} for {appointment.patient.full_name} marked as completed.", "success")
     return redirect(target)
@@ -2438,6 +2463,7 @@ def order_diagnosis(health_id):
         status="ordered",
     )
     db.add(order)
+    notifications.test_ordered(db, order, g.staff)
     db.commit()
     flash(
         f"Diagnostic test '{order.test_name}' ordered for {patient.full_name} (order #{order.id}). "
@@ -2488,6 +2514,7 @@ def order_surgery(health_id):
         status="scheduled" if form["scheduled_date"] else "recommended",
     )
     db.add(surgery)
+    notifications.surgery_recommended(db, surgery, g.staff)
     db.commit()
     flash(
         f"{surgery.urgency_label} surgery '{surgery.procedure_name}' {surgery.status_label.lower()} for "
@@ -2797,6 +2824,8 @@ def new_prescription(health_id):
         if complete_target is not None:
             complete_target.status = "completed"
             complete_target.completed_at = utcnow()
+            notifications.appointment_completed(db, complete_target)
+        notifications.prescription_issued(db, record, staff, len(medicines), len(surgeries))
 
     try:
         record, block = store_record_with_block(
@@ -2951,6 +2980,7 @@ def upload_image(health_id):
             order.status = "completed"
             order.result_record_id = record.id
             order.completed_at = utcnow()
+        notifications.report_delivered(db, record, order, patient)
 
     try:
         record, block = store_record_with_block(
@@ -3473,6 +3503,8 @@ def toggle_approval(target_type, target_id):
         # A self-registered pharmacy owner: approving the owner opens their shop as well.
         member.center.is_approved = True
         approved_pharmacy = member.center.name
+    if member.is_approved:
+        notifications.account_approved(db, member)
     db.commit()
     if member.is_approved:
         if member.role == "doctor":
@@ -3490,6 +3522,61 @@ def toggle_approval(target_type, target_id):
     else:
         flash(f"{member.role_label} account '{member.username}' revoked; it can no longer sign in.", "warning")
     return redirect(target)
+
+
+# --------------------------------------------------------------------------- notifications
+
+
+def _own_notification(notification_id: int) -> Notification:
+    note = _get_or_404(Notification, notification_id, "Notification not found.")
+    if note.staff_id != g.staff.id:
+        abort(404, description="Notification not found.")
+    return note
+
+
+@app.route("/notifications")
+@login_required
+def notifications_page():
+    """The signed-in staff member's notifications, newest first (notifications.html).
+
+    Context: items (list[Notification]: .title, .body, .kind_label, .icon, .created_at, .is_read,
+    .link), unread (int), list_limit (int). Opening an item: url_for('notification_open', ...).
+    """
+    db = get_db()
+    items = (
+        db.query(Notification)
+        .filter(Notification.staff_id == g.staff.id)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .limit(NOTIFICATION_LIST_LIMIT)
+        .all()
+    )
+    return render_template(
+        "notifications.html",
+        items=items,
+        unread=notifications.unread_count(db, staff_id=g.staff.id),
+        list_limit=NOTIFICATION_LIST_LIMIT,
+    )
+
+
+@app.route("/notifications/<int:notification_id>/open")
+@login_required
+def notification_open(notification_id):
+    """Mark one of my notifications as read and go to what it is about (else the list)."""
+    note = _own_notification(notification_id)
+    if note.read_at is None:
+        note.read_at = utcnow()
+        get_db().commit()
+    return redirect(_safe_redirect_target(note.link, allow_absolute=False) or url_for("notifications_page"))
+
+
+@app.route("/notifications/read-all", methods=["POST"])
+@login_required
+def notifications_read_all():
+    """Mark all my notifications as read. Form: csrf_token, next (optional safe relative URL)."""
+    db = get_db()
+    notifications.mark_read(db, staff_id=g.staff.id)
+    db.commit()
+    return redirect(_safe_redirect_target(request.form.get("next"), allow_absolute=False) or url_for("notifications_page"))
 
 
 # --------------------------------------------------------------------------- blockchain audit

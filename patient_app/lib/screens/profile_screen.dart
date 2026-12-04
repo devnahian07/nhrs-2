@@ -7,6 +7,7 @@ import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'login_screen.dart';
+import 'notifications_screen.dart';
 
 /// Profile tab: Health ID and ID type, minor badge, demographics, the blockchain security note
 /// and Sign Out.
@@ -92,6 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefreshMixin<Pro
       appBar: AppBar(
         title: const Text('My Profile'),
         actions: [
+          const NotificationBell(),
           IconButton(
             tooltip: 'Sign out',
             onPressed: _signOut,

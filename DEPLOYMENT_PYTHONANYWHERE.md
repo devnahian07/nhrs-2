@@ -316,6 +316,10 @@ and never changes existing data or passwords. **Without this step `pharma_rahim`
 because a pharmacy now needs verified licensing; other existing pharmacies must be reviewed by the
 administrator (Approvals -> Licensing).
 
+After the notifications update the `notifications` table is created automatically on reload; running
+`python seed.py` again is optional and only adds a few demo notifications. Rebuild and upload
+`patient_web` (step 8b) so the iPhone web app gets the notification bell and the doctor choice.
+
 ---
 
 ## 10. Troubleshooting

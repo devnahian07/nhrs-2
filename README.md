@@ -4,7 +4,8 @@
 NHRS is a working prototype of a national digital health record platform for Bangladesh. Patients
 register with their National ID (adults) or a system-generated Unique Health ID (under 18), describe
 their symptoms in a Flutter mobile app and are shown matching BMDC-registered specialists with their
-daily chamber schedules. At the clinic a medical assistant assigns them to a doctor; the doctor orders
+daily chamber schedules. The patient chooses the doctor they want to see (no doctor is assigned
+automatically); the doctor orders
 diagnostic tests, a diagnostic center uploads the report (which is e-mailed to the patient), the doctor
 issues a prescription with medicines and recommended surgeries, and an approved pharmacy dispenses the
 medicines. Every document in this chain (prescription PDF, lab report, scan or diagnostic image) is
@@ -96,12 +97,21 @@ Full instructions for Windows, Linux and macOS follow below.
   staff are linked to facilities, and revoking a facility blocks every account linked to it.
 - **Symptom triage in the app**: a deterministic keyword engine over 9 specialties suggests up to 3
   specialties (a Pediatrician first for under-18 patients), lists approved doctors with BMDC number
-  and chamber days, hours, rooms and center addresses, and creates a *Pending Assignment* appointment.
-- **Center intake and assignment**: medical assistants record walk-in symptoms or pick up app
-  submissions and assign the patient to a doctor (doctors matching the triage are marked as
-  recommended).
-- **Doctor queue and orders**: each doctor sees "My Assigned Patients & Symptoms Queue", starts and
-  completes consultations, orders diagnostic tests and recommends surgeries.
+  and chamber days, hours, rooms and center addresses, and creates an *Awaiting Doctor Choice*
+  appointment.
+- **The patient chooses the doctor**: nothing is assigned automatically. In the app the patient taps
+  **Book this doctor** on a suggested doctor, or **Choose a doctor** to pick anyone from the directory,
+  and can change the choice until the consultation starts. At the front desk a medical assistant can
+  record a walk-in and book the doctor the patient asks for (nothing is pre-selected).
+- **Notifications**: every important update creates a notification. Patients get one when a doctor is
+  booked, a consultation starts or is completed, a test is ordered, a report is delivered, a
+  prescription is issued, a surgery is recommended, and a pharmacy bill is created or paid. Doctors
+  get one for a new or moved booking and for a test result; administrators for doctor / pharmacy
+  sign-ups; staff when their account is approved. The app shows a bell with the unread count on every
+  tab, a list that opens the right screen, and a pop-up when one arrives; the staff portal shows the
+  same bell in the top bar with a drop-down, a **Notifications** page and a toast.
+- **Doctor queue and orders**: each doctor sees **My Queue** (the patients who booked them), starts
+  and completes consultations, orders diagnostic tests and recommends surgeries.
 - **Diagnostic upload, anchoring and e-mail**: the assistant uploads the report against the
   diagnostic order; the file is anchored on the ledger and e-mailed to the patient with the
   blockchain fingerprint (real SMTP, or a `.eml` outbox when SMTP is not configured).
@@ -130,10 +140,10 @@ Full instructions for Windows, Linux and macOS follow below.
   elevated cards, outlined text fields and chip-style badges on every staff and pharmacy page (the
   Flutter patient app already uses Material 3).
 - **Live updates, no manual refresh**: every staff and pharmacy page updates itself when anything
-  changes (another user's action, a patient's app, a sale); forms such as Start Consultation, Assign,
+  changes (another user's action, a patient's app, a sale); forms such as Start Consultation, Book,
   Restock or Add to cart update the page in place. The patient app refreshes itself the same way.
 - **Doctor workspace**: the dashboard shows only the doctor's own queue and the recent records of
-  patients assigned to them; starting a consultation opens the chart with the patient's **past
+  patients who booked them; starting a consultation opens the chart with the patient's **past
   history** (visits, prescriptions, tests, reports, surgeries, pharmacy purchases, medicines of the last
   90 days), which is also shown next to the prescription pad. Patient registration (admin, assistant)
   and the blockchain audit (admin) are not part of the doctor's workspace.
@@ -216,7 +226,7 @@ Full instructions for Windows, Linux and macOS follow below.
 |---|---|---|---|
 | 1. Dual registration | Patient in the app (or a desk at `/patients/register`); doctor at `/doctors/register` | Adults register with their NID; under-18s get an auto-generated `UID-<year>-<6 digits>`. Doctors submit BMDC number, specialty, qualification and chamber schedule and wait for admin approval. | `patients`; `staff` (`is_approved = false`) + `doctor_chambers` |
 | 2. Symptom triage | Patient app, Symptoms tab | Symptoms (+ age) give up to 3 suggested specialties and the approved doctors of those specialties with BMDC number and chambers. | `appointments` (`pending_assignment`) |
-| 3. Center intake and assignment | Medical assistant, Dashboard or Appointments | The assistant finds the patient by NID / Unique ID, reviews the symptoms (or records walk-in symptoms) and assigns a doctor. | `appointments` (`assigned`) |
+| 3. Doctor choice | Patient app (Book this doctor / Choose a doctor), or the front desk for walk-ins | The patient picks any approved doctor; the patient and the doctor are notified. The choice can be changed until the consultation starts. | `appointments` (`assigned`), `notifications` |
 | 4. Doctor queue and diagnostic orders | Doctor, Dashboard queue and patient chart | The doctor starts the consultation and orders tests; the patient sees them, with the approved diagnostic centers, under Care & Orders. | `appointments` (`in_consultation`), `diagnostic_orders` (`ordered`) |
 | 5. Diagnostic upload, anchoring and e-mail | Assistant at an approved diagnostic center, Upload Report | The report is checked by magic bytes, stored, anchored on the ledger in the same transaction, the order is completed and the report is e-mailed to the patient. | `medical_records` + `blockchain_blocks`, `diagnostic_orders` (`completed`), `.eml` or SMTP |
 | 6. Chart review and prescription | Doctor, patient chart and New Prescription | The doctor verifies the reports (VERIFIED / TAMPERED), writes the diagnosis, medicines and recommended surgeries; a PDF is generated and anchored. | `medical_records` + `blockchain_blocks` + `prescription_items` + `surgery_orders`, appointment `completed` |
@@ -248,12 +258,13 @@ National Health Record System 2.0/
 |-- shared/
 |   |-- __init__.py
 |   |-- database.py             engine, sessions, magic-byte detection, safe paths, migration
-|   |-- models.py               10 ORM models and label constants
+|   |-- models.py               11 ORM models and label constants
 |   |-- auth_utils.py           password hashing, JWT, patient registration, NID/UID/BMDC rules
 |   |-- blockchain.py           genesis, add_block, store_record_with_block, verify_record,
 |   |                           is_chain_valid, block_link_report, chain_summary
 |   |-- pdf_generator.py        dependency-free prescription PDF (PDF 1.4)
 |   |-- symptom_triage.py       symptoms -> specialties -> approved doctors and chambers
+|   |-- notifications.py        notification helpers for every important event (patients and staff)
 |   `-- email_utils.py          report e-mail: SMTP or .eml outbox
 |-- fastapi_patient_api/
 |   |-- __init__.py
@@ -262,7 +273,8 @@ National Health Record System 2.0/
 |   `-- routers/
 |       |-- __init__.py
 |       |-- auth.py             /api/auth/register, /api/auth/login, JWT dependencies
-|       `-- patients.py         records, verify, files, symptoms, orders, directory
+|       `-- patients.py         records, verify, files, symptoms, doctor booking, orders,
+|                               notifications, directory
 |-- staff_web/
 |   |-- __init__.py
 |   |-- app.py                  Flask portal: routes, CSRF, RBAC, uploads, admin, /live/version
@@ -276,7 +288,8 @@ National Health Record System 2.0/
 |                               blockchain_audit, pharmacy_base, pharmacy_login, pharmacy_register,
 |                               pharmacy_home, pharmacy_inventory, pharmacy_product,
 |                               pharmacy_counter, _pharmacy_serve, pharmacy_bills, pharmacy_bill,
-|                               pharmacy_compliance, admin_pharmacy_compliance, _compliance (.html)
+|                               pharmacy_compliance, admin_pharmacy_compliance, _compliance,
+|                               notifications (.html)
 `-- patient_app/                Flutter patient app
     |-- pubspec.yaml
     |-- README.md
@@ -284,10 +297,12 @@ National Health Record System 2.0/
     |   |-- main.dart
     |   |-- theme/palette.dart
     |   |-- widgets/fade_slide_in.dart
-    |   |-- models/             patient.dart, medical_record.dart, clinical_models.dart
-    |   |-- services/           api_service.dart (base URL, JWT storage, all API calls)
+    |   |-- models/             patient.dart, medical_record.dart, clinical_models.dart,
+    |   |                       pharmacy_bill.dart, app_notification.dart
+    |   |-- services/           api_service.dart (base URL, JWT storage, all API calls),
+    |   |                       live_sync.dart, notification_center.dart
     |   `-- screens/            login, register, home_shell, records_list, record_detail,
-    |                           symptoms, orders_centers, profile
+    |                           symptoms, orders_centers, bills, notifications, profile
     |-- test/widget_test.dart   21 widget and unit tests
     `-- android/ ios/ web/ windows/
 ```
@@ -493,8 +508,8 @@ What each role can do:
 | Role | Can do |
 |---|---|
 | Administrator | Everything a medical assistant can do, plus facility / staff / doctor / pharmacy approvals, creating facilities and staff accounts, and the blockchain audit |
-| Doctor | Dashboard with "My Assigned Patients & Symptoms Queue" and the recent records of their own patients, patient charts with past history, start / complete own consultations, order diagnostic tests, recommend surgeries, issue prescriptions, verify records, edit own profile and chambers |
-| Medical Assistant | Dashboard with pending intakes, Appointments (walk-in intake, assign to doctor), register patients, patient charts, upload reports / scans / images and e-mail them, verify records |
+| Doctor | Dashboard with **My Queue** (patients who booked them), a notification bell and the recent records of their own patients, patient charts with past history, start / complete own consultations, order diagnostic tests, recommend surgeries, issue prescriptions, verify records, edit own profile and chambers |
+| Medical Assistant | Dashboard with requests awaiting the patient's doctor choice, Appointments (walk-in intake, book the doctor the patient chose), register patients, patient charts, upload reports / scans / images and e-mail them, verify records |
 | Pharmacist (pharmacy owner) | The NHRS Pharmacy site only (`/pharmacy/`): own inventory and prices, counter (look up a patient by NID / Unique ID, VERIFIED / TAMPERED prescriptions, cart, checkout), bills (mark paid / unpaid), open prescription PDFs (no other documents) |
 
 ### Patients (mobile app and API, http://127.0.0.1:8000)
@@ -534,7 +549,7 @@ for convenience only; every new account needs a password of at least 8 character
   dispense: Amoxicillin 500mg (1 capsule, three times daily, 7 days, take after meals and complete the
   full course) and Paracetamol 500mg (1 tablet, every 6 hours as needed, max 4 per day, 5 days, for
   fever or throat pain).
-- **Appointment #1**: a *Pending Assignment* intake for the minor ("High fever, sore throat and ear
+- **Appointment #1**: an *Awaiting Doctor Choice* intake for the minor ("High fever, sore throat and ear
   pain for three days"; suggestions Pediatrician, ENT Specialist, General Physician; Dhaka Central), so
   the assistant's intake queue is populated immediately.
 
@@ -567,7 +582,7 @@ for convenience only; every new account needs a password of at least 8 character
    *"Dr. ... (BMDC BMDC-A-12345) approved. The doctor can now sign in and appears in patient
    referrals."*
 7. From then on the doctor can sign in, appears in `/api/doctors`, in symptom-triage results and in the
-   assistants' assignment lists (only doctors who are approved and whose primary center, if set, is
+   the doctor lists patients choose from (only doctors who are approved and whose primary center, if set, is
    approved are listed), and can change name, specialty, qualification, primary center and chambers at
    **My Profile & Chambers** (`/doctor/profile`). The BMDC number is read-only there.
 
@@ -781,8 +796,11 @@ validation errors return 422.
 | GET | `/api/patients/me/records/{record_id}` | Bearer | One record with `file_url` (`/api/files/{id}`), linked test names, prescription items and surgery orders. |
 | GET | `/api/patients/me/records/{record_id}/verify` | Bearer | Ledger verification (all `verify_record` fields plus `message`, e.g. *"Record is authentic and tamper-free."* or *"TAMPERING DETECTED! ..."*). |
 | GET | `/api/files/{record_id}` | Bearer header or `?token=` | Streams the document inline with its verified MIME type (`?token=` exists for external PDF viewers). |
-| POST | `/api/patients/me/symptoms` | Bearer | `{"symptoms": "...", "center_id": optional}`; 201 with `appointment`, `suggested_specialties` (specialty, score, matched keywords, reason), `doctors` (BMDC number, qualification, center, chambers), `fallback_used`, `message`. A `center_id` that is not an approved medical or diagnostic center gives 400. |
+| POST | `/api/patients/me/symptoms` | Bearer | `{"symptoms": "...", "center_id": optional}`; 201 with `appointment` (status `pending_assignment`, no doctor), `suggested_specialties` (specialty, score, matched keywords, reason), `doctors` (BMDC number, qualification, center, chambers), `fallback_used`, `message`. A `center_id` that is not an approved medical or diagnostic center gives 400. |
 | GET | `/api/patients/me/appointments` | Bearer | Own appointments, newest first. |
+| POST | `/api/patients/me/appointments/{id}/doctor` | Bearer | `{"doctor_id": n}`: the patient chooses (or changes) the doctor; any approved doctor. 200 with the appointment (`assigned`, the doctor's center when none was chosen); 400 not an approved doctor; 404 not the patient's appointment; 409 once the consultation has started. Notifies the patient and the doctor. |
+| GET | `/api/patients/me/notifications` | Bearer | `{"unread_count": n, "notifications": [...]}` newest first (at most 100): `kind`, `title`, `body`, `target` (`appointments`, `orders`, `records/<id>`, `bills/<id>`), `created_at`, `read`. |
+| POST | `/api/patients/me/notifications/read` | Bearer | `{"ids": [..]}` marks those as read; no body marks all. Returns `updated` and the new `unread_count`. |
 | GET | `/api/patients/me/diagnostic-orders` | Bearer | Tests ordered for the patient. |
 | GET | `/api/patients/me/prescriptions` | Bearer | Every prescribed medicine with dispensing status. |
 | GET | `/api/patients/me/surgeries` | Bearer | Recommended surgeries with urgency, date and status. |
@@ -826,10 +844,10 @@ required role is redirected to their home page with *"Access denied. This page i
 | `/logout` | GET, POST | signed-in | Sign out |
 | `/doctors/register` | GET, POST | public | Doctor self-registration with BMDC number and chambers |
 | `/doctor/profile` | GET, POST | doctor | My Profile & Chambers |
-| `/dashboard` | GET | admin, doctor, assistant (pharmacists are redirected) | Metrics, chain status, patient search, doctor queue, pending intakes with inline assignment, recent records |
+| `/dashboard` | GET | admin, doctor, assistant (pharmacists are redirected) | Metrics, chain status, patient search, doctor queue, requests awaiting the patient's doctor choice (inline Book, nothing pre-selected), recent records |
 | `/appointments` | GET, POST | assistant, admin | All appointments with status filter and search; walk-in intake form |
-| `/appointments/create` | POST | assistant, admin | Walk-in symptom intake (optional immediate assignment) |
-| `/appointments/<appointment_id>/assign` | POST | assistant, admin | Assign or reassign to an approved doctor |
+| `/appointments/create` | POST | assistant, admin | Walk-in symptom intake (optionally book the doctor the patient chose) |
+| `/appointments/<appointment_id>/assign` | POST | assistant, admin | Book or change the doctor the patient chose |
 | `/appointments/<appointment_id>/start` | POST | doctor (assigned), admin | Start consultation |
 | `/appointments/<appointment_id>/complete` | POST | doctor (assigned), admin | Complete appointment |
 | `/patients/register` | GET, POST | admin, assistant | Desk registration with age-based NID / Unique ID |
@@ -841,6 +859,9 @@ required role is redirected to their home page with *"Access denied. This page i
 | `/records/file/<record_id>` | GET | admin, doctor, assistant, pharmacist (prescriptions only) | Stream a document; `?download=1` downloads it |
 | `/records/verify/<record_id>` | GET | admin, doctor, assistant | Verify against the ledger (flash + back to chart, or `?format=json`) |
 | `/live/version` | GET | signed-in | `{"v": n}`, the change counter the pages poll for live updates |
+| `/notifications` | GET | admin, doctor, assistant | My notifications, newest first (the top-bar bell shows the latest 6 and the unread count) |
+| `/notifications/<id>/open` | GET | owner | Mark one notification read and go to what it is about |
+| `/notifications/read-all` | POST | admin, doctor, assistant | Mark all my notifications read |
 | `/pharmacy/login`, `/pharmacy/register`, `/pharmacy/logout` | GET, POST | public | Pharmacy sign-in (pharmacists only) and owner self-registration with the six licensing requirements and four documents (pending until an admin verifies and approves) |
 | `/pharmacy/` | GET | pharmacist | Dashboard: sales today, unpaid bills, stock value, low / out of stock, latest bills, licence status and the **Serve a patient** section (`?q=<NID or Unique ID>`, `&find=`, same as the counter) |
 | `/pharmacy/compliance`, `/pharmacy/compliance/documents/<kind>` | GET | pharmacist | The pharmacy's own licence status and documents |
@@ -876,7 +897,7 @@ update the page in place. PythonAnywhere has no websockets, so polling is used d
 
 ## Database schema and Phase I migration
 
-### Tables (10)
+### Main tables
 
 | Table | Key columns | Purpose |
 |---|---|---|
@@ -890,6 +911,7 @@ update the page in place. PythonAnywhere has no websockets, so polling is used d
 | `prescription_items` | `record_id`, `patient_id`, `doctor_id`, `medicine_name`, `dosage`, `frequency`, `duration`, `instructions`, `is_dispensed`, `dispensed_by_id`, `dispensed_at` | Structured medicines of a prescription |
 | `surgery_orders` | `patient_id`, `doctor_id`, `record_id`, `procedure_name`, `urgency` (`elective` / `urgent` / `emergency`), `notes`, `scheduled_date`, `status` (`recommended` / `scheduled` / `completed`) | Recommended surgeries |
 | `blockchain_blocks` | `index` (primary key), `timestamp`, `record_id` (unique), `data_hash`, `previous_hash`, `block_hash` | The ledger |
+| `notifications` | `patient_id` or `staff_id`, `kind`, `title`, `body`, `link` (app target or portal URL), `created_at`, `read_at` | Important updates for patients and staff |
 
 ### Upgrading a Phase I database
 
@@ -971,8 +993,8 @@ groups plus a final residue check, and a clean run ends with:
 | 4 | Blockchain header tampering in SQLite | Editing block #1 `data_hash` makes `is_chain_valid()` false and `verify_record()` reports `block_intact = false`; reverting makes it valid again |
 | 5 | JWT patient data scoping (FastAPI) | Login works with `{"identifier": ...}` and legacy `{"national_id": ...}`; another patient's record is 404 on detail, verify and file (header and `?token=`); own file is 200 `application/pdf` and own verify is valid; missing, forged and expired tokens get 401 |
 | 6 | Age-based registration: NID for adults, auto Unique ID for minors | Under 18 receives `UID-<year>-<6 digits>` with `national_id = None`; 18+ without a National ID gets 422 and with one 201; login works with the NID and with the Unique ID; duplicate NID / e-mail get 409; the portal's `/patients/register` flash shows the generated Unique ID |
-| 7 | Doctor BMDC registration, chamber schedule & symptom triage | `12345-X` is rejected with 400 and no account; `a-NNNNN` creates a doctor with canonical `BMDC-A-NNNNN`, `is_approved = false` and 2 chamber rows; login is 403 until the admin approves, then 302 to `/dashboard`; the doctor appears in `/api/doctors`; "chest pain and palpitations" returns Cardiologist first and `dr_john` (BMDC-A-10421) with chamber days, hours, center name and address; a `pending_assignment` appointment is stored |
-| 8 | Full clinical pipeline: triage -> assign -> test -> report e-mail -> prescription -> pharmacy | Assistant assigns the appointment to `dr_john`, whose dashboard shows the patient and symptoms; the doctor orders a test that the patient sees in the API; the assistant uploads a PNG report linked to the order, which is anchored and verified, completes the order and lands as an `.eml` with the PNG attached in the outbox; the doctor prescribes 2 medicines + 1 surgery that the patient sees in the API; `pharma_rahim` sees VERIFIED items and dispenses one; after a 1-byte flip the page shows TAMPERED and dispensing is refused; an unapproved pharmacist and a pharmacist whose pharmacy was revoked are blocked |
+| 7 | Doctor BMDC registration, chamber schedule, symptom triage & the patient's doctor choice | `12345-X` is rejected with 400 and no account; `a-NNNNN` creates a doctor with canonical `BMDC-A-NNNNN`, `is_approved = false` and 2 chamber rows; login is 403 until the admin approves, then 302 to `/dashboard`; the doctor appears in `/api/doctors`; "chest pain and palpitations" returns Cardiologist first and `dr_john` (BMDC-A-10421) with chamber days, hours, center name and address; a `pending_assignment` appointment is stored with no doctor; booking a non-doctor gives 400; the patient books `dr_john` (200, `assigned`) and both the patient and `dr_john` are notified |
+| 8 | Full clinical pipeline: triage -> book doctor -> test -> report e-mail -> prescription -> pharmacy | The assistant books `dr_john` (the patient's choice), whose dashboard shows the patient and symptoms; the doctor orders a test that the patient sees in the API; the assistant uploads a PNG report linked to the order, which is anchored and verified, completes the order and lands as an `.eml` with the PNG attached in the outbox; the doctor prescribes 2 medicines + 1 surgery that the patient sees in the API; `pharma_rahim` sees VERIFIED items and dispenses one; after a 1-byte flip the page shows TAMPERED and dispensing is refused; an unapproved pharmacist and a pharmacist whose pharmacy was revoked are blocked |
 | - | Database, ledger, uploads and outbox left exactly as found | Row counts of every table, the chain tip index, the `uploads/` tree and the outbox file count equal the values captured at start, and the chain is still valid |
 
 Groups 1 to 5 are the Phase I core tests; groups 6 to 8 are the Phase II end-to-end tests. Every test
@@ -985,7 +1007,7 @@ Flutter app checks (in `patient_app/`):
 
 ```text
 flutter analyze
-flutter test                 # 21 widget and unit tests
+flutter test                 # 35 widget and unit tests
 flutter build web --release
 ```
 

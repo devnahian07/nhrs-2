@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/app_notification.dart';
 import '../models/clinical_models.dart';
 import '../models/medical_record.dart';
 import '../models/patient.dart';
@@ -621,6 +622,34 @@ class ApiService {
   Future<List<AppointmentModel>> getAppointments() async {
     final payload = await _send('GET', '/api/patients/me/appointments');
     return _expectList(payload, AppointmentModel.fromJson);
+  }
+
+  /// POST /api/patients/me/appointments/{id}/doctor: the patient chooses (or changes) the doctor
+  /// they want to see. Allowed until the consultation starts.
+  Future<AppointmentModel> bookDoctor(int appointmentId, int doctorId) async {
+    final payload = await _send(
+      'POST',
+      '/api/patients/me/appointments/$appointmentId/doctor',
+      body: <String, Object?>{'doctor_id': doctorId},
+    );
+    return AppointmentModel.fromJson(_expectObject(payload));
+  }
+
+  /// GET /api/patients/me/notifications: newest first, with the unread count.
+  Future<NotificationFeed> getNotifications() async {
+    final payload = await _send('GET', '/api/patients/me/notifications');
+    return NotificationFeed.fromJson(_expectObject(payload));
+  }
+
+  /// POST /api/patients/me/notifications/read: marks [ids] (or, when null, every notification)
+  /// as read and returns the new unread count.
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    final payload = await _send(
+      'POST',
+      '/api/patients/me/notifications/read',
+      body: <String, Object?>{if (ids != null) 'ids': ids},
+    );
+    return _expectObject(payload).readInt('unread_count');
   }
 
   /// GET /api/patients/me/diagnostic-orders
