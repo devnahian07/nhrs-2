@@ -57,6 +57,7 @@
 {% endblock %}
 
 {% block content %}
+{% from "_patient_history.html" import render_history %}
 {% set chart_url = url_for('patient_detail', health_id=patient.health_id) %}
 {% set name_words = (patient.full_name or '').split() %}
 {% set initials = ((name_words[0][:1] if name_words else '') ~ (name_words[1][:1] if name_words|length > 1 else ''))|upper %}
@@ -355,6 +356,16 @@
   </div>
 
   <aside class="col-xl-4" aria-label="Prescription context">
+    <section class="section-card u-rise-in history-card is-compact" id="past-history" aria-labelledby="history-title" data-live-region="past-history">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="history-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past history</h2>
+        <span class="badge-soft">{{ history.events|length }}</span>
+      </div>
+      <div class="section-card-body">
+        {{ render_history(history, compact=True, chart_url=chart_url) }}
+      </div>
+    </section>
+
     <section class="section-card u-rise-in" aria-labelledby="prescriber-title">
       <div class="section-card-header">
         <h2 class="section-card-title" id="prescriber-title"><i class="fa-solid fa-signature" aria-hidden="true"></i>Signing physician</h2>

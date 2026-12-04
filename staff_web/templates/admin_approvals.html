@@ -89,9 +89,10 @@
 {% set approved_doctor_count = doctors|selectattr('is_approved')|list|length %}
 {% set approved_center_count = all_centers|selectattr('is_approved')|list|length %}
 {% set active_account_count = staff_accounts|selectattr('is_active_account')|list|length %}
+{% set pending_pharmacists = pharmacists|rejectattr('is_approved')|list %}
 
 {% macro toggle_form(target_type, target_id, approved, subject, anchor, revoke_note='') -%}
-  <form method="post" action="{{ url_for('toggle_approval', target_type=target_type, target_id=target_id) }}" class="inline-form" data-submit-once
+  <form method="post" action="{{ url_for('toggle_approval', target_type=target_type, target_id=target_id) }}" class="inline-form" data-live-form
         data-confirm="{% if approved %}Revoke approval for {{ subject }}?{% if revoke_note %} {{ revoke_note }}{% endif %}{% else %}Approve {{ subject }}?{% endif %}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#{{ anchor }}">
@@ -144,7 +145,7 @@
   </div>
 </div>
 
-<div class="stat-grid" role="group" aria-label="Approval summary">
+<div class="stat-grid" role="group" aria-label="Approval summary" data-live-region="approval-stats">
   <div class="stat-tile u-hover-lift{% if not pending_counts.doctors %} is-ok{% endif %}">
     <span class="stat-icon {{ 'icon-amber' if pending_counts.doctors else 'icon-green' }}" aria-hidden="true">
       <i class="fa-solid {{ 'fa-user-clock' if pending_counts.doctors else 'fa-user-check' }}"></i>
@@ -176,14 +177,15 @@
     <div>
       <div class="stat-value">{{ approved_doctor_count }}/{{ doctors|length }}</div>
       <div class="stat-label">Verified doctors</div>
-      <div class="stat-hint">{{ pharmacists|length }} pharmacist account{{ '' if pharmacists|length == 1 else 's' }}</div>
+      <div class="stat-hint">{{ pharmacists|length }} pharmacist account{{ '' if pharmacists|length == 1 else 's' }}{% if pending_pharmacists %} &middot; <a href="#pending-pharmacies">{{ pending_pharmacists|length }} pharmacy sign-up{{ '' if pending_pharmacists|length == 1 else 's' }} waiting</a>{% endif %}</div>
     </div>
   </div>
 </div>
 
-<nav aria-label="Page sections">
+<nav aria-label="Page sections" data-live-region="approval-nav">
   <ul class="admin-nav">
     <li><a href="#pending-doctors"><span class="count{% if pending_doctors %} is-attention{% endif %}">{{ pending_doctors|length }}</span>Pending doctors</a></li>
+    <li><a href="#pending-pharmacies"><span class="count{% if pending_pharmacists %} is-attention{% endif %}">{{ pending_pharmacists|length }}</span>Pharmacy sign-ups</a></li>
     <li><a href="#facilities"><span class="count">{{ all_centers|length }}</span>Facilities</a></li>
     <li><a href="#pharmacists"><span class="count">{{ pharmacists|length }}</span>Pharmacists</a></li>
     <li><a href="#staff-accounts"><span class="count">{{ staff_accounts|length }}</span>All staff accounts</a></li>
@@ -193,7 +195,7 @@
 </nav>
 
 {# ------------------------------------------------------------------ Pending doctor verifications #}
-<section class="section-card u-rise-in" id="pending-doctors" aria-labelledby="pending-doctors-title">
+<section class="section-card u-rise-in" id="pending-doctors" aria-labelledby="pending-doctors-title" data-live-region="pending-doctors">
   <div class="section-card-header">
     <h2 class="section-card-title" id="pending-doctors-title"><i class="fa-solid fa-user-clock" aria-hidden="true"></i>Pending Doctor Verifications</h2>
     <span class="{{ 'badge-pending' if pending_doctors else 'badge-approved' }}">{{ pending_doctors|length }} waiting</span>
@@ -219,7 +221,7 @@
                 </div>
               </div>
             </div>
-            <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=d.id) }}" class="inline-form" data-submit-once
+            <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=d.id) }}" class="inline-form" data-live-form
                   data-confirm="Approve {{ d.full_name }} (BMDC {{ d.bmdc_number or 'not provided' }})? Confirm the registration with the BMDC register first.">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#pending-doctors">
@@ -306,8 +308,68 @@
   </div>
 </section>
 
+{# ------------------------------------------------------------------ Pending pharmacy sign-ups #}
+<section class="section-card u-rise-in" id="pending-pharmacies" aria-labelledby="pending-pharmacies-title" data-live-region="pending-pharmacies">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="pending-pharmacies-title"><i class="fa-solid fa-shop" aria-hidden="true"></i>Pending Pharmacy Sign-ups</h2>
+    <span class="{{ 'badge-pending' if pending_pharmacists else 'badge-approved' }}">{{ pending_pharmacists|length }} waiting</span>
+  </div>
+  <div class="section-card-body">
+    {% if pending_pharmacists %}
+      <p class="form-help mb-3">
+        Pharmacy owners register themselves on the NHRS Pharmacy site. Approving the owner also approves their pharmacy;
+        they can then sign in, list their stock and prices and serve patients.
+      </p>
+      {% for p in pending_pharmacists %}
+        <article class="pending-doctor" id="pending-pharmacy-{{ p.id }}" aria-labelledby="pending-pharmacy-{{ p.id }}-name">
+          <div class="pending-doctor-head">
+            <div class="d-flex align-items-start gap-3 min-w-0">
+              <span class="pending-avatar" aria-hidden="true"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+              <div class="min-w-0">
+                <h3 class="pending-name" id="pending-pharmacy-{{ p.id }}-name">{{ p.center.name if p.center else 'No pharmacy linked' }}</h3>
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                  <span class="badge-pending"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting approval</span>
+                  {% if p.center and p.center.is_approved %}<span class="badge-approved">Pharmacy already approved</span>{% endif %}
+                </div>
+              </div>
+            </div>
+            <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=p.id) }}" class="inline-form" data-live-form
+                  data-confirm="Approve {{ p.full_name }}{% if p.center %} and {{ p.center.name }}{% endif %}?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#pending-pharmacies">
+              <button type="submit" class="btn btn-teal u-press" aria-label="Approve {{ p.full_name }}">
+                <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Approve
+              </button>
+            </form>
+          </div>
+          <dl class="kv-list pending-facts">
+            <dt>Owner</dt>
+            <dd>{{ p.full_name }}</dd>
+            <dt>Username</dt>
+            <dd><span class="mono">{{ p.username }}</span></dd>
+            <dt>Address</dt>
+            <dd>{{ p.center.address if p.center else '-' }}</dd>
+            <dt>Phone</dt>
+            <dd>{{ p.center.phone if p.center and p.center.phone else '-' }}</dd>
+            <dt>E-mail</dt>
+            <dd>{{ p.center.email if p.center and p.center.email else '-' }}</dd>
+            <dt>Registered</dt>
+            <dd>{{ p.created_at|dt }}</dd>
+          </dl>
+        </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-shop"></i></span>
+        <h3 class="h6">No pharmacy sign-ups waiting</h3>
+        <p class="mb-0 small">Pharmacies that register on the NHRS Pharmacy site appear here for approval.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
 {# ------------------------------------------------------------------ Facilities #}
-<section class="section-card u-rise-in" id="facilities" aria-labelledby="facilities-title">
+<section class="section-card u-rise-in" id="facilities" aria-labelledby="facilities-title" data-live-region="facilities">
   <div class="section-card-header">
     <h2 class="section-card-title" id="facilities-title"><i class="fa-solid fa-building" aria-hidden="true"></i>Facilities</h2>
     <div class="section-actions">
@@ -385,7 +447,7 @@
 </section>
 
 {# ------------------------------------------------------------------ Pharmacists #}
-<section class="section-card u-rise-in" id="pharmacists" aria-labelledby="pharmacists-title">
+<section class="section-card u-rise-in" id="pharmacists" aria-labelledby="pharmacists-title" data-live-region="pharmacists">
   <div class="section-card-header">
     <h2 class="section-card-title" id="pharmacists-title"><i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>Pharmacy Owners &amp; Pharmacists</h2>
     <span class="badge-soft">{{ pharmacists|length }} account{{ '' if pharmacists|length == 1 else 's' }}</span>
@@ -454,7 +516,7 @@
 </section>
 
 {# ------------------------------------------------------------------ All staff accounts #}
-<section class="section-card u-rise-in" id="staff-accounts" aria-labelledby="staff-accounts-title">
+<section class="section-card u-rise-in" id="staff-accounts" aria-labelledby="staff-accounts-title" data-live-region="staff-accounts">
   <div class="section-card-header">
     <h2 class="section-card-title" id="staff-accounts-title"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>All Staff Accounts</h2>
     <div class="section-actions">

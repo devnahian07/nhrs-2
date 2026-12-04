@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/clinical_models.dart';
 import '../models/medical_record.dart';
 import '../services/api_service.dart';
+import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 
@@ -18,7 +19,7 @@ class SymptomsScreen extends StatefulWidget {
   State<SymptomsScreen> createState() => _SymptomsScreenState();
 }
 
-class _SymptomsScreenState extends State<SymptomsScreen> {
+class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<SymptomsScreen> {
   static const List<String> _examples = <String>[
     'Chest pain and palpitations when climbing stairs',
     'High fever, sore throat and ear pain for three days',
@@ -60,11 +61,19 @@ class _SymptomsScreenState extends State<SymptomsScreen> {
 
   Future<void> _refresh() => Future.wait<void>([_loadAppointments(), _loadCenters()]);
 
-  Future<void> _loadAppointments() async {
-    setState(() {
-      _appointmentsError = null;
-      if (!_appointmentsLoaded) _appointmentsLoading = true;
-    });
+  /// Live update: only the patient's own appointments change; the center directory does not.
+  @override
+  Future<void> reloadSilently() => _loadAppointments(silent: true);
+
+  /// Loads the appointment requests. A [silent] reload keeps the current list on screen and
+  /// ignores errors.
+  Future<void> _loadAppointments({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _appointmentsError = null;
+        if (!_appointmentsLoaded) _appointmentsLoading = true;
+      });
+    }
     try {
       final appointments = await apiService.getAppointments();
       if (!mounted) return;
@@ -72,9 +81,10 @@ class _SymptomsScreenState extends State<SymptomsScreen> {
         _appointments = appointments;
         _appointmentsLoading = false;
         _appointmentsLoaded = true;
+        _appointmentsError = null;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _appointmentsError = e.message;
         _appointmentsLoading = false;

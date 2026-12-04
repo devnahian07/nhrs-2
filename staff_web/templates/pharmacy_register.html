@@ -1,0 +1,77 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}Register your Pharmacy{% endblock %}
+
+{% block content %}
+<div class="shop-auth is-wide u-rise-in">
+  <div class="shop-auth-head">
+    <span class="shop-brand-icon" aria-hidden="true"><i class="fa-solid fa-shop"></i></span>
+    <h1 class="page-title h3 mb-1">Register your pharmacy</h1>
+    <p class="page-subtitle mb-0">
+      Open your own shop on NHRS: list your medicines and surgical items with prices, serve patients from their verified
+      prescriptions and send itemised bills to their NHRS app. An administrator approves every new pharmacy before it can sign in.
+    </p>
+  </div>
+
+  <section class="section-card">
+    <div class="section-card-body">
+      <form method="post" action="{{ url_for('pharmacy_register') }}" data-submit-once novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-section">
+          <h2 class="form-section-title"><i class="fa-solid fa-store me-1" aria-hidden="true"></i>Pharmacy</h2>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="pharmacy_name">Pharmacy name <span class="required-mark">*</span></label>
+              <input class="form-control" id="pharmacy_name" name="pharmacy_name" value="{{ form.pharmacy_name }}" maxlength="150" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="phone">Phone <span class="required-mark">*</span></label>
+              <input class="form-control" id="phone" name="phone" value="{{ form.phone }}" maxlength="20" placeholder="+8801712345678" inputmode="tel" required>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="address">Address <span class="required-mark">*</span></label>
+              <input class="form-control" id="address" name="address" value="{{ form.address }}" maxlength="255" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="email">E-mail</label>
+              <input class="form-control" id="email" name="email" type="email" value="{{ form.email }}" maxlength="120">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h2 class="form-section-title"><i class="fa-solid fa-user-tie me-1" aria-hidden="true"></i>Owner account</h2>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="full_name">Owner's full name <span class="required-mark">*</span></label>
+              <input class="form-control" id="full_name" name="full_name" value="{{ form.full_name }}" maxlength="100" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="username">Username <span class="required-mark">*</span></label>
+              <input class="form-control" id="username" name="username" value="{{ form.username }}" maxlength="50" autocomplete="username" required>
+              <div class="form-help">3-50 characters: letters, digits, dot, underscore or hyphen.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="password">Password <span class="required-mark">*</span></label>
+              <input class="form-control" id="password" name="password" type="password" minlength="{{ min_password_length }}" maxlength="128" autocomplete="new-password" required>
+              <div class="form-help">At least {{ min_password_length }} characters.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="confirm_password">Confirm password <span class="required-mark">*</span></label>
+              <input class="form-control" id="confirm_password" name="confirm_password" type="password" maxlength="128" autocomplete="new-password" required>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <a href="{{ url_for('pharmacy_login') }}">Already registered? Sign in</a>
+          <button type="submit" class="btn btn-teal u-press">
+            <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Submit for approval
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+{#- Patient past history (shared by patient_detail.html and new_prescription.html).
+    history: ViewData from staff_web.app._patient_history() -
+      events [kind, icon, when, title, subtitle, lines, badge, badge_class, anchor, record_id],
+      visit_count, last_visit, current_medicines, pending_tests, open_surgeries, purchase_count,
+      doctors_seen.
+    compact: True on the prescription page (shorter list, no in-chart anchors). -#}
+{% macro render_history(history, compact=False, chart_url=None) %}
+  {% set limit = 6 if compact else 8 %}
+  <div class="history-summary">
+    <div class="history-fact">
+      <span class="history-fact-label">Visits</span>
+      <span class="history-fact-value">{{ history.visit_count }}</span>
+    </div>
+    <div class="history-fact">
+      <span class="history-fact-label">Last completed visit</span>
+      <span class="history-fact-value">
+        {%- if history.last_visit -%}
+          {{ (history.last_visit.completed_at or history.last_visit.created_at)|date_only }}
+          {%- if history.last_visit.doctor %} &middot; {{ history.last_visit.doctor.full_name }}{% endif %}
+        {%- else -%}None yet{%- endif -%}
+      </span>
+    </div>
+    <div class="history-fact">
+      <span class="history-fact-label">Tests awaiting result</span>
+      <span class="history-fact-value">{{ history.pending_tests|length }}</span>
+    </div>
+    <div class="history-fact">
+      <span class="history-fact-label">Pharmacy purchases</span>
+      <span class="history-fact-value">{{ history.purchase_count }}</span>
+    </div>
+  </div>
+
+  {% if history.current_medicines %}
+    <div class="history-meds">
+      <span class="chips-label"><i class="fa-solid fa-pills me-1" aria-hidden="true"></i>Medicines in the last 90 days</span>
+      <div class="history-med-chips">
+        {% for item in history.current_medicines[:12] %}
+          <span class="history-med-chip{% if item.is_dispensed %} is-dispensed{% endif %}" title="{{ item.frequency }} &middot; {{ item.duration }}{% if item.is_dispensed %} &middot; dispensed{% endif %}">
+            {{ item.medicine_name }} <span class="history-med-dose">{{ item.dosage }}</span>
+          </span>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if history.open_surgeries %}
+    <div class="history-alert">
+      <i class="fa-solid fa-bed-pulse me-1" aria-hidden="true"></i>
+      Open surgery recommendation{{ '' if history.open_surgeries|length == 1 else 's' }}:
+      {% for sx in history.open_surgeries %}<strong>{{ sx.procedure_name }}</strong> ({{ sx.urgency_label }}){% if not loop.last %}, {% endif %}{% endfor %}
+    </div>
+  {% endif %}
+
+  {% if history.events %}
+    <ol class="history-timeline">
+      {% for event in history.events %}
+        <li class="history-event kind-{{ event.kind }}{% if loop.index > limit %} is-extra{% endif %}"{% if loop.index > limit %} hidden{% endif %}>
+          <span class="history-icon" aria-hidden="true"><i class="fa-solid {{ event.icon }}"></i></span>
+          <div class="history-body">
+            <div class="history-head">
+              <span class="history-title">
+                {%- if event.anchor and not compact -%}
+                  <a href="#{{ event.anchor }}">{{ event.title }}</a>
+                {%- elif event.record_id and compact and chart_url -%}
+                  <a href="{{ chart_url }}#record-{{ event.record_id }}" target="_blank" rel="noopener">{{ event.title }}</a>
+                {%- else -%}
+                  {{ event.title }}
+                {%- endif -%}
+              </span>
+              <span class="{{ event.badge_class }}">{{ event.badge }}</span>
+            </div>
+            <div class="history-meta">{{ event.when|dt }}{% if event.subtitle %} &middot; {{ event.subtitle }}{% endif %}</div>
+            {% if event.lines %}
+              <ul class="history-lines">
+                {% for line in event.lines[:(4 if compact else 8)] %}
+                  <li>{{ line }}</li>
+                {% endfor %}
+                {% if event.lines|length > (4 if compact else 8) %}
+                  <li class="text-secondary">+ {{ event.lines|length - (4 if compact else 8) }} more</li>
+                {% endif %}
+              </ul>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if history.events|length > limit %}
+      <button type="button" class="btn btn-sm btn-soft history-more" data-history-more>
+        <i class="fa-solid fa-chevron-down me-1" aria-hidden="true"></i>Show all {{ history.events|length }} entries
+      </button>
+    {% endif %}
+  {% else %}
+    <div class="empty-state u-fade-in">
+      <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+      <h3 class="h6 mb-1">No past history yet</h3>
+      <p class="small mb-0">This is the patient's first contact with NHRS. Visits, prescriptions, tests, reports, surgeries and pharmacy purchases will build up here.</p>
+    </div>
+  {% endif %}
+{% endmacro %}

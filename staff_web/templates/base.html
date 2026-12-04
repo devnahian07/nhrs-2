@@ -15,7 +15,7 @@
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
   {% block head_extra %}{% endblock %}
 </head>
-<body class="nhrs-body {% block body_class %}{% endblock %}">
+<body class="nhrs-body {% block body_class %}{% endblock %}"{% if current_staff %} data-live-version-url="{{ url_for('live_version_endpoint') }}" data-live-version="{{ live_version_now() }}"{% endif %}>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   {% block navbar %}
@@ -46,7 +46,7 @@
                 </a>
               </li>
             {% endif %}
-            {% if role in ('admin', 'doctor', 'assistant') %}
+            {% if role in ('admin', 'assistant') %}
               {% set is_active = endpoint == 'register_patient' %}
               <li class="nav-item">
                 <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('register_patient') }}"{% if is_active %} aria-current="page"{% endif %}>
@@ -62,11 +62,10 @@
                 </a>
               </li>
             {% endif %}
-            {% if role in ('pharmacist', 'admin') %}
-              {% set is_active = endpoint == 'pharmacy_dashboard' %}
+            {% if role == 'pharmacist' %}
               <li class="nav-item">
-                <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('pharmacy_dashboard') }}"{% if is_active %} aria-current="page"{% endif %}>
-                  <i class="fa-solid fa-prescription-bottle-medical me-1" aria-hidden="true"></i>Pharmacy
+                <a class="nav-link u-press" href="{{ url_for('pharmacy_home') }}">
+                  <i class="fa-solid fa-store me-1" aria-hidden="true"></i>My Pharmacy
                 </a>
               </li>
             {% endif %}
@@ -78,7 +77,7 @@
                 </a>
               </li>
             {% endif %}
-            {% if role in ('doctor', 'admin') %}
+            {% if role == 'admin' %}
               {% set is_active = endpoint == 'blockchain_audit' %}
               <li class="nav-item">
                 <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('blockchain_audit') }}"{% if is_active %} aria-current="page"{% endif %}>
@@ -118,6 +117,11 @@
             <li class="nav-item">
               <a class="nav-link u-press{% if request.endpoint == 'register_doctor' %} active{% endif %}" href="{{ url_for('register_doctor') }}">
                 <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Doctor Registration (BMDC)
+              </a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link u-press" href="{{ url_for('pharmacy_login') }}">
+                <i class="fa-solid fa-store me-1" aria-hidden="true"></i>Pharmacy Site
               </a>
             </li>
             <li class="nav-item">
@@ -167,155 +171,7 @@
   {% endblock %}
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script>
-    (function () {
-      "use strict";
-
-      /* <form data-confirm="..."> or <button data-confirm="...">: ask before submitting.
-         <form data-submit-once>: block double submits and disable the submit buttons. */
-      document.addEventListener("submit", function (event) {
-        var form = event.target;
-        if (!(form instanceof HTMLFormElement)) {
-          return;
-        }
-        var submitter = event.submitter || null;
-        var message = (submitter && submitter.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
-        if (message && !window.confirm(message)) {
-          event.preventDefault();
-          return;
-        }
-        if (form.hasAttribute("data-submit-once")) {
-          if (form.getAttribute("data-submitted") === "1") {
-            event.preventDefault();
-            return;
-          }
-          form.setAttribute("data-submitted", "1");
-          window.setTimeout(function () {
-            form.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])').forEach(function (button) {
-              button.disabled = true;
-              button.classList.add("is-submitting");
-            });
-          }, 0);
-        }
-      });
-
-      /* Pages restored from the back/forward cache get their submit buttons back. */
-      window.addEventListener("pageshow", function (event) {
-        if (!event.persisted) {
-          return;
-        }
-        document.querySelectorAll("form[data-submit-once]").forEach(function (form) {
-          form.removeAttribute("data-submitted");
-          form.querySelectorAll(".is-submitting").forEach(function (button) {
-            button.disabled = false;
-            button.classList.remove("is-submitting");
-          });
-        });
-      });
-
-      /* <button data-copy="text">: copy to the clipboard (hashes, health IDs). */
-      function fallbackCopy(text) {
-        var area = document.createElement("textarea");
-        area.value = text;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        try {
-          document.execCommand("copy");
-        } catch (error) {
-          /* Clipboard unavailable: nothing else to do. */
-        }
-        document.body.removeChild(area);
-      }
-      document.addEventListener("click", function (event) {
-        var trigger = event.target.closest ? event.target.closest("[data-copy]") : null;
-        if (!trigger) {
-          return;
-        }
-        event.preventDefault();
-        var text = trigger.getAttribute("data-copy") || "";
-        var markCopied = function () {
-          trigger.classList.add("copied");
-          window.setTimeout(function () {
-            trigger.classList.remove("copied");
-          }, 1500);
-        };
-        if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(text).then(markCopied, function () {
-            fallbackCopy(text);
-            markCopied();
-          });
-        } else {
-          fallbackCopy(text);
-          markCopied();
-        }
-      });
-
-      /* 7-day chamber editor: unticked days are greyed out and their fields disabled. */
-      function syncChamberRow(toggle) {
-        var row = toggle.closest(".chamber-row");
-        if (!row) {
-          return;
-        }
-        row.classList.toggle("is-off", !toggle.checked);
-        row.querySelectorAll("[data-chamber-field]").forEach(function (field) {
-          field.disabled = !toggle.checked;
-        });
-      }
-      document.querySelectorAll("input[data-chamber-toggle]").forEach(function (toggle) {
-        syncChamberRow(toggle);
-        toggle.addEventListener("change", function () {
-          syncChamberRow(toggle);
-        });
-      });
-
-      /* Bootstrap tooltips. */
-      if (window.bootstrap && window.bootstrap.Tooltip) {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (element) {
-          new window.bootstrap.Tooltip(element);
-        });
-      }
-
-      /* Flashed messages: smooth collapse on manual close and a gentle auto-dismiss after ~5s.
-         Only the stacked flash messages are touched; inline form/status alerts are left in place. */
-      var flashAlerts = document.querySelectorAll(".flash-stack .flash-alert");
-      Array.prototype.forEach.call(flashAlerts, function (alert) {
-        var autoTimer = null;
-        function removeNode() {
-          if (alert && alert.parentNode) {
-            alert.parentNode.removeChild(alert);
-          }
-        }
-        function dismiss() {
-          if (alert.getAttribute("data-dismissing") === "1") {
-            return;
-          }
-          alert.setAttribute("data-dismissing", "1");
-          if (autoTimer) {
-            window.clearTimeout(autoTimer);
-            autoTimer = null;
-          }
-          alert.classList.add("toast-dismissing");
-          var fallback = window.setTimeout(removeNode, 600);
-          alert.addEventListener("transitionend", function () {
-            window.clearTimeout(fallback);
-            removeNode();
-          }, { once: true });
-        }
-        var closeButton = alert.querySelector(".btn-close");
-        if (closeButton) {
-          closeButton.addEventListener("click", function (event) {
-            event.preventDefault();
-            event.stopPropagation();
-            dismiss();
-          });
-        }
-        autoTimer = window.setTimeout(dismiss, 5000);
-      });
-    })();
-  </script>
+  <script src="{{ url_for('static', filename='js/nhrs.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

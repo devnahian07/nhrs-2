@@ -1,0 +1,89 @@
+{#- Layout of the separate NHRS Pharmacy site (/pharmacy/...). Every pharmacy_*.html extends this.
+    Blocks for pages: title, content, scripts (and head_extra). -#}
+{% extends "base.html" %}
+
+{% block body_class %}pharmacy-site{% endblock %}
+
+{% block navbar %}
+{% set endpoint = request.endpoint or '' %}
+{% set shop_staff = current_staff if current_staff and current_staff.role == 'pharmacist' else none %}
+<nav class="navbar navbar-expand-lg navbar-dark nhrs-navbar shop-navbar sticky-top" aria-label="Pharmacy navigation">
+  <div class="container-fluid px-3 px-lg-4">
+    <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('pharmacy_home') if shop_staff else url_for('pharmacy_login') }}">
+      <span class="shop-brand-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+      <span class="brand-text">
+        <span class="brand-title">{{ shop_staff.center.name if shop_staff and shop_staff.center else 'NHRS Pharmacy' }}</span>
+        <span class="brand-sub">NHRS Pharmacy &middot; stock, counter &amp; bills</span>
+      </span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#shopNav"
+            aria-controls="shopNav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="shopNav">
+      {% if shop_staff %}
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0 nhrs-nav-links">
+          {% for ep, label, icon, matches in [
+               ('pharmacy_home', 'Overview', 'fa-store', ('pharmacy_home',)),
+               ('pharmacy_counter', 'Counter', 'fa-cash-register', ('pharmacy_counter',)),
+               ('pharmacy_inventory', 'Inventory', 'fa-boxes-stacked', ('pharmacy_inventory', 'pharmacy_product')),
+               ('pharmacy_bills', 'Bills', 'fa-file-invoice-dollar', ('pharmacy_bills', 'pharmacy_bill')),
+             ] %}
+            {% set is_active = endpoint in matches %}
+            <li class="nav-item">
+              <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for(ep) }}"{% if is_active %} aria-current="page"{% endif %}>
+                <i class="fa-solid {{ icon }} me-1" aria-hidden="true"></i>{{ label }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+        <div class="nav-user d-flex align-items-center gap-2 flex-wrap">
+          <div class="user-chip">
+            <span class="user-avatar role-pharmacist" aria-hidden="true"><i class="fa-solid fa-user-tie"></i></span>
+            <span class="user-meta">
+              <span class="user-name">{{ shop_staff.full_name }}</span>
+              <span class="role-pill role-pharmacist">Pharmacy owner</span>
+            </span>
+          </div>
+          <form method="post" action="{{ url_for('pharmacy_logout') }}" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-logout u-press">
+              <i class="fa-solid fa-right-from-bracket me-1" aria-hidden="true"></i>Sign out
+            </button>
+          </form>
+        </div>
+      {% else %}
+        <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
+          <li class="nav-item">
+            <a class="nav-link u-press{% if endpoint == 'pharmacy_login' %} active{% endif %}" href="{{ url_for('pharmacy_login') }}">
+              <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Pharmacy Sign In
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link u-press{% if endpoint == 'pharmacy_register' %} active{% endif %}" href="{{ url_for('pharmacy_register') }}">
+              <i class="fa-solid fa-shop me-1" aria-hidden="true"></i>Register your Pharmacy
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link u-press" href="{{ url_for('login') }}">
+              <i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Staff Portal
+            </a>
+          </li>
+        </ul>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+{% endblock %}
+
+{% block footer %}
+<footer class="nhrs-footer mt-auto">
+  <div class="container-xxl px-3 px-lg-4 d-flex flex-column flex-lg-row justify-content-between gap-2">
+    <div><strong>NHRS Pharmacy</strong> &middot; part of the {{ app_full_name }} &middot; &copy; {{ now_year }}</div>
+    <div class="footer-chain">
+      <i class="fa-solid fa-shield-halved me-1" aria-hidden="true"></i>Prescriptions are verified against the NHRS blockchain before any medicine is dispensed.
+    </div>
+  </div>
+</footer>
+{% endblock %}

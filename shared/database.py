@@ -71,6 +71,54 @@ if IS_SQLITE:
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+# --------------------------------------------------------------------------- live-update version
+# Every flush that writes something also increments live_state.version inside the same
+# transaction, so the number changes exactly when data is committed (by the staff portal, the
+# pharmacy site or the patient API). Pages poll it and refresh their live regions when it moves.
+LIVE_STATE_ROW_ID = 1
+_live_table_available: Optional[bool] = None
+
+
+@event.listens_for(Session, "after_flush")
+def _bump_live_version(session: Session, _flush_context) -> None:
+    global _live_table_available
+    if _live_table_available is False:
+        return
+    try:
+        session.connection().exec_driver_sql(
+            "UPDATE live_state SET version = version + 1 WHERE id = ?", (LIVE_STATE_ROW_ID,)
+        )
+        _live_table_available = True
+    except Exception:  # table not created yet (old database before init_db): live updates simply stay off
+        if _live_table_available is None:
+            _live_table_available = False
+
+
+def ensure_live_state(target_engine: Optional[Engine] = None) -> None:
+    """Create the single live_state row if it is missing (idempotent)."""
+    global _live_table_available
+    target_engine = target_engine or engine
+    with target_engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT OR IGNORE INTO live_state (id, version) VALUES (?, 0)"
+            if target_engine.dialect.name == "sqlite"
+            else "INSERT INTO live_state (id, version) SELECT ?, 0 WHERE NOT EXISTS (SELECT 1 FROM live_state)",
+            (LIVE_STATE_ROW_ID,),
+        )
+    if target_engine is engine:
+        _live_table_available = True
+
+
+def live_version(db: Session) -> int:
+    """Current live-update version (0 when the table is unavailable)."""
+    try:
+        value = db.connection().exec_driver_sql(
+            "SELECT version FROM live_state WHERE id = ?", (LIVE_STATE_ROW_ID,)
+        ).scalar()
+    except Exception:
+        return 0
+    return int(value or 0)
+
 
 def utcnow() -> datetime:
     """Naive UTC timestamp (equivalent to the deprecated datetime.utcnow())."""
@@ -303,7 +351,8 @@ def migrate_db(target_engine: Optional[Engine] = None) -> List[str]:
        the unique bmdc_number index.
     3. medical_records: add email_sent (DEFAULT 0), email_sent_at, email_recipient.
     4. create any new tables (medical_centers, doctor_chambers, appointments, diagnostic_orders,
-       prescription_items, surgery_orders).
+       prescription_items, surgery_orders, pharmacy_products, stock_movements, pharmacy_bills,
+       pharmacy_bill_items, live_state) and the single live_state row.
 
     Returns a human-readable list of the changes that were applied (empty when up to date).
     """
@@ -312,6 +361,7 @@ def migrate_db(target_engine: Optional[Engine] = None) -> List[str]:
         from shared import models  # noqa: F401  (registers the models on Base.metadata)
 
         Base.metadata.create_all(bind=target_engine)
+        ensure_live_state(target_engine)
         return []
 
     actions: List[str] = []
@@ -354,6 +404,7 @@ def migrate_db(target_engine: Optional[Engine] = None) -> List[str]:
     for table_name in Base.metadata.tables:
         if table_name not in existing_tables:
             actions.append(f"created table {table_name}")
+    ensure_live_state(target_engine)
     return actions
 
 

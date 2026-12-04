@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/medical_record.dart';
 import '../models/patient.dart';
 import '../services/api_service.dart';
+import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'login_screen.dart';
@@ -16,7 +17,7 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen> with LiveRefreshMixin<ProfileScreen> {
   Patient? _patient;
   bool _loading = true;
   String? _error;
@@ -27,20 +28,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _error = null;
-      if (_patient == null) _loading = true;
-    });
+  @override
+  Future<void> reloadSilently() => _load(silent: true);
+
+  /// Loads the profile. A [silent] reload (live update) keeps the current profile on screen
+  /// and ignores errors.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _error = null;
+        if (_patient == null) _loading = true;
+      });
+    }
     try {
       final patient = await apiService.getProfile();
       if (!mounted) return;
       setState(() {
         _patient = patient;
         _loading = false;
+        _error = null;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _error = e.message;
         _loading = false;

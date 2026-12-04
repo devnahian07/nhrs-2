@@ -63,6 +63,51 @@ SURGERY_URGENCY_LABELS = {"elective": "Elective", "urgent": "Urgent", "emergency
 SURGERY_STATUSES = ("recommended", "scheduled", "completed")
 SURGERY_STATUS_LABELS = {"recommended": "Recommended", "scheduled": "Scheduled", "completed": "Completed"}
 
+# Pharmacy shop: catalogue categories, bill statuses and payment methods (prices in paisa: 1 Taka = 100).
+PRODUCT_CATEGORIES = ("medicine", "surgical", "medical_device", "personal_care", "other")
+PRODUCT_CATEGORY_LABELS = {
+    "medicine": "Medicine",
+    "surgical": "Surgical Item",
+    "medical_device": "Medical Device",
+    "personal_care": "Personal Care",
+    "other": "Other",
+}
+PRODUCT_CATEGORY_ICONS = {
+    "medicine": "fa-pills",
+    "surgical": "fa-syringe",
+    "medical_device": "fa-stethoscope",
+    "personal_care": "fa-pump-soap",
+    "other": "fa-box",
+}
+STOCK_MOVEMENT_REASONS = ("opening", "restock", "sale", "adjustment", "price_change")
+STOCK_MOVEMENT_LABELS = {
+    "opening": "Opening stock",
+    "restock": "Restock",
+    "sale": "Sold",
+    "adjustment": "Adjustment",
+    "price_change": "Price change",
+}
+BILL_STATUSES = ("unpaid", "paid")
+BILL_STATUS_LABELS = {"unpaid": "Unpaid", "paid": "Paid"}
+PAYMENT_METHODS = ("cash", "card", "mobile_banking")
+PAYMENT_METHOD_LABELS = {"cash": "Cash", "card": "Card", "mobile_banking": "Mobile banking (bKash/Nagad)"}
+
+
+def format_taka(paisa: Optional[int]) -> str:
+    """12345 -> 'Tk 123.45' written with the Taka sign (amounts are integer paisa to avoid float rounding)."""
+    value = int(paisa or 0)
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    return f"{sign}৳{value // 100:,}.{value % 100:02d}"
+
+
+def taka_string(paisa: Optional[int]) -> str:
+    """12345 -> '123.45' (plain decimal string for APIs and form inputs)."""
+    value = int(paisa or 0)
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    return f"{sign}{value // 100}.{value % 100:02d}"
+
 
 def _iso(value: Optional[datetime]) -> Optional[str]:
     return value.isoformat() if value is not None else None
@@ -127,6 +172,11 @@ class Patient(Base):
         back_populates="patient",
         cascade="all, delete-orphan",
         order_by=lambda: (PrescriptionItem.created_at.desc(), PrescriptionItem.id.asc()),
+    )
+    pharmacy_bills = relationship(
+        "PharmacyBill",
+        back_populates="patient",
+        order_by=lambda: (PharmacyBill.created_at.desc(), PharmacyBill.id.desc()),
     )
     surgery_orders = relationship(
         "SurgeryOrder",
@@ -696,3 +746,264 @@ class BlockchainBlock(Base):
 
     def __repr__(self) -> str:
         return f"<BlockchainBlock #{self.index} {self.block_hash[:12]}...>"
+
+
+# --------------------------------------------------------------------------- Pharmacy shop
+
+
+class PharmacyProduct(Base):
+    """One stock-keeping item a pharmacy sells (medicine, surgical item, device...), with its price."""
+
+    __tablename__ = "pharmacy_products"
+
+    id = Column(Integer, primary_key=True, index=True)
+    pharmacy_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=False, index=True)
+    name = Column(String(150), nullable=False)
+    category = Column(String(30), default="medicine", nullable=False)
+    generic_name = Column(String(150), nullable=True)
+    strength = Column(String(60), nullable=True)  # "500 mg", "5 ml"
+    dosage_form = Column(String(60), nullable=True)  # Tablet, Syrup, Box ...
+    unit = Column(String(40), default="piece", nullable=False)  # what one quantity means: tablet, strip, box
+    manufacturer = Column(String(120), nullable=True)
+    sku = Column(String(60), nullable=True)
+    unit_price_paisa = Column(Integer, default=0, nullable=False)
+    stock_quantity = Column(Integer, default=0, nullable=False)
+    reorder_level = Column(Integer, default=10, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    pharmacy = relationship("MedicalCenter")
+    movements = relationship(
+        "StockMovement",
+        back_populates="product",
+        cascade="all, delete-orphan",
+        order_by=lambda: (StockMovement.created_at.desc(), StockMovement.id.desc()),
+    )
+
+    @property
+    def category_label(self) -> str:
+        return PRODUCT_CATEGORY_LABELS.get(self.category, self.category or "")
+
+    @property
+    def category_icon(self) -> str:
+        return PRODUCT_CATEGORY_ICONS.get(self.category, "fa-box")
+
+    @property
+    def price_label(self) -> str:
+        return format_taka(self.unit_price_paisa)
+
+    @property
+    def unit_price(self) -> str:
+        return taka_string(self.unit_price_paisa)
+
+    @property
+    def is_out_of_stock(self) -> bool:
+        return (self.stock_quantity or 0) <= 0
+
+    @property
+    def is_low_stock(self) -> bool:
+        return 0 < (self.stock_quantity or 0) <= (self.reorder_level or 0)
+
+    @property
+    def stock_state(self) -> str:
+        if self.is_out_of_stock:
+            return "out"
+        return "low" if self.is_low_stock else "ok"
+
+    @property
+    def display_name(self) -> str:
+        return " ".join(part for part in (self.name, self.strength) if part)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "pharmacy_id": self.pharmacy_id,
+            "name": self.name,
+            "display_name": self.display_name,
+            "category": self.category,
+            "category_label": self.category_label,
+            "generic_name": self.generic_name,
+            "strength": self.strength,
+            "dosage_form": self.dosage_form,
+            "unit": self.unit,
+            "manufacturer": self.manufacturer,
+            "sku": self.sku,
+            "unit_price": self.unit_price,
+            "unit_price_paisa": self.unit_price_paisa,
+            "stock_quantity": self.stock_quantity,
+            "reorder_level": self.reorder_level,
+            "is_active": bool(self.is_active),
+        }
+
+    def __repr__(self) -> str:
+        return f"<PharmacyProduct #{self.id} {self.name!r} stock={self.stock_quantity}>"
+
+
+class StockMovement(Base):
+    """Audit trail of every stock change (opening, restock, sale, manual adjustment, price change)."""
+
+    __tablename__ = "stock_movements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("pharmacy_products.id"), nullable=False, index=True)
+    pharmacy_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=False, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    bill_id = Column(Integer, ForeignKey("pharmacy_bills.id"), nullable=True)
+    reason = Column(String(20), nullable=False)
+    change = Column(Integer, default=0, nullable=False)
+    balance_after = Column(Integer, default=0, nullable=False)
+    note = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    product = relationship("PharmacyProduct", back_populates="movements")
+    staff = relationship("Staff")
+    bill = relationship("PharmacyBill")
+
+    @property
+    def reason_label(self) -> str:
+        return STOCK_MOVEMENT_LABELS.get(self.reason, self.reason or "")
+
+
+class PharmacyBill(Base):
+    """A sale to a patient at a pharmacy counter; shown to the patient in the mobile app."""
+
+    __tablename__ = "pharmacy_bills"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bill_number = Column(String(40), unique=True, index=True, nullable=True)
+    pharmacy_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=False, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    pharmacist_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    subtotal_paisa = Column(Integer, default=0, nullable=False)
+    discount_paisa = Column(Integer, default=0, nullable=False)
+    total_paisa = Column(Integer, default=0, nullable=False)
+    status = Column(String(20), default="unpaid", nullable=False)  # unpaid | paid
+    payment_method = Column(String(30), nullable=True)
+    note = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    paid_at = Column(DateTime, nullable=True)
+
+    pharmacy = relationship("MedicalCenter")
+    patient = relationship("Patient", back_populates="pharmacy_bills")
+    pharmacist = relationship("Staff")
+    items = relationship(
+        "PharmacyBillItem",
+        back_populates="bill",
+        cascade="all, delete-orphan",
+        order_by=lambda: PharmacyBillItem.id.asc(),
+    )
+
+    @property
+    def status_label(self) -> str:
+        return BILL_STATUS_LABELS.get(self.status, self.status or "")
+
+    @property
+    def payment_method_label(self) -> str:
+        return PAYMENT_METHOD_LABELS.get(self.payment_method, self.payment_method or "")
+
+    @property
+    def total_label(self) -> str:
+        return format_taka(self.total_paisa)
+
+    @property
+    def subtotal_label(self) -> str:
+        return format_taka(self.subtotal_paisa)
+
+    @property
+    def discount_label(self) -> str:
+        return format_taka(self.discount_paisa)
+
+    @property
+    def item_count(self) -> int:
+        return sum(item.quantity for item in self.items)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "bill_number": self.bill_number,
+            "pharmacy_id": self.pharmacy_id,
+            "pharmacy_name": self.pharmacy.name if self.pharmacy else None,
+            "pharmacy_address": self.pharmacy.address if self.pharmacy else None,
+            "pharmacy_phone": self.pharmacy.phone if self.pharmacy else None,
+            "pharmacist_name": self.pharmacist.full_name if self.pharmacist else None,
+            "subtotal": taka_string(self.subtotal_paisa),
+            "discount": taka_string(self.discount_paisa),
+            "total": taka_string(self.total_paisa),
+            "subtotal_paisa": self.subtotal_paisa,
+            "discount_paisa": self.discount_paisa,
+            "total_paisa": self.total_paisa,
+            "status": self.status,
+            "status_label": self.status_label,
+            "payment_method": self.payment_method,
+            "payment_method_label": self.payment_method_label or None,
+            "note": self.note,
+            "created_at": _iso(self.created_at),
+            "paid_at": _iso(self.paid_at),
+            "items": [item.to_dict() for item in self.items],
+        }
+
+    def __repr__(self) -> str:
+        return f"<PharmacyBill {self.bill_number} {self.total_label} {self.status}>"
+
+
+class PharmacyBillItem(Base):
+    """One line of a bill. Name and price are snapshots, so later catalogue edits never change a bill."""
+
+    __tablename__ = "pharmacy_bill_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bill_id = Column(Integer, ForeignKey("pharmacy_bills.id"), nullable=False, index=True)
+    product_id = Column(Integer, ForeignKey("pharmacy_products.id"), nullable=True)
+    prescription_item_id = Column(Integer, ForeignKey("prescription_items.id"), nullable=True, index=True)
+    product_name = Column(String(220), nullable=False)
+    category = Column(String(30), nullable=False)
+    unit = Column(String(40), nullable=False)
+    unit_price_paisa = Column(Integer, nullable=False)
+    quantity = Column(Integer, nullable=False)
+    line_total_paisa = Column(Integer, nullable=False)
+
+    bill = relationship("PharmacyBill", back_populates="items")
+    product = relationship("PharmacyProduct")
+    prescription_item = relationship("PrescriptionItem")
+
+    @property
+    def category_label(self) -> str:
+        return PRODUCT_CATEGORY_LABELS.get(self.category, self.category or "")
+
+    @property
+    def unit_price_label(self) -> str:
+        return format_taka(self.unit_price_paisa)
+
+    @property
+    def line_total_label(self) -> str:
+        return format_taka(self.line_total_paisa)
+
+    def to_dict(self) -> dict:
+        prescribed = self.prescription_item
+        return {
+            "id": self.id,
+            "product_id": self.product_id,
+            "product_name": self.product_name,
+            "category": self.category,
+            "category_label": self.category_label,
+            "unit": self.unit,
+            "unit_price": taka_string(self.unit_price_paisa),
+            "quantity": self.quantity,
+            "line_total": taka_string(self.line_total_paisa),
+            "prescription_item_id": self.prescription_item_id,
+            "prescribed_medicine": prescribed.medicine_name if prescribed else None,
+            "prescription_record_id": prescribed.record_id if prescribed else None,
+        }
+
+
+# --------------------------------------------------------------------------- live-update version
+
+
+class LiveState(Base):
+    """Single row whose version increases with every committed change (drives live page updates)."""
+
+    __tablename__ = "live_state"
+
+    id = Column(Integer, primary_key=True)
+    version = Column(Integer, default=0, nullable=False)

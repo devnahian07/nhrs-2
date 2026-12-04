@@ -108,9 +108,23 @@ Full instructions for Windows, Linux and macOS follow below.
 - **Structured prescriptions**: medicines (dosage, frequency, duration, instructions) and recommended
   surgeries are rendered into a PDF and anchored on the ledger together with their rows in one
   transaction (or the doctor uploads a signed PDF).
-- **Approved pharmacy portal**: look up a patient by NID or Unique ID, see every prescribed medicine
-  with a live **VERIFIED** / **TAMPERED** badge, and dispense; dispensing is refused for a tampered
-  prescription and is race-safe.
+- **NHRS Pharmacy site** (`/pharmacy/`, a separate shop-style portal): pharmacy owners sign up
+  themselves (an administrator approves them), keep their own catalogue of medicines, surgical items,
+  devices and personal-care products with a **price label per item**, stock, reorder levels and a full
+  stock-movement log. At the **counter** the patient gives their NID / Unique ID; the pharmacist sees
+  the patient's prescriptions with a live **VERIFIED** / **TAMPERED** badge, allocates products from
+  stock to each prescribed medicine (plus any other items) in a cart and completes the sale. Checkout
+  takes the items out of stock, marks the medicines dispensed (refused for a tampered prescription,
+  race-safe) and creates an itemised **bill** (paid at the counter or left unpaid) that appears in the
+  patient's app. Every pharmacy sees only its own stock, prices and bills.
+- **Live updates, no manual refresh**: every staff and pharmacy page updates itself when anything
+  changes (another user's action, a patient's app, a sale); forms such as Start Consultation, Assign,
+  Restock or Add to cart update the page in place. The patient app refreshes itself the same way.
+- **Doctor workspace**: the dashboard shows only the doctor's own queue and the recent records of
+  patients assigned to them; starting a consultation opens the chart with the patient's **past
+  history** (visits, prescriptions, tests, reports, surgeries, pharmacy purchases, medicines of the last
+  90 days), which is also shown next to the prescription pad. Patient registration (admin, assistant)
+  and the blockchain audit (admin) are not part of the doctor's workspace.
 - **Administration**: approvals page for facilities, staff and pending doctors; create facilities and
   staff accounts; blockchain audit explorer showing every block's header hash, link and file status.
 - **Mobile app Phase II**: self-registration (NID or auto UID), Symptom Checker, doctor directory,
@@ -194,11 +208,11 @@ Full instructions for Windows, Linux and macOS follow below.
 | 4. Doctor queue and diagnostic orders | Doctor, Dashboard queue and patient chart | The doctor starts the consultation and orders tests; the patient sees them, with the approved diagnostic centers, under Care & Orders. | `appointments` (`in_consultation`), `diagnostic_orders` (`ordered`) |
 | 5. Diagnostic upload, anchoring and e-mail | Assistant at an approved diagnostic center, Upload Report | The report is checked by magic bytes, stored, anchored on the ledger in the same transaction, the order is completed and the report is e-mailed to the patient. | `medical_records` + `blockchain_blocks`, `diagnostic_orders` (`completed`), `.eml` or SMTP |
 | 6. Chart review and prescription | Doctor, patient chart and New Prescription | The doctor verifies the reports (VERIFIED / TAMPERED), writes the diagnosis, medicines and recommended surgeries; a PDF is generated and anchored. | `medical_records` + `blockchain_blocks` + `prescription_items` + `surgery_orders`, appointment `completed` |
-| 7. Approved pharmacy dispensing | Approved pharmacist, Pharmacy dashboard | Lookup by NID / Unique ID shows every medicine with a live VERIFIED / TAMPERED badge; verified items can be dispensed once. | `prescription_items` (`is_dispensed`, `dispensed_by`, `dispensed_at`) |
+| 7. Pharmacy sale and bill | Approved pharmacy owner, Pharmacy site counter | Lookup by NID / Unique ID shows every medicine with a live VERIFIED / TAMPERED badge; products from the shop's stock are allocated to verified medicines, checkout dispenses them once, reduces stock and sends an itemised bill to the patient's app. | `pharmacy_products`, `stock_movements`, `pharmacy_bills`, `pharmacy_bill_items`, `prescription_items` (`is_dispensed`, `dispensed_by`, `dispensed_at`) |
 
 The patient follows every step in the app: appointment status, ordered tests, report and prescription
-documents (with on-demand ledger verification), medicines (awaiting pharmacy / dispensed) and
-recommended surgeries.
+documents (with on-demand ledger verification), medicines (awaiting pharmacy / dispensed),
+recommended surgeries and pharmacy bills (Bills tab, paid / unpaid).
 
 ---
 
@@ -239,12 +253,16 @@ National Health Record System 2.0/
 |       `-- patients.py         records, verify, files, symptoms, orders, directory
 |-- staff_web/
 |   |-- __init__.py
-|   |-- app.py                  Flask portal: routes, CSRF, RBAC, uploads, pharmacy, admin
+|   |-- app.py                  Flask portal: routes, CSRF, RBAC, uploads, admin, /live/version
+|   |-- pharmacy.py             NHRS Pharmacy site: inventory, counter, cart, checkout, bills
 |   |-- static/css/style.css
+|   |-- static/js/nhrs.js       shared behaviour + live updates (polling, region swap, live forms)
 |   `-- templates/              base, login, dashboard, appointments, patient_detail,
-|                               register_patient, register_doctor, doctor_profile,
-|                               new_prescription, upload_image, pharmacy_dashboard,
-|                               admin_approvals, blockchain_audit (.html)
+|                               _patient_history, register_patient, register_doctor,
+|                               doctor_profile, new_prescription, upload_image, admin_approvals,
+|                               blockchain_audit, pharmacy_base, pharmacy_login, pharmacy_register,
+|                               pharmacy_home, pharmacy_inventory, pharmacy_product,
+|                               pharmacy_counter, pharmacy_bills, pharmacy_bill (.html)
 `-- patient_app/                Flutter patient app
     |-- pubspec.yaml
     |-- README.md
@@ -460,10 +478,10 @@ What each role can do:
 
 | Role | Can do |
 |---|---|
-| Administrator | Everything below, plus facility / staff / doctor approvals, creating facilities and staff accounts, and the pharmacy view |
-| Doctor | Dashboard with "My Assigned Patients & Symptoms Queue", register patients, patient charts, start / complete own consultations, order diagnostic tests, recommend surgeries, issue prescriptions, verify records, blockchain audit, edit own profile and chambers |
+| Administrator | Everything a medical assistant can do, plus facility / staff / doctor / pharmacy approvals, creating facilities and staff accounts, and the blockchain audit |
+| Doctor | Dashboard with "My Assigned Patients & Symptoms Queue" and the recent records of their own patients, patient charts with past history, start / complete own consultations, order diagnostic tests, recommend surgeries, issue prescriptions, verify records, edit own profile and chambers |
 | Medical Assistant | Dashboard with pending intakes, Appointments (walk-in intake, assign to doctor), register patients, patient charts, upload reports / scans / images and e-mail them, verify records |
-| Pharmacist | Pharmacy dashboard only: look up a patient by NID / Unique ID, see VERIFIED / TAMPERED prescriptions, dispense medicines, open prescription PDFs (no other documents) |
+| Pharmacist (pharmacy owner) | The NHRS Pharmacy site only (`/pharmacy/`): own inventory and prices, counter (look up a patient by NID / Unique ID, VERIFIED / TAMPERED prescriptions, cart, checkout), bills (mark paid / unpaid), open prescription PDFs (no other documents) |
 
 ### Patients (mobile app and API, http://127.0.0.1:8000)
 
@@ -636,7 +654,8 @@ Generate production secrets with `python -c "import secrets; print(secrets.token
 | Serving files | Exact stored MIME type, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`; pharmacists can open prescriptions only | `/records/file/<id>`, `/api/files/<id>` |
 | Document integrity | SHA-256 fingerprint anchored on the hash-linked ledger in the same transaction; verified on demand everywhere a document is shown | `shared/blockchain.py` |
 | Atomicity | Record + block (+ medicines, surgeries, completed order or appointment) commit together; on any error the transaction rolls back and the written file is deleted | `store_record_with_block` |
-| Dispensing | Refused unless the prescription verifies; a conditional `UPDATE ... WHERE is_dispensed = false` prevents double dispensing | `/pharmacy/dispense/<id>` |
+| Dispensing | Refused unless the prescription verifies (checked when allocating and again at checkout); checkout is one transaction with conditional `UPDATE ... WHERE is_dispensed = false` and `WHERE stock_quantity >= n`, so a medicine is never dispensed twice and stock never goes negative | `/pharmacy/counter/checkout` |
+| Pharmacy isolation | Every pharmacy query is scoped to the signed-in owner's pharmacy; another shop's products and bills answer 404 | `staff_web/pharmacy.py` |
 | Browser hardening | `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, `nosniff`; signed-in pages are `no-store`; `?next=` only accepts relative paths; Jinja autoescaping on | `apply_security_headers`, `_safe_next` |
 | API hardening | CORS without credentials (GET, POST, OPTIONS; headers Authorization and Content-Type); `no-store` on `/api/auth`, `/api/patients`, `/api/files` | `fastapi_patient_api/main.py` |
 | Database | SQLite foreign keys enforced on every connection; ORM parameterised queries; unique indexes on NID, Unique ID, e-mail, username and BMDC number | `shared/database.py`, `shared/models.py` |
@@ -697,8 +716,8 @@ access can re-check it at any time.
   TAMPERED with the three checks and all hashes).
 - **Patient chart** (staff): VERIFIED / TAMPERED badge on every record, and a *Verify* action
   (`/records/verify/<id>`, add `?format=json` for the raw result).
-- **Pharmacy dashboard**: a live badge on every prescription; dispensing is refused when it fails.
-- **Blockchain Audit** (`/blockchain/audit`, admin and doctor): every block with header-hash and link
+- **Pharmacy counter**: a live badge on every prescription; allocating and dispensing are refused when it fails.
+- **Blockchain Audit** (`/blockchain/audit`, admin): every block with header-hash and link
   status, the record and patient it belongs to, and the file status of every anchored record.
 - **`seed.py`** and **`test_tamper_detection.py`** run the checks from the command line.
 
@@ -752,6 +771,8 @@ validation errors return 422.
 | GET | `/api/patients/me/diagnostic-orders` | Bearer | Tests ordered for the patient. |
 | GET | `/api/patients/me/prescriptions` | Bearer | Every prescribed medicine with dispensing status. |
 | GET | `/api/patients/me/surgeries` | Bearer | Recommended surgeries with urgency, date and status. |
+| GET | `/api/patients/me/bills` | Bearer | Pharmacy bills, newest first: bill number, pharmacy, items (product, price, quantity, prescribed medicine), subtotal, discount, total (Taka), paid / unpaid, payment method. |
+| GET | `/api/patients/me/live` | Bearer | `{"stamp": "..."}`, a fingerprint of everything the app shows; the app polls it and reloads only when it changes. |
 | GET | `/api/centers` | public | Approved facilities; optional `?center_type=medical_center`, `diagnostic_center` or `pharmacy`. |
 | GET | `/api/doctors` | public | Approved doctors with BMDC number and chambers; optional `?specialty=` (case-insensitive). |
 | GET | `/health` | public | `{"status": "ok", "timestamp": ...}` |
@@ -785,7 +806,7 @@ required role is redirected to their home page with *"Access denied. This page i
 
 | Route | Methods | Who | Purpose |
 |---|---|---|---|
-| `/` | GET | everyone | Redirects to the login page, the dashboard or (pharmacists) the pharmacy dashboard |
+| `/` | GET | everyone | Redirects to the login page, the dashboard or (pharmacists) the pharmacy site |
 | `/login` | GET, POST | public | Staff sign-in (401 wrong credentials, 403 pending / unapproved account or facility); honours a relative `?next=` |
 | `/logout` | GET, POST | signed-in | Sign out |
 | `/doctors/register` | GET, POST | public | Doctor self-registration with BMDC number and chambers |
@@ -796,7 +817,7 @@ required role is redirected to their home page with *"Access denied. This page i
 | `/appointments/<appointment_id>/assign` | POST | assistant, admin | Assign or reassign to an approved doctor |
 | `/appointments/<appointment_id>/start` | POST | doctor (assigned), admin | Start consultation |
 | `/appointments/<appointment_id>/complete` | POST | doctor (assigned), admin | Complete appointment |
-| `/patients/register` | GET, POST | admin, doctor, assistant | Desk registration with age-based NID / Unique ID |
+| `/patients/register` | GET, POST | admin, assistant | Desk registration with age-based NID / Unique ID |
 | `/patients/<health_id>` | GET | admin, doctor, assistant | Central patient chart |
 | `/patients/<health_id>/order-diagnosis` | POST | doctor, admin | Order a diagnostic test |
 | `/patients/<health_id>/order-surgery` | POST | doctor, admin | Recommend a surgery (status *scheduled* when a date is given) |
@@ -804,17 +825,34 @@ required role is redirected to their home page with *"Access denied. This page i
 | `/records/upload-image/<health_id>` | GET, POST | assistant, admin | Upload lab report / scan / diagnostic image, anchor, e-mail |
 | `/records/file/<record_id>` | GET | admin, doctor, assistant, pharmacist (prescriptions only) | Stream a document; `?download=1` downloads it |
 | `/records/verify/<record_id>` | GET | admin, doctor, assistant | Verify against the ledger (flash + back to chart, or `?format=json`) |
-| `/pharmacy/dashboard` | GET | pharmacist, admin | Look up `?q=<NID or Unique ID>`, prescriptions with VERIFIED / TAMPERED |
-| `/pharmacy/dispense/<item_id>` | POST | pharmacist, admin | Dispense one medicine (refused when tampered or already dispensed) |
+| `/live/version` | GET | signed-in | `{"v": n}`, the change counter the pages poll for live updates |
+| `/pharmacy/login`, `/pharmacy/register`, `/pharmacy/logout` | GET, POST | public | Pharmacy sign-in (pharmacists only) and owner self-registration (pending until an admin approves) |
+| `/pharmacy/` | GET | pharmacist | Shop overview: sales today, unpaid bills, stock value, low / out of stock, latest bills |
+| `/pharmacy/inventory` | GET | pharmacist | Catalogue with price labels and stock; `?q=`, `?category=`, `?stock=low|out`, `?show=inactive` |
+| `/pharmacy/products/new` | POST | pharmacist | Add a product (price in Taka, opening stock, reorder level) |
+| `/pharmacy/products/<id>` | GET | pharmacist | Product details, price, edit form, stock change form, stock-movement log |
+| `/pharmacy/products/<id>/edit`, `/stock`, `/toggle` | POST | pharmacist | Edit details / price; restock or adjust (with reason); discontinue / bring back |
+| `/pharmacy/counter` | GET | pharmacist | `?q=<NID or Unique ID>`: prescriptions with VERIFIED / TAMPERED, product suggestions, cart; `&find=` searches other items |
+| `/pharmacy/counter/cart/add`, `/update`, `/clear` | POST | pharmacist | Cart of the patient being served (kept in the session) |
+| `/pharmacy/counter/checkout` | POST | pharmacist | Sell, dispense and create the bill (discount, paid / unpaid, payment method, note) |
+| `/pharmacy/bills`, `/pharmacy/bills/<id>` | GET | pharmacist | Sales history (`?status=`, `?q=`, `?days=`) and the printable receipt |
+| `/pharmacy/bills/<id>/status` | POST | pharmacist | Mark a bill paid (with payment method) or unpaid |
 | `/admin/approvals` | GET | admin | Facilities, staff and pending doctors; create forms |
 | `/admin/centers/create` | POST | admin | Create a medical center, diagnostic center or pharmacy |
 | `/admin/staff/create` | POST | admin | Create a staff account |
 | `/admin/toggle-approval/<target_type>/<target_id>` | POST | admin | Approve / revoke a `center` or `staff` account |
-| `/blockchain/audit` | GET | admin, doctor | Blockchain explorer and audit |
+| `/blockchain/audit` | GET | admin | Blockchain explorer and audit |
 
-Navigation by role: **Dashboard** (everyone except pharmacists), **Register Patient** (admin, doctor,
-assistant), **Appointments** (assistant, admin), **Pharmacy** (pharmacist, admin), **Approvals**
-(admin), **Blockchain Audit** (doctor, admin), **My Profile & Chambers** (doctor), **Sign out**.
+Navigation by role: **Dashboard** (everyone except pharmacists), **Register Patient** (admin,
+assistant), **Appointments** (assistant, admin), **Approvals** (admin), **Blockchain Audit** (admin),
+**My Profile & Chambers** (doctor), **Sign out**. Pharmacists use the separate NHRS Pharmacy site
+(**Overview**, **Counter**, **Inventory**, **Bills**).
+
+**Live updates.** Pages mark their changing parts with `data-live-region`. `static/js/nhrs.js` polls
+`/live/version` every 4 seconds (20 seconds in a background tab); the number changes whenever any
+data is committed, and then the page is fetched in the background and only those regions are
+swapped, never one you are typing in. Forms marked `data-live-form` submit in the background and
+update the page in place. PythonAnywhere has no websockets, so polling is used deliberately.
 
 ---
 

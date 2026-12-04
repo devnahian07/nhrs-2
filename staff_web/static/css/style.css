@@ -148,6 +148,31 @@
  *     .toast-dismissing ..... a flash/alert fading + collapsing out (JS adds it before removal).
  *     Motion tokens: --nhrs-ease / --nhrs-ease-out / --nhrs-ease-in, --dur-fast / --dur-med / --dur-slow,
  *     --nhrs-shadow-hover.  Keyframes: nhrs-fade-in / nhrs-rise-in / nhrs-flash-in / nhrs-shimmer.
+ * 27. LIVE UPDATES & PATIENT PAST HISTORY
+ *     .live-pill ............ "Live" badge.   .live-dot .. pulsing dot inside it.
+ *     .live-updated ......... JS adds it to a [data-live-region] that was just refreshed (brief glow).
+ *     .visit-symptoms ....... reported-symptoms line in the active-visit callout.
+ *     .history-card ......... past-history section card; .is-compact on the prescription page.
+ *     .history-summary ...... fact grid.  .history-fact / .history-fact-label / .history-fact-value.
+ *     .history-meds ......... 90-day medicines block.  .history-med-chips / .history-med-chip (.is-dispensed)
+ *                             / .history-med-dose.
+ *     .history-alert ........ open surgery notice.   .history-more .. "Show all" button.
+ *     .history-timeline ..... event list.  .history-event (.kind-visit/-prescription/-report/-test/-surgery/
+ *                             -purchase, .is-extra).  .history-icon / .history-body / .history-head /
+ *                             .history-title / .history-meta / .history-lines.
+ * 28. PHARMACY SHOP (body.pharmacy-site)
+ *     .pharmacy-site ........ body class of the pharmacy site.  .shop-navbar .. teal navbar.
+ *     .shop-brand-icon ...... brand tile.   .shop-auth (.is-wide) / .shop-auth-head .. login & sign-up.
+ *     .category-chips / .category-chip (.is-active) .. category filters.
+ *     .product-grid ......... catalogue grid.  .product-card (.is-out / .is-inactive) / .product-top /
+ *                             .product-icon / .product-name / .product-meta / .product-actions.
+ *     .price-tag / .price-unit .. price label.   .stock-badge + .stock-ok / .stock-low / .stock-out.
+ *     .restock-form ......... inline quick restock.
+ *     .counter-layout ....... counter page grid.  .patient-banner .. identified patient strip.
+ *     .rx-card (.is-tampered) / .rx-item (.is-dispensed) / .rx-alloc-form .. prescriptions to allocate.
+ *     .cart-panel / .cart-line (.has-problem) / .cart-qty / .cart-totals / .cart-total-row / .cart-grand.
+ *     .bill-status-paid / .bill-status-unpaid .. bill status pills.
+ *     .receipt / .receipt-head / .receipt-table / .receipt-totals / .receipt-actions .. printable bill.
  * ===================================================================================== */
 
 
@@ -2864,4 +2889,625 @@ a {
   width: 100%;
   height: 100%;
   min-height: 1.25rem;
+}
+
+
+/* 27. LIVE UPDATES & PATIENT PAST HISTORY --------------------------------------------- */
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--nhrs-verified-bg);
+  color: var(--nhrs-verified);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--nhrs-verified);
+  box-shadow: 0 0 0 0 rgba(46, 125, 50, 0.5);
+  animation: nhrs-live-pulse 2s ease-out infinite;
+}
+
+@keyframes nhrs-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0.45); }
+  70% { box-shadow: 0 0 0 7px rgba(46, 125, 50, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0); }
+}
+
+/* A region that was just refreshed glows briefly; its children do not replay entrance motion. */
+[data-live-region].live-updated {
+  animation: nhrs-live-glow 1.4s var(--nhrs-ease, ease) 1;
+}
+
+.live-updated .u-fade-in,
+.live-updated .u-rise-in,
+.live-updated .u-stagger > * {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@keyframes nhrs-live-glow {
+  0% { box-shadow: 0 0 0 0 rgba(0, 180, 216, 0); }
+  25% { box-shadow: 0 0 0 4px rgba(0, 180, 216, 0.28); }
+  100% { box-shadow: 0 0 0 0 rgba(0, 180, 216, 0); }
+}
+
+a.patient-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.patient-name:hover,
+a.patient-name:focus-visible {
+  color: var(--nhrs-blue);
+  text-decoration: underline;
+}
+
+.visit-symptoms {
+  flex-basis: 100%;
+  color: var(--nhrs-muted);
+}
+
+.history-card .section-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.history-card.is-compact .history-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.history-fact {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--nhrs-radius-sm);
+  background: var(--nhrs-bg);
+  border: 1px solid var(--nhrs-border);
+}
+
+.history-fact-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nhrs-muted);
+}
+
+.history-fact-value {
+  font-weight: 700;
+  color: var(--nhrs-navy);
+}
+
+.history-meds {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.history-med-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.history-med-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--nhrs-ice);
+  color: var(--nhrs-navy);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.history-med-chip.is-dispensed {
+  background: var(--nhrs-verified-bg);
+  color: var(--nhrs-verified);
+}
+
+.history-med-dose {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.history-alert {
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--nhrs-radius-sm);
+  background: var(--nhrs-amber-bg);
+  color: var(--nhrs-amber);
+  font-size: 0.875rem;
+}
+
+.history-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+.history-timeline::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 2px;
+  background: var(--nhrs-border);
+}
+
+.history-event {
+  position: relative;
+  display: flex;
+  gap: 0.8rem;
+  padding: 0.45rem 0;
+}
+
+.history-icon {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--nhrs-ice);
+  color: var(--nhrs-blue);
+  font-size: 0.85rem;
+  border: 2px solid var(--nhrs-surface);
+}
+
+.history-event.kind-prescription .history-icon { background: var(--nhrs-teal-bg); color: var(--nhrs-teal); }
+.history-event.kind-test .history-icon { background: var(--nhrs-amber-bg); color: var(--nhrs-amber); }
+.history-event.kind-report .history-icon { background: var(--nhrs-indigo-bg); color: var(--nhrs-indigo); }
+.history-event.kind-surgery .history-icon { background: var(--nhrs-pink-bg); color: var(--nhrs-pink); }
+.history-event.kind-purchase .history-icon { background: var(--nhrs-violet-bg); color: var(--nhrs-violet); }
+
+.history-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.history-title {
+  font-weight: 600;
+  color: var(--nhrs-navy);
+}
+
+.history-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.history-title a:hover {
+  text-decoration: underline;
+}
+
+.history-meta {
+  font-size: 0.8rem;
+  color: var(--nhrs-muted);
+}
+
+.history-lines {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.history-more {
+  align-self: flex-start;
+}
+
+/* 28. PHARMACY SHOP ------------------------------------------------------------------ */
+
+.pharmacy-site .nhrs-navbar.shop-navbar {
+  background: linear-gradient(100deg, #004d40 0%, var(--nhrs-teal) 55%, #26a69a 100%);
+  box-shadow: 0 2px 14px rgba(0, 77, 64, 0.3);
+}
+
+.shop-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.shop-auth {
+  max-width: 480px;
+  margin: 2rem auto;
+}
+
+.shop-auth.is-wide {
+  max-width: 760px;
+}
+
+.shop-auth-head {
+  text-align: center;
+  margin-bottom: 1.25rem;
+}
+
+.shop-auth-head .shop-brand-icon {
+  width: 3.4rem;
+  height: 3.4rem;
+  font-size: 1.6rem;
+  background: var(--nhrs-teal);
+  margin-bottom: 0.6rem;
+}
+
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--nhrs-border-strong);
+  background: var(--nhrs-surface);
+  color: var(--nhrs-text);
+  font-size: 0.85rem;
+  text-decoration: none;
+  transition: background-color var(--dur-fast, 150ms) ease, color var(--dur-fast, 150ms) ease;
+}
+
+.category-chip:hover {
+  border-color: var(--nhrs-teal);
+  color: var(--nhrs-teal);
+}
+
+.category-chip.is-active {
+  background: var(--nhrs-teal);
+  border-color: var(--nhrs-teal);
+  color: #fff;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-radius: var(--nhrs-radius);
+  background: var(--nhrs-surface);
+  border: 1px solid var(--nhrs-border);
+  box-shadow: var(--nhrs-shadow);
+  transition: transform var(--dur-med, 220ms) var(--nhrs-ease, ease), box-shadow var(--dur-med, 220ms) var(--nhrs-ease, ease);
+}
+
+.product-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--nhrs-shadow-lg);
+}
+
+.product-card.is-out {
+  border-color: rgba(198, 40, 40, 0.35);
+}
+
+.product-card.is-inactive {
+  opacity: 0.7;
+}
+
+.product-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.product-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 12px;
+  background: var(--nhrs-teal-bg);
+  color: var(--nhrs-teal);
+  font-size: 1.1rem;
+}
+
+.product-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--nhrs-navy);
+}
+
+.product-name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-meta {
+  font-size: 0.8rem;
+  color: var(--nhrs-muted);
+}
+
+.price-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 8px 999px 999px 8px;
+  background: var(--nhrs-navy);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.05rem;
+  align-self: flex-start;
+}
+
+.price-unit {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.stock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stock-ok { background: var(--nhrs-verified-bg); color: var(--nhrs-verified); }
+.stock-low { background: var(--nhrs-amber-bg); color: var(--nhrs-amber); }
+.stock-out { background: var(--nhrs-tampered-bg); color: var(--nhrs-tampered); }
+
+.product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: auto;
+}
+
+.restock-form {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.product-card .restock-form {
+  flex: 1 1 100%;
+}
+
+.restock-form .form-control {
+  max-width: 6rem;
+}
+
+.counter-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.patient-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  border-radius: var(--nhrs-radius);
+  background: linear-gradient(100deg, var(--nhrs-teal-bg), var(--nhrs-ice));
+  border: 1px solid var(--nhrs-border);
+}
+
+.rx-card {
+  border: 1px solid var(--nhrs-border);
+  border-radius: var(--nhrs-radius-sm);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.9rem;
+  background: var(--nhrs-surface);
+}
+
+.rx-card.is-tampered {
+  border-color: var(--nhrs-tampered);
+  background: var(--nhrs-tampered-bg);
+}
+
+.rx-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+  border-top: 1px dashed var(--nhrs-border);
+}
+
+.rx-item.is-dispensed {
+  opacity: 0.75;
+}
+
+.rx-alloc-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.rx-alloc-form .form-select {
+  max-width: 15rem;
+}
+
+.rx-alloc-form .form-control {
+  max-width: 5rem;
+}
+
+.cart-panel {
+  position: sticky;
+  top: 5.5rem;
+}
+
+.cart-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--nhrs-border);
+}
+
+.cart-line.has-problem {
+  background: var(--nhrs-tampered-bg);
+  border-radius: 8px;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.cart-qty {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.cart-qty .form-control {
+  width: 4.2rem;
+}
+
+.cart-totals {
+  padding-top: 0.75rem;
+}
+
+.cart-total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  padding: 0.15rem 0;
+}
+
+.cart-grand {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--nhrs-navy);
+  border-top: 2px solid var(--nhrs-navy);
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+}
+
+.bill-status-paid,
+.bill-status-unpaid {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.bill-status-paid { background: var(--nhrs-verified-bg); color: var(--nhrs-verified); }
+.bill-status-unpaid { background: var(--nhrs-amber-bg); color: var(--nhrs-amber); }
+
+.receipt {
+  max-width: 720px;
+  margin: 0 auto;
+  background: var(--nhrs-surface);
+  border: 1px solid var(--nhrs-border);
+  border-radius: var(--nhrs-radius);
+  box-shadow: var(--nhrs-shadow);
+  padding: 1.5rem;
+}
+
+.receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px dashed var(--nhrs-border-strong);
+  margin-bottom: 1rem;
+}
+
+.receipt-table td,
+.receipt-table th {
+  padding: 0.45rem 0.35rem;
+}
+
+.receipt-totals {
+  margin-left: auto;
+  max-width: 280px;
+}
+
+@media (max-width: 1199.98px) {
+  .counter-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cart-panel {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  [data-live-region].live-updated {
+    animation: none;
+  }
+
+  .product-card,
+  .category-chip {
+    transition: none;
+  }
+
+  .product-card:hover {
+    transform: none;
+  }
+}
+
+@media print {
+  .pharmacy-site .nhrs-navbar,
+  .pharmacy-site .nhrs-footer,
+  .receipt-actions,
+  .flash-stack {
+    display: none !important;
+  }
+
+  .receipt {
+    box-shadow: none;
+    border: 0;
+  }
 }

@@ -92,11 +92,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               : const Duration(milliseconds: 420),
                           curve: Curves.easeOutBack,
                           builder: (context, value, child) => Transform.scale(scale: value, child: child),
-                          child: Container(
-                            width: 84,
-                            height: 84,
-                            decoration: const BoxDecoration(shape: BoxShape.circle, color: Palette.ice),
-                            child: const Icon(Icons.local_hospital_rounded, size: 44, color: Palette.blue),
+                          child: Image.asset(
+                            'assets/branding/logo.png',
+                            width: 96,
+                            height: 96,
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: 'NHRS logo',
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              width: 84,
+                              height: 84,
+                              decoration: const BoxDecoration(shape: BoxShape.circle, color: Palette.ice),
+                              child: const Icon(Icons.local_hospital_rounded, size: 44, color: Palette.blue),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 18),

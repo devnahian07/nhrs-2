@@ -32,7 +32,8 @@ URL parameters for url_for():
     patient pages ............ health_id      url_for('patient_detail', health_id=patient.health_id)
     record pages ............. record_id      url_for('record_file', record_id=r.id, download=1)
     appointment actions ...... appointment_id url_for('assign_appointment', appointment_id=a.id)
-    dispensing ............... item_id        url_for('dispense_item', item_id=item.id)
+    pharmacy shop ............ product_id / bill_id   url_for('pharmacy_product', product_id=p.id)
+                               (the pharmacy site lives in staff_web/pharmacy.py)
     approvals ................ target_type ('center' | 'staff'), target_id
 
 Available in EVERY template (see inject_globals()):
@@ -77,6 +78,12 @@ Behaviour helpers shipped in base.html (usable by every template, no extra JS ne
     <button data-confirm="...">               same, for a single submit button
     <form data-submit-once>                   disables its submit buttons after the first submit
     <button data-copy="{{ hash }}">           copies the text to the clipboard
+    <section data-live-region="name">         LIVE UPDATES: static/js/nhrs.js polls /live/version and,
+                                            when data changed anywhere, re-fetches the page and swaps
+                                            the inner HTML of every region with the same name (skipping
+                                            a region while the user is typing in it).
+    <form data-live-form>                     submits with fetch() (no page reload); regions and flash
+                                            messages are updated in place from the response.
     data-bs-toggle="tooltip" + title          Bootstrap tooltips are initialised automatically
     Chamber editor rows: <tr class="chamber-row"> containing
         <input type="checkbox" data-chamber-toggle name="chamber_<Day>_available" value="1">
@@ -149,6 +156,7 @@ from shared.database import (  # noqa: E402
     SessionLocal,
     detect_mime,
     init_db,
+    live_version,
     patient_upload_dir,
     resolve_storage_path,
     session_scope,
@@ -163,7 +171,11 @@ from shared.models import (  # noqa: E402
     CENTER_TYPES,
     DIAGNOSTIC_ORDER_STATUS_LABELS,
     DIAGNOSTIC_RECORD_TYPES,
+    BILL_STATUS_LABELS,
     GENDERS,
+    PAYMENT_METHOD_LABELS,
+    PRODUCT_CATEGORY_ICONS,
+    PRODUCT_CATEGORY_LABELS,
     RECORD_TYPE_LABELS,
     ROLE_LABELS,
     ROLES,
@@ -177,10 +189,12 @@ from shared.models import (  # noqa: E402
     MedicalCenter,
     MedicalRecord,
     Patient,
+    PharmacyBill,
     PrescriptionItem,
     Staff,
     SurgeryOrder,
     calculate_age,
+    format_taka,
 )
 from shared.pdf_generator import (  # noqa: E402
     build_prescription_pdf,
@@ -469,7 +483,7 @@ def _wants_json() -> bool:
 def _home_endpoint(staff: Optional[Staff]) -> str:
     if staff is None:
         return "login"
-    return "pharmacy_dashboard" if staff.role == "pharmacist" else "dashboard"
+    return "pharmacy_home" if staff.role == "pharmacist" else "dashboard"
 
 
 def _get_or_404(model, ident, description: str):
@@ -678,7 +692,7 @@ def role_required(*allowed_roles: str):
     """Allow only the given roles (checked against g.staff.role from the database).
 
     Denied users get an 'Access denied...' flash and a 302 to their home page
-    (pharmacists -> pharmacy_dashboard, everyone else -> dashboard).
+    (pharmacists -> pharmacy_home, everyone else -> dashboard).
     """
 
     def decorator(view):
@@ -701,6 +715,14 @@ def role_required(*allowed_roles: str):
 
 
 # --------------------------------------------------------------------------- context, headers, errors
+
+
+def _live_version_now() -> int:
+    """Live-update version for <body data-live-version> (0 when unavailable)."""
+    try:
+        return live_version(get_db())
+    except SQLAlchemyError:
+        return 0
 
 
 @app.context_processor
@@ -736,6 +758,12 @@ def inject_globals() -> dict:
         "urgency_badge_class": urgency_badge_class,
         "role_badge_class": role_badge_class,
         "doctor_label": doctor_label,
+        "format_taka": format_taka,
+        "product_category_labels": PRODUCT_CATEGORY_LABELS,
+        "product_category_icons": PRODUCT_CATEGORY_ICONS,
+        "bill_status_labels": BILL_STATUS_LABELS,
+        "payment_method_labels": PAYMENT_METHOD_LABELS,
+        "live_version_now": _live_version_now,
     }
 
 
@@ -971,6 +999,189 @@ def _pharmacy_prescriptions(db, patient: Patient) -> List[ViewData]:
     ]
     groups.sort(key=lambda group: (group["record"].uploaded_at or datetime.min, group["record"].id), reverse=True)
     return groups
+
+
+def _patient_history(db, patient: Patient) -> ViewData:
+    """The patient's complete past history as one newest-first timeline plus a summary.
+
+    ViewData fields:
+        events (list[ViewData]): kind ('visit' | 'prescription' | 'test' | 'report' | 'surgery' |
+            'purchase'), icon (Font Awesome class), when (datetime), title (str), subtitle (str),
+            lines (list[str]), badge (str), badge_class (str), anchor (str | None: in-chart link),
+            record_id (int | None).
+        visit_count (int), last_visit (Appointment | None),
+        current_medicines (list[PrescriptionItem]): prescribed in the last 90 days, newest first,
+        pending_tests (list[DiagnosticOrder]), open_surgeries (list[SurgeryOrder]),
+        purchase_count (int), doctors_seen (list[str]).
+    """
+    appointments = (
+        db.query(Appointment)
+        .options(joinedload(Appointment.doctor), joinedload(Appointment.center))
+        .filter(Appointment.patient_id == patient.id)
+        .all()
+    )
+    records = (
+        db.query(MedicalRecord)
+        .options(
+            joinedload(MedicalRecord.uploaded_by),
+            selectinload(MedicalRecord.prescription_items),
+            selectinload(MedicalRecord.fulfilled_orders),
+        )
+        .filter(MedicalRecord.patient_id == patient.id)
+        .all()
+    )
+    orders = (
+        db.query(DiagnosticOrder)
+        .options(joinedload(DiagnosticOrder.doctor))
+        .filter(DiagnosticOrder.patient_id == patient.id)
+        .all()
+    )
+    surgeries = (
+        db.query(SurgeryOrder)
+        .options(joinedload(SurgeryOrder.doctor))
+        .filter(SurgeryOrder.patient_id == patient.id)
+        .all()
+    )
+    bills = (
+        db.query(PharmacyBill)
+        .options(joinedload(PharmacyBill.pharmacy), selectinload(PharmacyBill.items))
+        .filter(PharmacyBill.patient_id == patient.id)
+        .all()
+    )
+
+    events: List[ViewData] = []
+    for a in appointments:
+        doctor = f"Dr. {a.doctor.full_name}".replace("Dr. Dr. ", "Dr. ") if a.doctor else "No doctor assigned yet"
+        where = a.center.name if a.center else ""
+        events.append(
+            ViewData(
+                kind="visit",
+                icon="fa-stethoscope",
+                when=a.completed_at or a.created_at,
+                title="Visit" + (f" with {doctor}" if a.doctor else ""),
+                subtitle=" \u00b7 ".join(part for part in (where, f"Appointment #{a.id}") if part),
+                lines=[f"Symptoms: {a.symptoms}"],
+                badge=a.status_label,
+                badge_class=status_badge_class(a.status),
+                anchor=f"appt-{a.id}",
+                record_id=None,
+            )
+        )
+    for r in records:
+        uploader = r.uploaded_by_name
+        if r.record_type == "prescription" or r.prescription_items:
+            lines = [
+                f"{item.medicine_name} {item.dosage} \u00b7 {item.frequency} \u00b7 {item.duration}"
+                + (" (dispensed)" if item.is_dispensed else "")
+                for item in r.prescription_items
+            ]
+            events.append(
+                ViewData(
+                    kind="prescription",
+                    icon="fa-prescription",
+                    when=r.uploaded_at,
+                    title="Prescription",
+                    subtitle=f"by {uploader}" if uploader else "",
+                    lines=[r.description] + lines if r.description else lines,
+                    badge=f"{len(r.prescription_items)} medicine(s)" if r.prescription_items else "Document",
+                    badge_class="badge-recommended",
+                    anchor=f"record-{r.id}",
+                    record_id=r.id,
+                )
+            )
+        else:
+            tests = r.linked_test_names
+            events.append(
+                ViewData(
+                    kind="report",
+                    icon=RECORD_TYPE_ICONS.get(r.record_type, "fa-file-medical"),
+                    when=r.uploaded_at,
+                    title=r.record_type_label,
+                    subtitle=f"uploaded by {uploader}" if uploader else "",
+                    lines=[r.description] + ([f"Result for: {', '.join(tests)}"] if tests else []),
+                    badge="Report",
+                    badge_class="badge-completed",
+                    anchor=f"record-{r.id}",
+                    record_id=r.id,
+                )
+            )
+    for o in orders:
+        events.append(
+            ViewData(
+                kind="test",
+                icon="fa-vial",
+                when=o.created_at,
+                title=f"Test ordered: {o.test_name}",
+                subtitle=f"by Dr. {o.doctor.full_name}".replace("Dr. Dr. ", "Dr. ") if o.doctor else "",
+                lines=[o.instructions] if o.instructions else [],
+                badge=o.status_label,
+                badge_class=status_badge_class(o.status),
+                anchor="section-3",
+                record_id=o.result_record_id,
+            )
+        )
+    for sx in surgeries:
+        events.append(
+            ViewData(
+                kind="surgery",
+                icon="fa-user-doctor",
+                when=sx.created_at,
+                title=f"Surgery recommended: {sx.procedure_name}",
+                subtitle=f"{sx.urgency_label}" + (f" \u00b7 scheduled {sx.scheduled_date}" if sx.scheduled_date else ""),
+                lines=[sx.notes] if sx.notes else [],
+                badge=sx.status_label,
+                badge_class=status_badge_class(sx.status),
+                anchor="section-6",
+                record_id=sx.record_id,
+            )
+        )
+    for b in bills:
+        events.append(
+            ViewData(
+                kind="purchase",
+                icon="fa-bag-shopping",
+                when=b.created_at,
+                title=f"Pharmacy purchase \u00b7 {b.pharmacy.name if b.pharmacy else 'Pharmacy'}",
+                subtitle=f"Bill {b.bill_number} \u00b7 {format_taka(b.total_paisa)}",
+                lines=[f"{item.product_name} \u00d7 {item.quantity}" for item in b.items],
+                badge=b.status_label,
+                badge_class="badge-completed" if b.status == "paid" else "badge-pending",
+                anchor=None,
+                record_id=None,
+            )
+        )
+    events.sort(key=lambda event: event["when"] or datetime.min, reverse=True)
+
+    cutoff = utcnow() - timedelta(days=90)
+    current_medicines = sorted(
+        (
+            item
+            for r in records
+            for item in r.prescription_items
+            if (r.uploaded_at or item.created_at or datetime.min) >= cutoff
+        ),
+        key=lambda item: (item.created_at or datetime.min, item.id),
+        reverse=True,
+    )
+    finished = sorted(
+        (a for a in appointments if a.status == "completed"),
+        key=lambda a: (a.completed_at or a.created_at or datetime.min, a.id),
+        reverse=True,
+    )
+    doctors_seen: List[str] = []
+    for a in sorted(appointments, key=lambda a: (a.created_at or datetime.min, a.id), reverse=True):
+        if a.doctor is not None and a.doctor.full_name not in doctors_seen:
+            doctors_seen.append(a.doctor.full_name)
+    return ViewData(
+        events=events,
+        visit_count=len(appointments),
+        last_visit=finished[0] if finished else None,
+        current_medicines=current_medicines,
+        pending_tests=[o for o in orders if o.status == "ordered"],
+        open_surgeries=[sx for sx in surgeries if sx.status != "completed"],
+        purchase_count=len(bills),
+        doctors_seen=doctors_seen,
+    )
 
 
 def _blank_chamber_form() -> Dict[str, dict]:
@@ -1414,10 +1625,28 @@ def doctor_profile():
 # --------------------------------------------------------------------------- dashboard
 
 
+@app.route("/live/version")
+def live_version_endpoint():
+    """Live-update poll target: {"v": <int>} for signed-in staff, 401 JSON otherwise.
+
+    The number increases with every committed change made by anyone (staff portal, pharmacy
+    site or patient app). static/js/nhrs.js polls it every few seconds and refreshes the
+    page's data-live-region blocks in place when it moves.
+    """
+    staff = get_current_staff()
+    if staff is None:
+        response = jsonify({"error": "not signed in"})
+        response.status_code = 401
+    else:
+        response = jsonify({"v": live_version(get_db())})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    """Clinical dashboard for admins, doctors and assistants (pharmacists -> 302 pharmacy_dashboard).
+    """Clinical dashboard for admins, doctors and assistants (pharmacists -> 302 pharmacy_home).
 
     Template: dashboard.html
     Context:
@@ -1442,11 +1671,16 @@ def dashboard():
             specialty matches the triage suggestions (pre-select / mark "recommended").
         recent_records (list[MedicalRecord]): the 10 most recent medical records (record.patient,
             record.uploaded_by_name, record.blockchain_block_index, record.record_type_label).
-        is_doctor (bool), can_assign (bool: assistant/admin), can_register_patients (bool).
+            Doctors only see records of patients who were assigned to THEM (any appointment
+            with doctor_id == the doctor); everyone else sees all records.
+        metrics also carries, for doctors: my_patients (distinct assigned patients),
+            my_patient_records (records of those patients), in_consultation (int).
+        is_doctor (bool), can_assign (bool: assistant/admin), can_register_patients (bool:
+            assistant/admin - doctors no longer register patients), can_audit (bool: admin).
     """
     staff = g.staff
     if staff.role == "pharmacist":
-        return redirect(url_for("pharmacy_dashboard"))
+        return redirect(url_for("pharmacy_home"))
     db = get_db()
 
     query = _clean(request.args.get("q"), 100)
@@ -1482,14 +1716,18 @@ def dashboard():
         )
 
     doctors = assignable_doctors(db)
+    records_query = db.query(MedicalRecord).options(
+        joinedload(MedicalRecord.patient),
+        joinedload(MedicalRecord.uploaded_by),
+        joinedload(MedicalRecord.blockchain_block),
+    )
+    my_patient_ids = None
+    if staff.role == "doctor":
+        # A doctor only sees records of patients who were assigned to them.
+        my_patient_ids = select(Appointment.patient_id).where(Appointment.doctor_id == staff.id).distinct()
+        records_query = records_query.filter(MedicalRecord.patient_id.in_(my_patient_ids))
     recent_records = (
-        db.query(MedicalRecord)
-        .options(
-            joinedload(MedicalRecord.patient),
-            joinedload(MedicalRecord.uploaded_by),
-            joinedload(MedicalRecord.blockchain_block),
-        )
-        .order_by(MedicalRecord.uploaded_at.desc(), MedicalRecord.id.desc())
+        records_query.order_by(MedicalRecord.uploaded_at.desc(), MedicalRecord.id.desc())
         .limit(RECENT_RECORD_LIMIT)
         .all()
     )
@@ -1508,7 +1746,22 @@ def dashboard():
         .filter(Staff.role == "doctor", Staff.is_approved.is_(False))
         .scalar()
         or 0,
+        "pending_pharmacy_approvals": db.query(func.count(Staff.id))
+        .filter(Staff.role == "pharmacist", Staff.is_approved.is_(False))
+        .scalar()
+        or 0,
     }
+    if my_patient_ids is not None:
+        metrics["my_patients"] = (
+            db.query(func.count(func.distinct(Appointment.patient_id)))
+            .filter(Appointment.doctor_id == staff.id)
+            .scalar()
+            or 0
+        )
+        metrics["my_patient_records"] = (
+            db.query(func.count(MedicalRecord.id)).filter(MedicalRecord.patient_id.in_(my_patient_ids)).scalar() or 0
+        )
+        metrics["in_consultation"] = sum(1 for a in doctor_queue if a.status == "in_consultation")
     return render_template(
         "dashboard.html",
         query=query,
@@ -1521,7 +1774,8 @@ def dashboard():
         recent_records=recent_records,
         is_doctor=staff.role == "doctor",
         can_assign=staff.role in ("assistant", "admin"),
-        can_register_patients=staff.role in ("admin", "doctor", "assistant"),
+        can_register_patients=staff.role in ("admin", "assistant"),
+        can_audit=staff.role == "admin",
     )
 
 
@@ -1863,7 +2117,7 @@ def _render_register_patient(form: dict, status_code: int = 200):
 
 @app.route("/patients/register", methods=["GET", "POST"])
 @login_required
-@role_required("admin", "doctor", "assistant")
+@role_required("admin", "assistant")
 def register_patient():
     """Register a patient at the clinic desk (age-dynamic NID / Unique ID rules).
 
@@ -2056,6 +2310,8 @@ def _render_patient_chart(
             can_assign=role in ("assistant", "admin"),
             assignable_doctors=assignable_doctors(db) if role in ("assistant", "admin") else [],
             intake_centers=intake_centers(db) if role in ("assistant", "admin") else [],
+            history=_patient_history(db, patient),
+            active_visit=my_active[0] if my_active else None,
         ),
         status_code,
     )
@@ -2121,6 +2377,11 @@ def patient_detail(health_id):
             url_for('upload_image', health_id=...)), can_assign (bool, assistant/admin).
         assignable_doctors (list[Staff]) and intake_centers (list[MedicalCenter]) for assign /
             walk-in forms (assistant/admin only, else []).
+        Past history (loaded for every consultation):
+        history (ViewData): _patient_history() - newest-first timeline of visits, prescriptions,
+            tests, reports, surgeries and pharmacy purchases plus a summary.
+        active_visit (Appointment | None): the doctor's own consultation in progress / assigned
+            visit with this patient (the single 'Write prescription' button links to it).
     """
     patient = lookup_patient_by_health_id(get_db(), health_id)
     if patient is None:
@@ -2348,6 +2609,7 @@ def _render_prescription_form(
             recent_reports=recent_reports,
             prescriber=g.staff,
             id_label="National ID" if patient.national_id else "Unique Health ID",
+            history=_patient_history(db, patient),
         ),
         status_code,
     )
@@ -2376,6 +2638,7 @@ def new_prescription(health_id):
         active_appointments (list[Appointment]): the patient's non-completed appointments
             (appointment_id select + "mark the appointment completed" checkbox).
         recent_reports (list[MedicalRecord]): the patient's 10 latest diagnostic reports.
+        history (ViewData): the patient's past history (see _patient_history) shown beside the form.
         prescriber (Staff): the signed-in doctor / admin (name, specialty, BMDC, qualification).
         id_label (str): 'National ID' or 'Unique Health ID' (as printed on the PDF).
     Form fields (POST, multipart/form-data): csrf_token, diagnosis, clinical_notes, follow_up,
@@ -2775,7 +3038,7 @@ def record_file(record_id):
     record = _get_or_404(MedicalRecord, record_id, f"Medical record #{record_id} was not found.")
     if g.staff.role == "pharmacist" and record.record_type != "prescription":
         flash("Access denied. Pharmacists can only open prescription documents.", "danger")
-        return redirect(url_for("pharmacy_dashboard"))
+        return redirect(url_for("pharmacy_home"))
     try:
         path = resolve_storage_path(record.file_path)
     except ValueError:
@@ -2853,111 +3116,6 @@ def verify_record_route(record_id):
 
 
 # --------------------------------------------------------------------------- pharmacy
-
-
-@app.route("/pharmacy/dashboard")
-@login_required
-@role_required("pharmacist", "admin")
-def pharmacy_dashboard():
-    """Approved pharmacy portal: look up a patient by NID / Unique ID and dispense verified medicines.
-
-    Template: pharmacy_dashboard.html
-    Context:
-        query (str): the ?q= NID or Unique ID ('' before searching).
-        patient (Patient | None): the verified patient (identity banner: full_name, health_id,
-            id_label, id_type, age, is_minor, gender, date_of_birth); None when not found / no query.
-        not_found (bool): True when a query was given but no patient matched.
-        prescriptions (list[ViewData] - attribute access, so group.items is the medicine list):
-            one per prescription record, newest first: record
-            (MedicalRecord), items (list[PrescriptionItem], .medicine_name, .dosage, .frequency,
-            .duration, .instructions, .is_dispensed, .dispensed_by, .dispensed_at), verification
-            (dict verify_record result), verified (bool), integrity_label ('VERIFIED' |
-            'TAMPERED' - render this literal word), doctor (Staff, prescribing doctor),
-            dispensed_count, pending_count, all_dispensed.
-        totals (ViewData): prescriptions, items, dispensed, pending, tampered counts
-            (totals.items is the medicine count).
-        pharmacy (MedicalCenter | None): the signed-in staff member's facility.
-    Dispense form (one per undispensed item; disable the button when the group is not verified):
-        POST url_for('dispense_item', item_id=item.id) with csrf_token.
-    Prescription PDF link: url_for('record_file', record_id=group.record.id).
-    """
-    db = get_db()
-    query = _clean(request.args.get("q"), 50)
-    patient = None
-    prescriptions: List[dict] = []
-    not_found = False
-    if query:
-        patient = lookup_patient_by_health_id(db, query)
-        if patient is None:
-            not_found = True
-            flash(f"No patient found with NID or Unique ID {query}.", "warning")
-        else:
-            prescriptions = _pharmacy_prescriptions(db, patient)
-
-    item_count = sum(len(group["items"]) for group in prescriptions)
-    dispensed = sum(group["dispensed_count"] for group in prescriptions)
-    return render_template(
-        "pharmacy_dashboard.html",
-        query=query,
-        patient=patient,
-        not_found=not_found,
-        prescriptions=prescriptions,
-        totals=ViewData(
-            prescriptions=len(prescriptions),
-            items=item_count,
-            dispensed=dispensed,
-            pending=item_count - dispensed,
-            tampered=sum(1 for group in prescriptions if not group["verified"]),
-        ),
-        pharmacy=g.staff.center,
-    )
-
-
-@app.route("/pharmacy/dispense/<int:item_id>", methods=["POST"])
-@login_required
-@role_required("pharmacist", "admin")
-def dispense_item(item_id):
-    """Mark one prescribed medicine as dispensed (only when its prescription verifies).
-
-    Form fields: csrf_token. Unknown item -> 404; already dispensed -> info flash; prescription
-    failing verify_record -> danger flash and NOT dispensed. Always 302 to
-    pharmacy_dashboard?q=<patient health_id>.
-    """
-    db = get_db()
-    item = _get_or_404(PrescriptionItem, item_id, f"Prescription item #{item_id} was not found.")
-    patient = item.patient
-    target = url_for("pharmacy_dashboard", q=patient.health_id)
-
-    if item.is_dispensed:
-        who = item.dispensed_by.full_name if item.dispensed_by is not None else "another pharmacist"
-        flash(f"{item.medicine_name} was already dispensed by {who} on {format_datetime(item.dispensed_at)}.", "info")
-        return redirect(target)
-
-    verification = verify_record(db, item.record_id)
-    if not verification.get("valid"):
-        reason = verification.get("error") or "the prescription file or its block no longer matches the blockchain ledger"
-        flash(
-            f"Dispensing blocked: prescription #{item.record_id} is TAMPERED ({reason}). "
-            "Do not dispense - contact the prescribing doctor.",
-            "danger",
-        )
-        return redirect(target)
-
-    updated = (
-        db.query(PrescriptionItem)
-        .filter(PrescriptionItem.id == item.id, PrescriptionItem.is_dispensed.is_(False))
-        .update(
-            {"is_dispensed": True, "dispensed_by_id": g.staff.id, "dispensed_at": utcnow()},
-            synchronize_session=False,
-        )
-    )
-    db.commit()
-    db.expire(item)
-    if not updated:
-        flash(f"{item.medicine_name} was dispensed by someone else a moment ago.", "info")
-        return redirect(target)
-    flash(f"{item.medicine_name} ({item.dosage}) marked as dispensed for {patient.full_name}.", "success")
-    return redirect(target)
 
 
 # --------------------------------------------------------------------------- administration
@@ -3268,6 +3426,17 @@ def toggle_approval(target_type, target_id):
         flash("You cannot revoke your own administrator account.", "danger")
         return redirect(target)
     member.is_approved = not member.is_approved
+    approved_pharmacy = None
+    if (
+        member.is_approved
+        and member.role == "pharmacist"
+        and member.center is not None
+        and member.center.center_type == "pharmacy"
+        and not member.center.is_approved
+    ):
+        # A self-registered pharmacy owner: approving the owner opens their shop as well.
+        member.center.is_approved = True
+        approved_pharmacy = member.center.name
     db.commit()
     if member.is_approved:
         if member.role == "doctor":
@@ -3278,7 +3447,8 @@ def toggle_approval(target_type, target_id):
             )
         elif member.role == "pharmacist":
             pharmacy = member.center.name if member.center is not None else "no pharmacy"
-            flash(f"Pharmacist {member.full_name} ({pharmacy}) approved.", "success")
+            extra = f" The pharmacy '{approved_pharmacy}' was approved too." if approved_pharmacy else ""
+            flash(f"Pharmacist {member.full_name} ({pharmacy}) approved.{extra}", "success")
         else:
             flash(f"{member.role_label} account '{member.username}' approved.", "success")
     else:
@@ -3291,9 +3461,9 @@ def toggle_approval(target_type, target_id):
 
 @app.route("/blockchain/audit")
 @login_required
-@role_required("admin", "doctor")
+@role_required("admin")
 def blockchain_audit():
-    """Full blockchain explorer and audit (admin / doctor).
+    """Full blockchain explorer and audit (administrators only; hidden from doctors).
 
     Template: blockchain_audit.html
     Context:
@@ -3332,6 +3502,13 @@ def blockchain_audit():
         record_verifications=record_verifications,
         tampered_files=sum(1 for result in record_verifications.values() if not result.get("valid")),
     )
+
+
+# --------------------------------------------------------------------------- pharmacy site
+
+from staff_web.pharmacy import register_pharmacy_site  # noqa: E402
+
+register_pharmacy_site(app, sys.modules[__name__])
 
 
 # --------------------------------------------------------------------------- startup

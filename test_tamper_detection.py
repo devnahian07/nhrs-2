@@ -56,8 +56,12 @@ from shared.models import (
     MedicalCenter,
     MedicalRecord,
     Patient,
+    PharmacyBill,
+    PharmacyBillItem,
+    PharmacyProduct,
     PrescriptionItem,
     Staff,
+    StockMovement,
     SurgeryOrder,
 )
 from staff_web.app import app as web_app
@@ -155,6 +159,7 @@ class Tracker:
         self.center_ids = set()
         self.health_ids = set()
         self.extra_files = set()
+        self.product_ids = set()
 
     def purge(self, initial_uploads: set, initial_outbox: set) -> None:
         record_files = []
@@ -184,6 +189,44 @@ class Tracker:
                 )
                 .all()
             ]
+            # Pharmacy sales of the test patients / test pharmacies and the test products.
+            item_ids = [
+                row[0]
+                for row in db.query(PrescriptionItem.id)
+                .filter(or_(PrescriptionItem.patient_id.in_(pids), PrescriptionItem.record_id.in_(rids)))
+                .all()
+            ]
+            prod_ids = list(self.product_ids) + [
+                row[0] for row in db.query(PharmacyProduct.id).filter(PharmacyProduct.pharmacy_id.in_(cids)).all()
+            ]
+            bill_ids = [
+                row[0]
+                for row in db.query(PharmacyBill.id)
+                .filter(
+                    or_(
+                        PharmacyBill.patient_id.in_(pids),
+                        PharmacyBill.pharmacist_id.in_(sids),
+                        PharmacyBill.pharmacy_id.in_(cids),
+                    )
+                )
+                .all()
+            ]
+            db.query(PharmacyBillItem).filter(
+                or_(
+                    PharmacyBillItem.bill_id.in_(bill_ids),
+                    PharmacyBillItem.product_id.in_(prod_ids),
+                    PharmacyBillItem.prescription_item_id.in_(item_ids),
+                )
+            ).delete(synchronize_session=False)
+            db.query(StockMovement).filter(
+                or_(
+                    StockMovement.bill_id.in_(bill_ids),
+                    StockMovement.product_id.in_(prod_ids),
+                    StockMovement.staff_id.in_(sids),
+                )
+            ).delete(synchronize_session=False)
+            db.query(PharmacyBill).filter(PharmacyBill.id.in_(bill_ids)).delete(synchronize_session=False)
+            db.query(PharmacyProduct).filter(PharmacyProduct.id.in_(prod_ids)).delete(synchronize_session=False)
             db.query(PrescriptionItem).filter(
                 or_(
                     PrescriptionItem.patient_id.in_(pids),
@@ -836,18 +879,44 @@ def test_clinical_pipeline(ctx):
 
         pharmacist = web_app.test_client()
         response = web_login(pharmacist, "pharma_rahim", SEEDED_PASSWORDS["pharma_rahim"])
-        check("pharma_rahim login -> 302 to /pharmacy/dashboard",
-              response.status_code == 302 and location(response).endswith("/pharmacy/dashboard"), location(response))
-        page = pharmacist.get(f"/pharmacy/dashboard?q={hid}").get_data(as_text=True)
-        check("Pharmacy dashboard shows both medicines and VERIFIED",
+        check("pharma_rahim login -> 302 to the pharmacy site /pharmacy/",
+              response.status_code == 302 and location(response).endswith("/pharmacy/"), location(response))
+        product_name = f"Test Azithro {rand_hex(6)}"
+        created = web_post(pharmacist, "/pharmacy/products/new", {
+            "name": product_name, "strength": "500 mg", "category": "medicine", "generic_name": "Azithromycin",
+            "dosage_form": "Tablet", "unit": "tablet", "manufacturer": "Test", "sku": "", "unit_price": "35.00",
+            "stock_quantity": "50", "reorder_level": "5",
+        })
+        with session_scope() as db:
+            product = db.query(PharmacyProduct).filter(PharmacyProduct.name == product_name).first()
+            product_id = product.id if product is not None else None
+            product_price = product.unit_price_paisa if product is not None else None
+            if product_id is not None:
+                tracker.product_ids.add(product_id)
+        check("Pharmacist adds a priced product to the shop inventory",
+              created.status_code == 302 and product_id is not None and product_price == 3500)
+        page = pharmacist.get(f"/pharmacy/counter?q={hid}").get_data(as_text=True)
+        check("Pharmacy counter shows both medicines and VERIFIED",
               "Azithromycin 500mg" in page and "Salbutamol Inhaler 100mcg" in page and "VERIFIED" in page and "TAMPERED" not in page)
-        dispense = web_post(pharmacist, f"/pharmacy/dispense/{item_ids[0]}", {})
+        with session_scope() as db:
+            patient_pk = db.get(PrescriptionItem, item_ids[0]).patient_id
+        web_post(pharmacist, "/pharmacy/counter/cart/add",
+                 {"patient_id": patient_pk, "product_id": product_id, "quantity": "3", "prescription_item_id": item_ids[0]})
+        sale = web_post(pharmacist, "/pharmacy/counter/checkout",
+                        {"patient_id": patient_pk, "payment_status": "paid", "payment_method": "cash"})
         with session_scope() as db:
             item = db.get(PrescriptionItem, item_ids[0])
             dispensed = (item.is_dispensed, item.dispensed_by_id, item.dispensed_at is not None)
-        check("Mark as Dispensed -> is_dispensed True by pharma_rahim",
-              dispense.status_code == 302 and dispensed == (True, rahim_id, True) and location(dispense).endswith(f"q={hid}"),
-              str(dispensed))
+            stock_left = db.get(PharmacyProduct, product_id).stock_quantity if product_id else None
+            bill = db.query(PharmacyBill).filter(PharmacyBill.patient_id == patient_pk).first()
+            bill_total = bill.total_paisa if bill is not None else None
+        check("Checkout -> medicine dispensed by pharma_rahim, stock reduced, bill created",
+              sale.status_code == 302 and "/pharmacy/bills/" in location(sale) and dispensed == (True, rahim_id, True)
+              and stock_left == 47 and bill_total == 3 * 3500,
+              f"{dispensed} stock={stock_left} total={bill_total}")
+        api_bills = api.get("/api/patients/me/bills", headers=auth)
+        check("Patient sees the itemised bill via /api/patients/me/bills",
+              api_bills.status_code == 200 and len(api_bills.json()) == 1 and api_bills.json()[0]["status"] == "paid")
 
         # Tampered prescription: the pharmacy must refuse to dispense.
         tampered_path = rx_path
@@ -855,12 +924,16 @@ def test_clinical_pipeline(ctx):
         flipped = bytearray(tampered_original)
         flipped[len(flipped) // 2] ^= 0x01
         rx_path.write_bytes(bytes(flipped))
-        page = pharmacist.get(f"/pharmacy/dashboard?q={hid}").get_data(as_text=True)
-        check("After a 1-byte flip the pharmacy page shows TAMPERED", "TAMPERED" in page)
-        refused = web_post(pharmacist, f"/pharmacy/dispense/{item_ids[1]}", {})
+        page = pharmacist.get(f"/pharmacy/counter?q={hid}").get_data(as_text=True)
+        check("After a 1-byte flip the pharmacy counter shows TAMPERED", "TAMPERED" in page)
+        refused = web_post(pharmacist, "/pharmacy/counter/cart/add",
+                           {"patient_id": patient_pk, "product_id": product_id, "quantity": "1", "prescription_item_id": item_ids[1]})
         with session_scope() as db:
             still = db.get(PrescriptionItem, item_ids[1]).is_dispensed
-        check("Dispensing a TAMPERED prescription is refused server-side", refused.status_code == 302 and still is False)
+        with pharmacist.session_transaction() as flask_session:
+            cart_lines = (flask_session.get("pharmacy_carts") or {}).values()
+            in_cart = any(line.get("rx") == item_ids[1] for lines in cart_lines for line in lines)
+        check("Allocating a TAMPERED prescription is refused server-side", refused.status_code == 302 and still is False and not in_cart)
         rx_path.write_bytes(tampered_original)
         tampered_path = None
         with session_scope() as db:
@@ -904,8 +977,8 @@ def test_clinical_pipeline(ctx):
         response = web_login(blocked, unapproved_name, TEST_PASSWORD)
         check("Unapproved pharmacist login -> 403 'pending administrator approval'",
               response.status_code == 403 and b"pending administrator approval" in response.data, str(response.status_code))
-        away = blocked.get("/pharmacy/dashboard")
-        check("Unapproved pharmacist is redirected away from /pharmacy/dashboard",
+        away = blocked.get("/pharmacy/")
+        check("Unapproved pharmacist is redirected away from the pharmacy site",
               away.status_code == 302 and "/login" in location(away))
 
         revoked_client = web_app.test_client()
@@ -917,7 +990,7 @@ def test_clinical_pipeline(ctx):
         with session_scope() as db:
             revoked_state = db.get(MedicalCenter, test_pharmacy_id).is_approved
         check("Admin revokes the pharmacy center", revoked_state is False)
-        kicked = revoked_client.get("/pharmacy/dashboard")
+        kicked = revoked_client.get("/pharmacy/")
         check("Open session of that pharmacist is ended (302 to login)", kicked.status_code == 302 and "/login" in location(kicked))
         again = web_login(web_app.test_client(), revoked_name, TEST_PASSWORD)
         check("New login is refused with 403 (facility not approved)",

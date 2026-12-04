@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../models/clinical_models.dart';
 import '../models/medical_record.dart';
 import '../models/patient.dart';
+import '../models/pharmacy_bill.dart';
 
 /// Typed error raised by every [ApiService] call.
 class ApiException implements Exception {
@@ -102,7 +103,10 @@ class ApiService {
   /// 1. `--dart-define=NHRS_API_BASE_URL=<url>` always wins (any server / LAN IP).
   /// 2. `--dart-define=NHRS_USE_LOCAL=true` targets a locally running API
   ///    (`http://10.0.2.2:8000` on the Android emulator, `http://127.0.0.1:8000` elsewhere).
-  /// 3. Otherwise the hosted production server [productionBaseUrl].
+  /// 3. In a browser served over HTTPS (the web/iPhone home-screen build hosted by the NHRS
+  ///    server at `/app/`), the page's own origin — the API lives on the same site, so calls
+  ///    are same-origin and need no CORS.
+  /// 4. Otherwise the hosted production server [productionBaseUrl].
   static String resolveDefaultBaseUrl() {
     final configured = configuredBaseUrl.trim();
     if (configured.isNotEmpty) return configured;
@@ -110,6 +114,7 @@ class ApiService {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) return androidEmulatorBaseUrl;
       return localhostBaseUrl;
     }
+    if (kIsWeb && Uri.base.scheme == 'https' && Uri.base.host.isNotEmpty) return Uri.base.origin;
     return productionBaseUrl;
   }
 
@@ -634,6 +639,24 @@ class ApiService {
   Future<List<SurgeryOrderModel>> getSurgeries() async {
     final payload = await _send('GET', '/api/patients/me/surgeries');
     return _expectList(payload, SurgeryOrderModel.fromJson);
+  }
+
+  /// GET /api/patients/me/bills: pharmacy bills for items handed over at a counter (newest first).
+  Future<List<PharmacyBill>> getBills() async {
+    final payload = await _send('GET', '/api/patients/me/bills');
+    return _expectList(payload, PharmacyBill.fromJson);
+  }
+
+  /// GET /api/patients/me/live: an opaque fingerprint of everything the server holds for the
+  /// signed-in patient. It changes whenever a record, appointment, order, dispense, surgery,
+  /// bill or the profile changes, so polling it tells the app when to refetch.
+  Future<String> getLiveStamp() async {
+    final payload = await _send('GET', '/api/patients/me/live');
+    final stamp = _expectObject(payload).readNonEmptyString('stamp');
+    if (stamp == null) {
+      throw ApiException(payload.statusCode, 'Unexpected response format from the server.');
+    }
+    return stamp;
   }
 
   // ------------------------------------------------------------------------------- directory

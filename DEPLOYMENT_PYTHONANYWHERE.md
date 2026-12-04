@@ -202,6 +202,12 @@ Click the big green **Reload** button on the Web tab. Then check (in a browser):
 - `https://yourusername.pythonanywhere.com/health` → `{"status":"ok", ...}`
 - `https://yourusername.pythonanywhere.com/docs` → FastAPI Swagger UI
 - `https://yourusername.pythonanywhere.com/api/centers` → JSON list of approved centers
+- `https://yourusername.pythonanywhere.com/pharmacy/login` → NHRS Pharmacy site (pharmacy owners
+  sign in here, e.g. `pharma_rahim`; new pharmacies use **Register your Pharmacy** and appear on the
+  admin's **Approvals** page)
+
+Pages update themselves (no manual refresh): open the dashboard in two browsers, assign a patient in
+one and watch the doctor's queue change in the other within a few seconds.
 
 If something 500s, open the **Error log** link on the Web tab — it shows the Python traceback.
 
@@ -249,6 +255,45 @@ harmless and keeps local `http` testing working).
 
 ---
 
+## 8b. iPhone users: the web app at `/app/` (no Mac, no App Store)
+
+The same server also hosts the patient app as a web app at **`https://nhrs.pythonanywhere.com/app/`**.
+On an iPhone it installs to the home screen with the NHRS icon and opens full-screen like a normal
+app. It talks to the API on the same site, so nothing else needs configuring.
+
+**1. Build it on your PC** (whenever the Flutter app changes):
+
+```powershell
+cd "C:\Users\devna\OneDrive\Documents\National Health Record System 2.0"
+.\build_patient_web.ps1
+```
+
+This runs `flutter build web --release --base-href /app/` and puts the result (~5 MB) in the
+`patient_web\` folder. (If PowerShell blocks the script, run
+`powershell -ExecutionPolicy Bypass -File .\build_patient_web.ps1`.)
+
+**2. Put `patient_web` on PythonAnywhere** at `~/nhrs/patient_web`:
+- Git: `git add patient_web && git commit -m "Patient web app" && git push`, then `git pull` in `~/nhrs`.
+- Zip: zip the `patient_web` folder, upload it in the **Files** tab, then
+  `cd ~/nhrs && rm -rf patient_web && unzip ~/patient_web.zip`.
+
+**3. Reload** the web app on the Web tab, then open `https://nhrs.pythonanywhere.com/app/` in a
+browser — you should see the NHRS logo loading screen, then the login screen.
+(Do **not** add a static-files mapping for `/app/`; `wsgi.py` serves it with the right caching.)
+
+**4. On the iPhone:**
+1. Open **Safari** (it must be Safari, not Chrome) and go to `https://nhrs.pythonanywhere.com/app/`.
+2. Tap the **Share** button (square with an arrow) → **Add to Home Screen** → **Add**.
+3. Open **NHRS Patient** from the home screen and log in (e.g. `NID-0001-DEMO` / `NID-0001-DEMO`).
+
+Notes:
+- The first open needs internet to download the app engine (from Google's CDN); later opens are faster.
+- The home-screen app keeps its own login, separate from Safari.
+- After you rebuild and upload a new version, users just close and reopen the app to get it.
+- This works on Android too (Chrome → ⋮ → **Add to Home screen**), but Android users should prefer the APK.
+
+---
+
 ## 9. Updating later
 
 With the Git option, every future update is:
@@ -264,6 +309,10 @@ then **Reload** on the Web tab. (With the zip option, re-upload and unzip over `
 Reload.) The database and uploads are untouched by a code update, and any new schema is migrated on
 reload.
 
+If the Flutter app changed, also rebuild and upload `patient_web` (step 8b). After the pharmacy-shop
+update you can run `python seed.py` once more: it only adds what is missing (here: the demo catalogue
+of CarePlus Pharmacy with prices and stock) and never changes existing data or passwords.
+
 ---
 
 ## 10. Troubleshooting
@@ -277,4 +326,7 @@ reload.
 | App login POST fails but GETs work | You used `http://` (or no scheme). PythonAnywhere redirects to HTTPS and the redirect drops the POST body — use `https://`. |
 | Disk quota exceeded on `pip install` | Use the slim install in step 3 (`--no-cache-dir`, without `uvicorn`/`requests`/`httpx`). |
 | Diagnostic e-mails not arriving | Expected on the free tier — they are saved to `uploads/_email_outbox/*.eml`. Open those files to see them, or upgrade and set real `SMTP_*`. |
+| `/app/` says "The patient web app has not been built yet" | The `patient_web` folder is missing from `~/nhrs`. Run `build_patient_web.ps1` on your PC, upload the folder (step 8b), Reload. |
+| `/app/` stays on the loading screen | The phone needs internet access to Google's CDN (`gstatic.com`) on first load. Also check the browser console / Error log. |
+| iPhone home-screen icon is a screenshot instead of the logo | You added it from Chrome; delete it and add it again from **Safari**. |
 | Uploaded files vanish after redeploy | Keep `uploads/` out of git (it already is) and never delete the folder; back it up before big changes. |

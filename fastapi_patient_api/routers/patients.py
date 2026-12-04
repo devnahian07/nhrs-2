@@ -6,13 +6,14 @@ verified JWT. A record that belongs to another patient yields exactly the same 4
 that does not exist, so record ids cannot be probed.
 """
 
+import hashlib
 import json
 import logging
 from typing import List, Literal, Optional, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
 from fastapi_patient_api.routers.auth import get_current_patient, get_current_patient_header_or_query
 from fastapi_patient_api.schemas import (
@@ -20,10 +21,12 @@ from fastapi_patient_api.schemas import (
     DiagnosticOrderResponse,
     DoctorSuggestion,
     IntegrityVerificationResponse,
+    LiveStampResponse,
     MedicalCenterResponse,
     MedicalRecordDetail,
     MedicalRecordSummary,
     PatientProfileResponse,
+    PharmacyBillResponse,
     PrescriptionItemResponse,
     SpecialtySuggestion,
     SurgeryOrderResponse,
@@ -38,6 +41,8 @@ from shared.models import (
     MedicalCenter,
     MedicalRecord,
     Patient,
+    PharmacyBill,
+    PharmacyBillItem,
     PrescriptionItem,
     SurgeryOrder,
 )
@@ -490,3 +495,86 @@ def list_doctors(
     db: Session = Depends(get_db),
 ) -> List[DoctorSuggestion]:
     return [DoctorSuggestion.model_validate(entry) for entry in list_public_doctors(db, specialty)]
+
+
+@router.get(
+    "/patients/me/bills",
+    response_model=List[PharmacyBillResponse],
+    summary="My pharmacy bills with the medicines and items handed over (newest first)",
+    responses=_AUTH_RESPONSES,
+)
+def list_my_bills(
+    current_patient: Patient = Depends(get_current_patient),
+    db: Session = Depends(get_db),
+) -> List[PharmacyBillResponse]:
+    bills = (
+        db.query(PharmacyBill)
+        .options(
+            joinedload(PharmacyBill.pharmacy),
+            joinedload(PharmacyBill.pharmacist),
+            selectinload(PharmacyBill.items).joinedload(PharmacyBillItem.prescription_item),
+        )
+        .filter(PharmacyBill.patient_id == current_patient.id)
+        .order_by(PharmacyBill.created_at.desc(), PharmacyBill.id.desc())
+        .all()
+    )
+    return [PharmacyBillResponse.model_validate(bill.to_dict()) for bill in bills]
+
+
+def patient_live_stamp(db: Session, patient_id: int) -> str:
+    """Fingerprint of everything the app shows for one patient; changes when any of it changes."""
+    parts = []
+    parts.append(
+        db.query(MedicalRecord.id, MedicalRecord.email_sent)
+        .filter(MedicalRecord.patient_id == patient_id)
+        .order_by(MedicalRecord.id)
+        .all()
+    )
+    parts.append(
+        db.query(Appointment.id, Appointment.status, Appointment.doctor_id, Appointment.center_id)
+        .filter(Appointment.patient_id == patient_id)
+        .order_by(Appointment.id)
+        .all()
+    )
+    parts.append(
+        db.query(DiagnosticOrder.id, DiagnosticOrder.status, DiagnosticOrder.result_record_id)
+        .filter(DiagnosticOrder.patient_id == patient_id)
+        .order_by(DiagnosticOrder.id)
+        .all()
+    )
+    parts.append(
+        db.query(PrescriptionItem.id, PrescriptionItem.is_dispensed)
+        .filter(PrescriptionItem.patient_id == patient_id)
+        .order_by(PrescriptionItem.id)
+        .all()
+    )
+    parts.append(
+        db.query(SurgeryOrder.id, SurgeryOrder.status, SurgeryOrder.scheduled_date)
+        .filter(SurgeryOrder.patient_id == patient_id)
+        .order_by(SurgeryOrder.id)
+        .all()
+    )
+    parts.append(
+        db.query(PharmacyBill.id, PharmacyBill.status, PharmacyBill.payment_method, PharmacyBill.total_paisa)
+        .filter(PharmacyBill.patient_id == patient_id)
+        .order_by(PharmacyBill.id)
+        .all()
+    )
+    patient = db.get(Patient, patient_id)
+    if patient is not None:
+        parts.append([(patient.full_name, patient.phone, patient.email)])
+    raw = repr([[tuple(row) for row in rows] for rows in parts]).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:32]
+
+
+@router.get(
+    "/patients/me/live",
+    response_model=LiveStampResponse,
+    summary="Live-update stamp: poll every few seconds and refetch your data when it changes",
+    responses=_AUTH_RESPONSES,
+)
+def read_my_live_stamp(
+    current_patient: Patient = Depends(get_current_patient),
+    db: Session = Depends(get_db),
+) -> LiveStampResponse:
+    return LiveStampResponse(stamp=patient_live_stamp(db, current_patient.id))

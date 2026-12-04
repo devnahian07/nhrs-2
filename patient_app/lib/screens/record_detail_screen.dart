@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/medical_record.dart';
 import '../services/api_service.dart';
+import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 
@@ -23,7 +24,7 @@ class RecordDetailScreen extends StatefulWidget {
   State<RecordDetailScreen> createState() => _RecordDetailScreenState();
 }
 
-class _RecordDetailScreenState extends State<RecordDetailScreen> {
+class _RecordDetailScreenState extends State<RecordDetailScreen> with LiveRefreshMixin<RecordDetailScreen> {
   MedicalRecord? _record;
   String? _token;
   String? _error;
@@ -35,11 +36,22 @@ class _RecordDetailScreenState extends State<RecordDetailScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  Future<void> reloadSilently() async {
+    // Skip while a visible load is running or before the first load succeeded.
+    if (_loading || _record == null) return;
+    await _load(silent: true);
+  }
+
+  /// Loads the record. A [silent] reload (live update) keeps the current detail on screen and
+  /// ignores errors.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final record = await apiService.getRecordDetail(widget.recordId);
       final token = await apiService.getToken();
@@ -48,9 +60,10 @@ class _RecordDetailScreenState extends State<RecordDetailScreen> {
         _record = record;
         _token = token;
         _loading = false;
+        _error = null;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _error = e.isNotFound ? 'This record was not found or does not belong to your account.' : e.message;
         _loading = false;

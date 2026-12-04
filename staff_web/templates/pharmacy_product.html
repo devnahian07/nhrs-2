@@ -1,0 +1,193 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}{{ product.display_name }} - Inventory{% endblock %}
+
+{% block content %}
+<header class="page-header u-rise-in" data-live-region="product-header">
+  <div>
+    <span class="page-eyebrow"><a href="{{ url_for('pharmacy_inventory') }}">Inventory</a> / {{ product.category_label }}</span>
+    <h1 class="page-title">{{ product.display_name }}</h1>
+    <p class="page-subtitle">
+      {% if product.generic_name %}{{ product.generic_name }} &middot; {% endif %}{% if product.dosage_form %}{{ product.dosage_form }} &middot; {% endif %}{{ product.manufacturer or 'Manufacturer not set' }}{% if product.sku %} &middot; SKU <span class="mono">{{ product.sku }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <span class="live-pill" title="Stock updates automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
+    <form method="post" action="{{ url_for('pharmacy_product_toggle', product_id=product.id) }}" class="inline-form" data-live-form
+          {% if product.is_active %}data-confirm="Discontinue {{ product.display_name }}? It will no longer appear at the counter."{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn {{ 'btn-soft' if product.is_active else 'btn-teal' }} u-press">
+        <i class="fa-solid {{ 'fa-eye-slash' if product.is_active else 'fa-rotate-left' }} me-1" aria-hidden="true"></i>{{ 'Discontinue' if product.is_active else 'Bring back' }}
+      </button>
+    </form>
+  </div>
+</header>
+
+<section class="stat-grid mb-4" aria-label="Product figures" data-live-region="product-stats">
+  <div class="stat-tile">
+    <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-tag"></i></span>
+    <div>
+      <div class="stat-value">{{ product.price_label }}</div>
+      <div class="stat-label">Price per {{ product.unit }}</div>
+    </div>
+  </div>
+  <div class="stat-tile{% if product.is_out_of_stock %} is-alert{% endif %}">
+    <span class="stat-icon {{ 'icon-red' if product.is_out_of_stock else ('icon-amber' if product.is_low_stock else 'icon-green') }}" aria-hidden="true"><i class="fa-solid fa-cubes"></i></span>
+    <div>
+      <div class="stat-value">{{ product.stock_quantity }}</div>
+      <div class="stat-label">In stock</div>
+      <div class="stat-hint"><span class="stock-badge stock-{{ product.stock_state }}">{{ {'ok': 'Healthy', 'low': 'Low stock', 'out': 'Out of stock'}[product.stock_state] }}</span> reorder at {{ product.reorder_level }}</div>
+    </div>
+  </div>
+  <div class="stat-tile">
+    <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-cart-shopping"></i></span>
+    <div>
+      <div class="stat-value">{{ units_sold }}</div>
+      <div class="stat-label">Units sold</div>
+    </div>
+  </div>
+  <div class="stat-tile">
+    <span class="stat-icon icon-green" aria-hidden="true"><i class="fa-solid fa-sack-dollar"></i></span>
+    <div>
+      <div class="stat-value">{{ format_taka(revenue_paisa) }}</div>
+      <div class="stat-label">Revenue</div>
+      <div class="stat-hint">{{ 'Active at the counter' if product.is_active else 'Discontinued' }}</div>
+    </div>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-xl-5 d-flex flex-column gap-4">
+    <section class="section-card" aria-labelledby="stock-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="stock-title"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>Change stock</h2>
+      </div>
+      <div class="section-card-body">
+        <form method="post" action="{{ url_for('pharmacy_product_stock', product_id=product.id) }}" data-live-form novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <span class="form-label d-block">Action</span>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="action" id="act-restock" value="restock" checked>
+              <label class="form-check-label" for="act-restock">Restock (add units)</label>
+            </div>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="action" id="act-adjust" value="adjust">
+              <label class="form-check-label" for="act-adjust">Adjust (+/-, e.g. -2 damaged)</label>
+            </div>
+          </div>
+          <div class="row g-2">
+            <div class="col-4">
+              <label class="form-label" for="stock-qty">Quantity</label>
+              <input class="form-control" id="stock-qty" name="quantity" inputmode="numeric" maxlength="7" placeholder="10" required>
+            </div>
+            <div class="col-8">
+              <label class="form-label" for="stock-note">Note</label>
+              <input class="form-control" id="stock-note" name="note" maxlength="200" placeholder="Supplier invoice / reason">
+              <div class="form-help">Required for adjustments.</div>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-teal mt-3 u-press"><i class="fa-solid fa-check me-1" aria-hidden="true"></i>Save stock change</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="section-card" aria-labelledby="edit-title" data-live-region="product-edit">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="edit-title"><i class="fa-solid fa-pen" aria-hidden="true"></i>Details &amp; price label</h2>
+      </div>
+      <div class="section-card-body">
+        <form method="post" action="{{ url_for('pharmacy_product_update', product_id=product.id) }}" data-live-form novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-2">
+            <div class="col-8">
+              <label class="form-label" for="ed-name">Name</label>
+              <input class="form-control" id="ed-name" name="name" value="{{ form.name }}" maxlength="150" required>
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="ed-strength">Strength</label>
+              <input class="form-control" id="ed-strength" name="strength" value="{{ form.strength }}" maxlength="60">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-category">Category</label>
+              <select class="form-select" id="ed-category" name="category">
+                {% for key, label in categories.items() %}
+                  <option value="{{ key }}"{% if form.category == key %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-generic">Generic name</label>
+              <input class="form-control" id="ed-generic" name="generic_name" value="{{ form.generic_name }}" maxlength="150">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-form">Form</label>
+              <input class="form-control" id="ed-form" name="dosage_form" value="{{ form.dosage_form }}" maxlength="60">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-manufacturer">Manufacturer</label>
+              <input class="form-control" id="ed-manufacturer" name="manufacturer" value="{{ form.manufacturer }}" maxlength="120">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-sku">SKU / barcode</label>
+              <input class="form-control" id="ed-sku" name="sku" value="{{ form.sku }}" maxlength="60">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-unit">Sold per</label>
+              <input class="form-control" id="ed-unit" name="unit" value="{{ form.unit }}" maxlength="40">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-price">Price per unit (&#2547;)</label>
+              <input class="form-control" id="ed-price" name="unit_price" value="{{ form.unit_price }}" inputmode="decimal" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="ed-reorder">Reorder level</label>
+              <input class="form-control" id="ed-reorder" name="reorder_level" value="{{ form.reorder_level }}" type="number" min="0" max="100000">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-navy mt-3 u-press"><i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save details</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-xl-7">
+    <section class="section-card h-100" aria-labelledby="log-title" data-live-region="product-movements">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="log-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Stock movements</h2>
+      </div>
+      <div class="section-card-body">
+        {% if movements %}
+          <div class="table-responsive scroll-panel">
+            <table class="table table-nhrs align-middle mb-0">
+              <thead>
+                <tr><th scope="col">When</th><th scope="col">What</th><th scope="col" class="text-end">Change</th><th scope="col" class="text-end">Balance</th><th scope="col">Details</th></tr>
+              </thead>
+              <tbody>
+                {% for m in movements %}
+                  <tr>
+                    <td class="small">{{ m.created_at|dt }}</td>
+                    <td>{{ m.reason_label }}</td>
+                    <td class="text-end fw-semibold {{ 'text-success' if m.change > 0 else ('text-danger' if m.change < 0 else 'text-secondary') }}">{{ '+' if m.change > 0 else '' }}{{ m.change }}</td>
+                    <td class="text-end">{{ m.balance_after }}</td>
+                    <td class="small">
+                      {% if m.bill %}<a class="mono" href="{{ url_for('pharmacy_bill', bill_id=m.bill.id) }}">{{ m.bill.bill_number }}</a>{% if m.bill.patient %} &middot; {{ m.bill.patient.full_name }}{% endif %}
+                      {% else %}{{ m.note or '' }}{% endif %}
+                      {% if m.staff %}<div class="text-secondary">by {{ m.staff.full_name }}</div>{% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            <h3 class="h6 mb-1">No stock movements yet</h3>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

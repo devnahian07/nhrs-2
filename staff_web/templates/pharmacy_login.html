@@ -1,0 +1,40 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}Pharmacy Sign In{% endblock %}
+
+{% block content %}
+<div class="shop-auth u-rise-in">
+  <div class="shop-auth-head">
+    <span class="shop-brand-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+    <h1 class="page-title h3 mb-1">NHRS Pharmacy</h1>
+    <p class="page-subtitle mb-0">Sign in to manage your stock and prices, serve patients at the counter and send bills to their NHRS app.</p>
+  </div>
+
+  <section class="section-card">
+    <div class="section-card-body">
+      <form method="post" action="{{ url_for('pharmacy_login', next=request.args.get('next')) }}" data-submit-once novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label" for="username">Username</label>
+          <input class="form-control" id="username" name="username" value="{{ username }}" maxlength="50" autocomplete="username" required autofocus>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-control" id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-teal w-100 u-press">
+          <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Sign in to my pharmacy
+        </button>
+      </form>
+      <div class="divider-label my-3"><span>New pharmacy?</span></div>
+      <a class="btn btn-outline-teal w-100 u-press" href="{{ url_for('pharmacy_register') }}">
+        <i class="fa-solid fa-shop me-1" aria-hidden="true"></i>Register your pharmacy
+      </a>
+      <p class="form-help text-center mt-3 mb-0">
+        Demo account: <span class="mono">pharma_rahim</span> / <span class="mono">PharmaPass123!</span> (CarePlus Pharmacy).
+        Doctors, assistants and administrators use the <a href="{{ url_for('login') }}">staff portal</a>.
+      </p>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -7,7 +7,9 @@ Run from the project root:  python seed.py
 Idempotent: safe to run repeatedly and safe on a migrated Phase-I database. Existing rows are
 never duplicated and existing passwords are never reset; missing Phase-II details (patient
 e-mail, doctor specialty / BMDC number / qualification / primary center / chambers, staff
-facility links, structured prescription items) are back-filled.
+facility links, structured prescription items) are back-filled. CarePlus Pharmacy gets a demo catalogue
+(medicines, surgical items, devices) with prices and stock; products already listed are never
+changed.
 """
 
 import json
@@ -33,8 +35,10 @@ from shared.models import (
     MedicalCenter,
     MedicalRecord,
     Patient,
+    PharmacyProduct,
     PrescriptionItem,
     Staff,
+    StockMovement,
 )
 from shared.pdf_generator import build_prescription_pdf, format_medication_lines
 from shared.symptom_triage import analyze_symptoms
@@ -204,6 +208,29 @@ SAMPLE_MEDICINES = [
 ]
 
 MINOR_DEMO_SYMPTOMS = "High fever, sore throat and ear pain for three days"
+
+# Demo catalogue of CarePlus Pharmacy: prices in paisa (100 paisa = 1 Taka).
+DEMO_PHARMACY_KEY = "careplus"
+DEMO_PHARMACIST = "pharma_rahim"
+DEMO_PRODUCTS = [
+    # name, strength, category, generic, form, unit, manufacturer, price_paisa, stock, reorder
+    ("Napa", "500 mg", "medicine", "Paracetamol", "Tablet", "tablet", "Beximco Pharmaceuticals", 120, 600, 100),
+    ("Ace", "500 mg", "medicine", "Paracetamol", "Tablet", "tablet", "Square Pharmaceuticals", 120, 300, 100),
+    ("Moxacil", "500 mg", "medicine", "Amoxicillin", "Capsule", "capsule", "Square Pharmaceuticals", 600, 210, 42),
+    ("Amoxicillin", "500 mg", "medicine", "Amoxicillin", "Capsule", "capsule", "ACI Limited", 550, 90, 42),
+    ("Seclo", "20 mg", "medicine", "Omeprazole", "Capsule", "capsule", "Square Pharmaceuticals", 600, 150, 30),
+    ("Fexo", "120 mg", "medicine", "Fexofenadine", "Tablet", "tablet", "Square Pharmaceuticals", 900, 100, 20),
+    ("Orsaline-N", None, "medicine", "Oral rehydration salts", "Sachet", "sachet", "SMC Enterprise", 600, 12, 20),
+    ("Tusca Plus", "100 ml", "medicine", "Cough syrup", "Syrup", "bottle", "Beximco Pharmaceuticals", 8500, 0, 5),
+    ("Disposable syringe", "5 ml", "surgical", None, "Syringe", "piece", "JMI Syringes", 800, 400, 50),
+    ("Surgical gloves", "Medium", "surgical", "Latex examination gloves", "Box of 100", "box", "Supermax", 65000, 15, 5),
+    ("Gauze bandage", "4 inch", "surgical", None, "Roll", "roll", "Hospicare", 2500, 80, 20),
+    ("Surgical face mask", "3-ply", "surgical", None, "Box of 50", "box", "Medimask", 25000, 4, 5),
+    ("Absorbent cotton", "100 g", "surgical", None, "Roll", "roll", "Hospicare", 6000, 40, 10),
+    ("Digital thermometer", None, "medical_device", None, "Device", "piece", "Omron", 25000, 10, 3),
+    ("Glucometer test strips", "50 strips", "medical_device", None, "Box", "box", "Accu-Chek", 120000, 6, 2),
+    ("Hand sanitizer", "250 ml", "personal_care", "Ethanol 70%", "Gel", "bottle", "ACI Limited", 18000, 30, 10),
+]
 
 GREEN = "\033[92m"
 RED = "\033[91m"
@@ -407,6 +434,53 @@ def seed_minor_intake(db, minor: Patient, center: MedicalCenter, created: list) 
     created.append(f"pending symptom intake for '{minor.health_id}'")
 
 
+def seed_pharmacy_products(db, pharmacy: MedicalCenter, pharmacist: Staff, created: list) -> None:
+    """Demo catalogue for CarePlus Pharmacy (only products not listed yet are added)."""
+    added = 0
+    for name, strength, category, generic, form, unit, maker, price, stock, reorder in DEMO_PRODUCTS:
+        exists = (
+            db.query(PharmacyProduct.id)
+            .filter(
+                PharmacyProduct.pharmacy_id == pharmacy.id,
+                PharmacyProduct.name == name,
+                PharmacyProduct.strength.is_(None) if strength is None else PharmacyProduct.strength == strength,
+            )
+            .first()
+        )
+        if exists:
+            continue
+        product = PharmacyProduct(
+            pharmacy_id=pharmacy.id,
+            name=name,
+            strength=strength,
+            category=category,
+            generic_name=generic,
+            dosage_form=form,
+            unit=unit,
+            manufacturer=maker,
+            unit_price_paisa=price,
+            stock_quantity=stock,
+            reorder_level=reorder,
+            is_active=True,
+        )
+        db.add(product)
+        db.flush()
+        db.add(
+            StockMovement(
+                product_id=product.id,
+                pharmacy_id=pharmacy.id,
+                staff_id=pharmacist.id if pharmacist is not None else None,
+                reason="opening",
+                change=stock,
+                balance_after=stock,
+                note="Demo opening stock",
+            )
+        )
+        added += 1
+    if added:
+        created.append(f"{added} pharmacy products for '{pharmacy.name}'")
+
+
 def main() -> int:
     _enable_ansi()
     migration_actions = init_db()
@@ -425,6 +499,7 @@ def main() -> int:
         minor = patients[DEMO_MINOR_UID]
         record = seed_sample_prescription(db, adult, accounts["dr_john"], created, updated)
         seed_minor_intake(db, minor, centers["dhaka_central"], created)
+        seed_pharmacy_products(db, centers[DEMO_PHARMACY_KEY], accounts.get(DEMO_PHARMACIST), created)
         db.commit()
 
         chain_ok, chain_errors = is_chain_valid(db)
@@ -457,7 +532,8 @@ def main() -> int:
             if spec.get("center"):
                 details.append(next(c["name"] for c in CENTERS if c["key"] == spec["center"]))
             print(f"  {spec['username']:<18}{spec['password']:<18}{spec['role']:<12}{' | '.join(details)}")
-        print(f"  Doctor self-registration (BMDC): http://127.0.0.1:5000/doctors/register")
+        print("  Doctor self-registration (BMDC): http://127.0.0.1:5000/doctors/register")
+        print("  Pharmacy site (sign in / self-registration): http://127.0.0.1:5000/pharmacy/login")
 
         print(f"\n{BOLD}  Patient Mobile App / REST API  (http://127.0.0.1:8000){RESET}")
         print(f"  {'Login ID':<18}{'Password':<18}{'Type':<24}Patient")

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/clinical_models.dart';
 import '../models/medical_record.dart';
 import '../services/api_service.dart';
+import '../services/live_sync.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'record_detail_screen.dart';
@@ -50,14 +51,28 @@ String _doctorLabel(String? name, String? specialty) {
   return specialty == null ? name : '$name ($specialty)';
 }
 
-/// Shared load / refresh / error state for the three tabs.
-mixin _TabLoader<T extends StatefulWidget> on State<T> {
+/// Shared load / refresh / error state for the three tabs. Live updates ([LiveRefreshMixin])
+/// re-run [fetch] silently: the current content stays on screen and errors are ignored.
+mixin _TabLoader<T extends StatefulWidget> on LiveRefreshMixin<T> {
   bool loading = true;
   bool loadedOnce = false;
   String? error;
 
   /// Fetches the tab's data and stores it with setState; throws [ApiException] on failure.
   Future<void> fetch();
+
+  @override
+  Future<void> reloadSilently() async {
+    // Before the first successful load the visible loader / error state owns the tab.
+    if (!loadedOnce || loading) return;
+    try {
+      await fetch();
+      if (!mounted) return;
+      setState(() => error = null);
+    } on ApiException {
+      // Keep the data already on screen; the next live update or a pull-to-refresh retries.
+    }
+  }
 
   Future<void> reload() async {
     setState(() {
@@ -123,7 +138,7 @@ class _DiagnosticsTab extends StatefulWidget {
 }
 
 class _DiagnosticsTabState extends State<_DiagnosticsTab>
-    with AutomaticKeepAliveClientMixin<_DiagnosticsTab>, _TabLoader<_DiagnosticsTab> {
+    with AutomaticKeepAliveClientMixin<_DiagnosticsTab>, LiveRefreshMixin<_DiagnosticsTab>, _TabLoader<_DiagnosticsTab> {
   List<DiagnosticOrderModel> _orders = const <DiagnosticOrderModel>[];
   List<MedicalCenterModel> _centers = const <MedicalCenterModel>[];
   String? _centersError;
@@ -424,7 +439,7 @@ class _MedicinesTab extends StatefulWidget {
 }
 
 class _MedicinesTabState extends State<_MedicinesTab>
-    with AutomaticKeepAliveClientMixin<_MedicinesTab>, _TabLoader<_MedicinesTab> {
+    with AutomaticKeepAliveClientMixin<_MedicinesTab>, LiveRefreshMixin<_MedicinesTab>, _TabLoader<_MedicinesTab> {
   List<PrescriptionItemModel> _items = const <PrescriptionItemModel>[];
 
   @override
@@ -683,7 +698,7 @@ class _SurgeriesTab extends StatefulWidget {
 }
 
 class _SurgeriesTabState extends State<_SurgeriesTab>
-    with AutomaticKeepAliveClientMixin<_SurgeriesTab>, _TabLoader<_SurgeriesTab> {
+    with AutomaticKeepAliveClientMixin<_SurgeriesTab>, LiveRefreshMixin<_SurgeriesTab>, _TabLoader<_SurgeriesTab> {
   List<SurgeryOrderModel> _surgeries = const <SurgeryOrderModel>[];
 
   @override

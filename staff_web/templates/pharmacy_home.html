@@ -1,0 +1,147 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}{{ pharmacy.name }} - Overview{% endblock %}
+
+{% block content %}
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">My pharmacy</span>
+    <h1 class="page-title">{{ pharmacy.name }}</h1>
+    <p class="page-subtitle">{{ pharmacy.address }}{% if pharmacy.phone %} &middot; {{ pharmacy.phone }}{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <span class="live-pill" title="Figures update automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
+    <a class="btn btn-teal u-press" href="{{ url_for('pharmacy_counter') }}">
+      <i class="fa-solid fa-cash-register me-1" aria-hidden="true"></i>Serve a patient
+    </a>
+  </div>
+</header>
+
+<section class="stat-grid is-six mb-4" aria-label="Shop figures" data-live-region="shop-kpis">
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-green" aria-hidden="true"><i class="fa-solid fa-sack-dollar"></i></span>
+    <div>
+      <div class="stat-value">{{ format_taka(kpis.sales_today_paisa) }}</div>
+      <div class="stat-label">Sales today</div>
+      <div class="stat-hint">{{ kpis.bills_today }} bill{{ '' if kpis.bills_today == 1 else 's' }}</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift{% if kpis.unpaid_bills %} is-alert{% endif %}">
+    <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
+    <div>
+      <div class="stat-value">{{ format_taka(kpis.unpaid_paisa) }}</div>
+      <div class="stat-label">Unpaid</div>
+      <div class="stat-hint"><a href="{{ url_for('pharmacy_bills', status='unpaid') }}">{{ kpis.unpaid_bills }} unpaid bill{{ '' if kpis.unpaid_bills == 1 else 's' }}</a></div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-boxes-stacked"></i></span>
+    <div>
+      <div class="stat-value">{{ kpis.products }}</div>
+      <div class="stat-label">Products</div>
+      <div class="stat-hint"><a href="{{ url_for('pharmacy_inventory') }}">Open inventory</a></div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-cubes"></i></span>
+    <div>
+      <div class="stat-value">{{ '{:,}'.format(kpis.units_in_stock) }}</div>
+      <div class="stat-label">Units in stock</div>
+      <div class="stat-hint">Worth {{ format_taka(kpis.stock_value_paisa) }}</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-arrow-trend-down"></i></span>
+    <div>
+      <div class="stat-value">{{ kpis.low_stock }}</div>
+      <div class="stat-label">Low stock</div>
+      <div class="stat-hint"><a href="{{ url_for('pharmacy_inventory', stock='low') }}">At or below reorder level</a></div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift{% if kpis.out_of_stock %} is-alert{% endif %}">
+    <span class="stat-icon icon-red" aria-hidden="true"><i class="fa-solid fa-ban"></i></span>
+    <div>
+      <div class="stat-value">{{ kpis.out_of_stock }}</div>
+      <div class="stat-label">Out of stock</div>
+      <div class="stat-hint"><a href="{{ url_for('pharmacy_inventory', stock='out') }}">Restock now</a></div>
+    </div>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <section class="section-card u-rise-in h-100" aria-labelledby="recent-bills-title" data-live-region="shop-recent-bills">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="recent-bills-title"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>Latest bills</h2>
+        <div class="section-actions"><a class="btn btn-sm btn-soft" href="{{ url_for('pharmacy_bills') }}">All bills</a></div>
+      </div>
+      <div class="section-card-body">
+        {% if recent_bills %}
+          <div class="table-responsive">
+            <table class="table table-nhrs align-middle mb-0">
+              <thead>
+                <tr><th scope="col">Bill</th><th scope="col">Patient</th><th scope="col">Items</th><th scope="col" class="text-end">Total</th><th scope="col">Status</th></tr>
+              </thead>
+              <tbody>
+                {% for bill in recent_bills %}
+                  <tr>
+                    <td><a class="mono" href="{{ url_for('pharmacy_bill', bill_id=bill.id) }}">{{ bill.bill_number }}</a><div class="small text-secondary">{{ bill.created_at|dt }}</div></td>
+                    <td>{{ bill.patient.full_name }}</td>
+                    <td>{{ bill.item_count }}</td>
+                    <td class="text-end fw-semibold">{{ bill.total_label }}</td>
+                    <td><span class="bill-status-{{ bill.status }}">{{ bill.status_label }}</span></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
+            <h3 class="h6 mb-1">No sales yet</h3>
+            <p class="small mb-0">Bills you create at the counter appear here and in the patient's NHRS app.</p>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    <section class="section-card u-rise-in h-100" aria-labelledby="restock-title" data-live-region="shop-low-stock">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="restock-title"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>Needs restocking</h2>
+      </div>
+      <div class="section-card-body">
+        {% if low_stock_products %}
+          <ul class="list-unstyled mb-0">
+            {% for p in low_stock_products %}
+              <li class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2{% if not loop.last %} border-bottom{% endif %}">
+                <div>
+                  <a class="fw-semibold" href="{{ url_for('pharmacy_product', product_id=p.id) }}">{{ p.display_name }}</a>
+                  <div class="small text-secondary">{{ p.category_label }} &middot; reorder at {{ p.reorder_level }}</div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="stock-badge stock-{{ p.stock_state }}">{{ p.stock_quantity }} {{ p.unit }}{{ '' if p.stock_quantity == 1 else 's' }}</span>
+                  <form method="post" action="{{ url_for('pharmacy_product_stock', product_id=p.id) }}" class="restock-form" data-live-form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="restock">
+                    <input type="hidden" name="next" value="{{ url_for('pharmacy_home') }}">
+                    <label class="visually-hidden" for="home-restock-{{ p.id }}">Units to add to {{ p.display_name }}</label>
+                    <input class="form-control form-control-sm" id="home-restock-{{ p.id }}" name="quantity" type="number" min="1" max="100000" placeholder="+ qty" required>
+                    <button type="submit" class="btn btn-sm btn-teal">Restock</button>
+                  </form>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+            <h3 class="h6 mb-1">Stock looks healthy</h3>
+            <p class="small mb-0">Products at or below their reorder level will be listed here.</p>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

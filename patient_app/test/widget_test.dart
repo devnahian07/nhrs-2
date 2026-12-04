@@ -11,11 +11,13 @@ import 'package:nhrs_patient_app/main.dart';
 import 'package:nhrs_patient_app/models/clinical_models.dart';
 import 'package:nhrs_patient_app/models/medical_record.dart';
 import 'package:nhrs_patient_app/models/patient.dart';
+import 'package:nhrs_patient_app/models/pharmacy_bill.dart';
 import 'package:nhrs_patient_app/screens/home_shell.dart';
 import 'package:nhrs_patient_app/screens/login_screen.dart';
 import 'package:nhrs_patient_app/screens/record_detail_screen.dart';
 import 'package:nhrs_patient_app/screens/register_screen.dart';
 import 'package:nhrs_patient_app/services/api_service.dart';
+import 'package:nhrs_patient_app/services/live_sync.dart';
 
 // ---------------------------------------------------------------------------------------------
 // Fake NHRS patient API (JSON shaped exactly like fastapi_patient_api/schemas.py)
@@ -239,6 +241,69 @@ final List<Map<String, Object?>> _diagnosticOrders = <Map<String, Object?>>[
   },
 ];
 
+Map<String, Object?> _bill({
+  int id = 3,
+  String pharmacy = 'CarePlus Pharmacy',
+  bool paid = false,
+  int subtotalPaisa = 45000,
+  int discountPaisa = 2000,
+}) {
+  String taka(int paisa) => (paisa / 100).toStringAsFixed(2);
+  final total = subtotalPaisa - discountPaisa;
+  return <String, Object?>{
+    'id': id,
+    'bill_number': 'PH2-20261204-0000$id',
+    'pharmacy_id': 4,
+    'pharmacy_name': pharmacy,
+    'pharmacy_address': 'House 4, Road 5, Dhanmondi, Dhaka',
+    'pharmacy_phone': '+8801711000000',
+    'pharmacist_name': 'Rahim Uddin',
+    'subtotal': taka(subtotalPaisa),
+    'discount': taka(discountPaisa),
+    'total': taka(total),
+    'subtotal_paisa': subtotalPaisa,
+    'discount_paisa': discountPaisa,
+    'total_paisa': total,
+    'status': paid ? 'paid' : 'unpaid',
+    'status_label': paid ? 'Paid' : 'Unpaid',
+    'payment_method': paid ? 'mobile_banking' : null,
+    'payment_method_label': paid ? 'Mobile Banking' : null,
+    'note': null,
+    'created_at': '2026-12-04T10:15:00',
+    'paid_at': paid ? '2026-12-04T10:20:00' : null,
+    'items': <Object?>[
+      <String, Object?>{
+        'id': 7,
+        'product_id': 4,
+        'product_name': 'Napa 500 mg',
+        'category': 'medicine',
+        'category_label': 'Medicine',
+        'unit': 'strip',
+        'unit_price': '12.00',
+        'quantity': 3,
+        'line_total': '36.00',
+        'prescription_item_id': 12,
+        'prescribed_medicine': 'Paracetamol',
+        'prescription_record_id': 5,
+      },
+      <String, Object?>{
+        'id': 8,
+        'product_id': 9,
+        'product_name': 'Digital Thermometer',
+        'category': 'medical_device',
+        'category_label': 'Medical Device',
+        'unit': 'piece',
+        'unit_price': '414.00',
+        'quantity': 1,
+        'line_total': '414.00',
+        'prescription_item_id': null,
+        'prescribed_medicine': null,
+        'prescription_record_id': null,
+      },
+    ],
+  };
+}
+
 http.Response _json(Object? body, [int status = 200]) => http.Response.bytes(
       utf8.encode(jsonEncode(body)),
       status,
@@ -251,6 +316,12 @@ class _FakeBackend {
 
   final bool tampered;
   final List<http.Request> requests = <http.Request>[];
+
+  /// Pharmacy bills served by /api/patients/me/bills (newest first); tests mutate it.
+  List<Map<String, Object?>> bills = <Map<String, Object?>>[_bill()];
+
+  /// Change stamp served by /api/patients/me/live; tests change it to simulate server updates.
+  String stamp = '0' * 32;
 
   late final MockClient client = MockClient(_handle);
 
@@ -298,6 +369,10 @@ class _FakeBackend {
         return _json(<Object?>[_medicine]);
       case '/api/patients/me/surgeries':
         return _json(<Object?>[_surgery]);
+      case '/api/patients/me/bills':
+        return _json(bills);
+      case '/api/patients/me/live':
+        return _json(<String, Object?>{'stamp': stamp});
       case '/api/centers':
         final type = request.url.queryParameters['center_type'];
         return _json(_centers.where((center) => type == null || center['center_type'] == type).toList());
@@ -570,6 +645,13 @@ void main() {
       expect(find.text('Urgent'), findsOneWidget);
       expect(find.text('Scheduled'), findsWidgets);
 
+      // Bills tab.
+      await tester.tap(_destination('Bills'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bills-summary')), findsOneWidget);
+      expect(find.byKey(const Key('bill-card-3')), findsOneWidget);
+      expect(liveSync.isRunning, isTrue);
+
       // Profile tab and sign-out.
       await tester.tap(_destination('Profile'));
       await tester.pumpAndSettle();
@@ -584,6 +666,8 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.byType(HomeShell), findsNothing);
       expect(await apiService.getToken(), isNull);
+      expect(liveSync.isRunning, isFalse);
+      expect(liveSync.isPolling, isFalse);
     });
 
     testWidgets('a tampered document shows the red TAMPERED sheet', (tester) async {
@@ -623,6 +707,180 @@ void main() {
       expect(find.byType(HomeShell), findsNothing);
       expect(find.text(ApiService.sessionExpiredMessage), findsOneWidget);
       expect(await apiService.getToken(), isNull);
+    });
+
+    testWidgets('the Bills tab shows a bill, its receipt, and live paid / new-bill updates', (tester) async {
+      _usePhoneViewport(tester);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{'nhrs_access_token': 'test-token-adult'});
+      final backend = _FakeBackend();
+      _installFakeApi(backend);
+      await tester.pumpWidget(const NhrsApp(startLoggedIn: true));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_destination('Bills'));
+      await tester.pumpAndSettle();
+      final card = find.byKey(const Key('bill-card-3'));
+      expect(find.descendant(of: card, matching: find.text('CarePlus Pharmacy')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('PH2-20261204-00003')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('৳430.00')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Unpaid')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining('2 items')), findsOneWidget);
+      final summary = find.byKey(const Key('bills-summary'));
+      expect(find.descendant(of: summary, matching: find.text('৳430.00')), findsOneWidget);
+      expect(find.descendant(of: summary, matching: find.text('1 unpaid')), findsOneWidget);
+      final billsCall = backend.requests.lastWhere((request) => request.url.path == '/api/patients/me/bills');
+      expect(billsCall.headers['Authorization'], 'Bearer test-token-adult');
+
+      // Itemised receipt.
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      final receipt = find.byKey(const Key('bill-receipt'));
+      expect(find.descendant(of: receipt, matching: find.text('Napa 500 mg')), findsOneWidget);
+      expect(find.descendant(of: receipt, matching: find.text('3 strip x ৳12.00')), findsOneWidget);
+      expect(find.descendant(of: receipt, matching: find.text('৳36.00')), findsOneWidget);
+      expect(
+        find.descendant(of: receipt, matching: find.text('Prescribed: Paracetamol (Prescription #5)')),
+        findsOneWidget,
+      );
+      final receiptScroll = find.descendant(of: receipt, matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(
+        find.descendant(of: receipt, matching: find.text('- ৳20.00')),
+        200,
+        scrollable: receiptScroll,
+      );
+      expect(find.descendant(of: receipt, matching: find.text('Subtotal')), findsOneWidget);
+      tester.state<ScrollableState>(receiptScroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
+
+      // The pharmacist marks the bill paid: the open receipt, the list and a SnackBar follow
+      // within one polling interval, with no manual refresh.
+      final recordsCallsBefore =
+          backend.requests.where((request) => request.url.path == '/api/patients/me/records').length;
+      backend.bills = <Map<String, Object?>>[_bill(paid: true)];
+      backend.stamp = '1' * 32;
+      await tester.pump(LiveSync.defaultInterval);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: receipt, matching: find.textContaining('Paid by Mobile Banking')), findsOneWidget);
+      expect(find.text('Bill PH2-20261204-00003 paid: ৳430.00'), findsOneWidget);
+      // Other tabs refreshed silently too.
+      expect(
+        backend.requests.where((request) => request.url.path == '/api/patients/me/records').length,
+        greaterThan(recordsCallsBefore),
+      );
+      Navigator.of(tester.element(receipt)).pop();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: card, matching: find.text('Paid')), findsOneWidget);
+      expect(find.descendant(of: summary, matching: find.text('All paid')), findsOneWidget);
+
+      // A new bill arrives.
+      backend.bills = <Map<String, Object?>>[
+        _bill(id: 4, pharmacy: 'Lazz Pharma', subtotalPaisa: 12000, discountPaisa: 0),
+        _bill(paid: true),
+      ];
+      backend.stamp = '2' * 32;
+      await tester.pump(LiveSync.defaultInterval);
+      await tester.pumpAndSettle();
+      expect(find.text('New bill from Lazz Pharma: ৳120.00'), findsOneWidget);
+      expect(find.byKey(const Key('bill-card-4')), findsOneWidget);
+
+      // An unchanged stamp does not trigger another refetch.
+      final billCalls = backend.requests.where((request) => request.url.path == '/api/patients/me/bills').length;
+      await tester.pump(LiveSync.defaultInterval);
+      await tester.pumpAndSettle();
+      expect(backend.requests.where((request) => request.url.path == '/api/patients/me/bills').length, billCalls);
+    });
+
+    testWidgets('the Bills tab shows its empty state', (tester) async {
+      _usePhoneViewport(tester);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{'nhrs_access_token': 'test-token-adult'});
+      _installFakeApi(_FakeBackend()..bills = <Map<String, Object?>>[]);
+      await tester.pumpWidget(const NhrsApp(startLoggedIn: true));
+      await tester.pumpAndSettle();
+      await tester.tap(_destination('Bills'));
+      await tester.pumpAndSettle();
+      expect(find.text('No pharmacy bills yet'), findsOneWidget);
+      expect(find.text('When a pharmacy hands you medicines, the bill appears here automatically.'), findsOneWidget);
+    });
+  });
+
+  group('LiveSync', () {
+    test('notifies only when the stamp changes, swallows errors and stops after logout', () async {
+      final responses = <Object>['a', 'a', 'b', const ApiException(null, 'offline'), 'b', 'c'];
+      var calls = 0;
+      final sync = LiveSync(
+        interval: const Duration(hours: 1),
+        observeLifecycle: false,
+        fetchStamp: () async {
+          final next = responses[calls++];
+          if (next is ApiException) throw next;
+          return next as String;
+        },
+      );
+      var notifications = 0;
+      sync.addListener(() => notifications++);
+
+      await sync.start(); // 'a' is the baseline.
+      expect(sync.isRunning, isTrue);
+      expect(sync.lastStamp, 'a');
+      expect(notifications, 0);
+      expect(await sync.checkNow(), isFalse); // 'a' again.
+      expect(await sync.checkNow(), isTrue); // 'b'.
+      expect(sync.value, 1);
+      expect(await sync.checkNow(), isFalse); // network error, swallowed.
+      expect(await sync.checkNow(), isFalse); // still 'b'.
+      expect(notifications, 1);
+
+      sync.stop();
+      expect(sync.isRunning, isFalse);
+      expect(sync.isPolling, isFalse);
+      expect(sync.lastStamp, isNull);
+      expect(await sync.checkNow(), isFalse);
+      expect(calls, 5, reason: 'no request is made after stop()');
+      expect(sync.value, 1);
+      sync.dispose();
+    });
+
+    test('a rejected session (401) stops polling', () async {
+      final sync = LiveSync(
+        interval: const Duration(hours: 1),
+        observeLifecycle: false,
+        fetchStamp: () async => throw const ApiException(401, ApiService.sessionExpiredMessage),
+      );
+      await sync.start();
+      expect(sync.isRunning, isFalse);
+      expect(sync.isPolling, isFalse);
+      sync.dispose();
+    });
+
+    testWidgets('polls on its interval, pauses in the background and polls at once on resume', (tester) async {
+      var calls = 0;
+      final sync = LiveSync(fetchStamp: () async => 'stamp-${calls++ < 2 ? 0 : 1}');
+      var notifications = 0;
+      sync.addListener(() => notifications++);
+
+      await sync.start();
+      expect(calls, 1);
+      await tester.pump(LiveSync.defaultInterval);
+      expect(calls, 2);
+      expect(notifications, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      expect(sync.isPolling, isFalse);
+      await tester.pump(LiveSync.defaultInterval * 3);
+      expect(calls, 2, reason: 'no polling in the background');
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(calls, 3, reason: 'resuming polls immediately');
+      expect(notifications, 1);
+      expect(sync.isPolling, isTrue);
+
+      sync.dispose();
+      expect(sync.isPolling, isFalse);
     });
   });
 
@@ -871,6 +1129,33 @@ void main() {
       expect(api.authorizationHeaders('abc'), <String, String>{'Authorization': 'Bearer abc'});
     });
 
+    test('getBills and getLiveStamp send the bearer token and parse the responses', () async {
+      FlutterSecureStorage.setMockInitialValues(<String, String>{'nhrs_access_token': 'test-token-adult'});
+      final backend = _FakeBackend()..stamp = 'f' * 32;
+      final api = ApiService(client: backend.client, baseUrl: _testBaseUrl);
+
+      final bills = await api.getBills();
+      final stamp = await api.getLiveStamp();
+
+      expect(backend.requests.map((request) => request.url.path), <String>[
+        '/api/patients/me/bills',
+        '/api/patients/me/live',
+      ]);
+      for (final request in backend.requests) {
+        expect(request.method, 'GET');
+        expect(request.headers['Authorization'], 'Bearer test-token-adult');
+      }
+      expect(bills.single.billNumber, 'PH2-20261204-00003');
+      expect(bills.single.totalPaisa, 43000);
+      expect(stamp, 'f' * 32);
+
+      final blankStamp = ApiService(
+        client: MockClient((request) async => _json(<String, Object?>{'stamp': ''})),
+        baseUrl: _testBaseUrl,
+      );
+      await expectLater(blankStamp.getLiveStamp(), throwsA(isA<ApiException>()));
+    });
+
     test('expired JWTs are detected from their exp claim', () {
       String jwt(int exp) {
         final header = base64Url.encode(utf8.encode('{"alg":"HS256","typ":"JWT"}')).replaceAll('=', '');
@@ -956,6 +1241,77 @@ void main() {
       expect(triage.appointment.progressStep, 0);
       expect(triage.fallbackUsed, isFalse);
       expect(triage.doctors.single.initials, 'JD');
+    });
+
+    test('pharmacy bills parse amounts, items and naive UTC timestamps', () {
+      final bill = PharmacyBill.fromJson(_bill(paid: true));
+      expect(bill.id, 3);
+      expect(bill.pharmacyName, 'CarePlus Pharmacy');
+      expect(bill.pharmacistName, 'Rahim Uddin');
+      expect(bill.subtotalPaisa, 45000);
+      expect(bill.discountPaisa, 2000);
+      expect(bill.totalPaisa, 43000);
+      expect(bill.totalLabel, '৳430.00');
+      expect(bill.isPaid, isTrue);
+      expect(bill.statusLabel, 'Paid');
+      expect(bill.paymentMethodLabel, 'Mobile Banking');
+      expect(bill.createdAt?.toUtc(), DateTime.utc(2026, 12, 4, 10, 15));
+      expect(bill.paidAt?.toUtc(), DateTime.utc(2026, 12, 4, 10, 20));
+      expect(bill.itemCountLabel, '2 items');
+      final napa = bill.items.first;
+      expect(napa.unitPricePaisa, 1200);
+      expect(napa.lineTotalPaisa, 3600);
+      expect(napa.quantityLabel, '3 strip x ৳12.00');
+      expect(napa.prescribedMedicine, 'Paracetamol');
+      expect(napa.prescriptionRecordId, 5);
+      expect(napa.isPrescribed, isTrue);
+      expect(bill.items.last.isPrescribed, isFalse);
+      expect(bill.items.last.categoryLabel, 'Medical Device');
+    });
+
+    test('pharmacy bills tolerate missing optional keys and decimal-only amounts', () {
+      final bill = PharmacyBill.fromJson(<String, dynamic>{
+        'id': '9',
+        'total': '1,250.5',
+        'payment_method': 'cash',
+        'items': <Object?>[
+          <String, Object?>{'id': 1, 'product_name': 'Bandage', 'category': 'surgical', 'unit_price': '20', 'quantity': 2},
+          'not an item',
+        ],
+      });
+      expect(bill.id, 9);
+      expect(bill.billNumber, 'Bill #9');
+      expect(bill.pharmacyName, 'Pharmacy');
+      expect(bill.pharmacyAddress, isNull);
+      expect(bill.pharmacyPhone, isNull);
+      expect(bill.pharmacistName, isNull);
+      expect(bill.status, 'unpaid');
+      expect(bill.statusLabel, 'Unpaid');
+      expect(bill.isPaid, isFalse);
+      expect(bill.paymentMethodLabel, 'Cash');
+      expect(bill.createdAt, isNull);
+      expect(bill.paidAt, isNull);
+      expect(bill.note, isNull);
+      expect(bill.totalPaisa, 125050);
+      expect(bill.totalLabel, '৳1,250.50');
+      expect(bill.discountPaisa, 0);
+      expect(bill.hasDiscount, isFalse);
+      expect(bill.items.single.categoryLabel, 'Surgical');
+      expect(bill.items.single.lineTotalPaisa, 4000);
+      expect(bill.items.single.quantityLabel, '2 x ৳20.00');
+      expect(bill.subtotalPaisa, 4000, reason: 'falls back to the sum of the item lines');
+      expect(bill.items.single.prescribedMedicine, isNull);
+
+      final empty = PharmacyBill.fromJson(<String, dynamic>{});
+      expect(empty.items, isEmpty);
+      expect(empty.totalPaisa, 0);
+      expect(empty.itemCountLabel, '0 items');
+
+      expect(parseTakaToPaisa('0.29'), 29);
+      expect(parseTakaToPaisa('12.345'), 1235);
+      expect(parseTakaToPaisa('abc'), isNull);
+      expect(parseTakaToPaisa(null), isNull);
+      expect(formatTaka(-2000), '-৳20.00');
     });
 
     test('age calculation matches the server rule (UTC calendar date)', () {

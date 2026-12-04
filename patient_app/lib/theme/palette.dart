@@ -154,6 +154,13 @@ class StatusTone {
     }
   }
 
+  /// Pharmacy bill: paid (green) / unpaid (amber).
+  static StatusTone bill(bool isPaid) {
+    return isPaid
+        ? const StatusTone(Palette.verifiedContainer, Palette.verified, Icons.check_circle_outline)
+        : const StatusTone(Palette.warningContainer, Palette.warning, Icons.schedule_rounded);
+  }
+
   static StatusTone dispensed(bool isDispensed) {
     return isDispensed
         ? const StatusTone(Palette.verifiedContainer, Palette.verified, Icons.check_circle_outline)

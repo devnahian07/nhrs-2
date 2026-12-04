@@ -1,0 +1,176 @@
+{% extends "pharmacy_base.html" %}
+
+{% block title %}Inventory - {{ pharmacy.name }}{% endblock %}
+
+{% block content %}
+{% set here = request.path ~ ('?' ~ request.query_string.decode('utf-8') if request.query_string else '') %}
+{% macro filter_url(cat=category, st=stock) -%}
+  {{ url_for('pharmacy_inventory', q=q or None, category=cat or None, stock=st or None, show='inactive' if show_inactive else None) }}
+{%- endmacro %}
+
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">{{ pharmacy.name }}</span>
+    <h1 class="page-title">Inventory &amp; prices</h1>
+    <p class="page-subtitle">Your own catalogue: medicines, surgical items, devices and more. Each item carries its selling price and live stock.</p>
+  </div>
+  <div class="page-actions">
+    <span class="live-pill" title="Stock updates automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
+    <a class="btn btn-teal u-press" href="#new-product" data-open-details="new-product">
+      <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add product
+    </a>
+  </div>
+</header>
+
+<div data-live-region="inventory-new">
+  <details class="section-card mb-4" id="new-product"{% if open_form %} open{% endif %}>
+    <summary class="section-card-header">
+      <span class="section-card-title"><i class="fa-solid fa-box-open" aria-hidden="true"></i>Add a product to your catalogue</span>
+    </summary>
+    <div class="section-card-body">
+      <form method="post" action="{{ url_for('pharmacy_product_create') }}" data-live-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label" for="np-name">Product name <span class="required-mark">*</span></label>
+            <input class="form-control" id="np-name" name="name" value="{{ form.name }}" maxlength="150" placeholder="Napa" required>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label" for="np-strength">Strength</label>
+            <input class="form-control" id="np-strength" name="strength" value="{{ form.strength }}" maxlength="60" placeholder="500 mg">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-category">Category <span class="required-mark">*</span></label>
+            <select class="form-select" id="np-category" name="category">
+              {% for key, label in categories.items() %}
+                <option value="{{ key }}"{% if form.category == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-generic">Generic name</label>
+            <input class="form-control" id="np-generic" name="generic_name" value="{{ form.generic_name }}" maxlength="150" placeholder="Paracetamol">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-form">Form</label>
+            <input class="form-control" id="np-form" name="dosage_form" value="{{ form.dosage_form }}" maxlength="60" placeholder="Tablet / Syrup / Box">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-manufacturer">Manufacturer</label>
+            <input class="form-control" id="np-manufacturer" name="manufacturer" value="{{ form.manufacturer }}" maxlength="120">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-sku">SKU / barcode</label>
+            <input class="form-control" id="np-sku" name="sku" value="{{ form.sku }}" maxlength="60">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="np-unit">Sold per</label>
+            <input class="form-control" id="np-unit" name="unit" value="{{ form.unit }}" maxlength="40" placeholder="tablet / strip / piece">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="np-price">Selling price per unit (&#2547;) <span class="required-mark">*</span></label>
+            <input class="form-control" id="np-price" name="unit_price" value="{{ form.unit_price }}" inputmode="decimal" placeholder="12.50" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="np-stock">Opening stock</label>
+            <input class="form-control" id="np-stock" name="stock_quantity" value="{{ form.stock_quantity }}" type="number" min="0" max="100000">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="np-reorder">Reorder level</label>
+            <input class="form-control" id="np-reorder" name="reorder_level" value="{{ form.reorder_level }}" type="number" min="0" max="100000">
+            <div class="form-help">You are warned when stock falls to this level.</div>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+          <button type="submit" class="btn btn-teal u-press"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add to catalogue</button>
+        </div>
+      </form>
+    </div>
+  </details>
+</div>
+
+<section class="section-card mb-4">
+  <div class="section-card-body d-flex flex-column gap-3">
+    <form method="get" action="{{ url_for('pharmacy_inventory') }}" class="d-flex flex-wrap gap-2" role="search">
+      {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+      {% if show_inactive %}<input type="hidden" name="show" value="inactive">{% endif %}
+      <label class="visually-hidden" for="inv-q">Search the catalogue</label>
+      <input class="form-control flex-grow-1" style="max-width: 26rem" id="inv-q" name="q" value="{{ q }}" maxlength="80" placeholder="Search name, generic, manufacturer or SKU">
+      <select class="form-select w-auto" name="stock" aria-label="Stock filter">
+        <option value="">All stock levels</option>
+        <option value="low"{% if stock == 'low' %} selected{% endif %}>Low stock</option>
+        <option value="out"{% if stock == 'out' %} selected{% endif %}>Out of stock</option>
+      </select>
+      <button type="submit" class="btn btn-navy"><i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>Search</button>
+      {% if q or stock %}<a class="btn btn-soft" href="{{ url_for('pharmacy_inventory', category=category or None, show='inactive' if show_inactive else None) }}">Clear</a>{% endif %}
+      <a class="btn btn-soft ms-auto" href="{{ url_for('pharmacy_inventory') if show_inactive else url_for('pharmacy_inventory', show='inactive') }}">
+        <i class="fa-solid {{ 'fa-eye' if show_inactive else 'fa-eye-slash' }} me-1" aria-hidden="true"></i>{{ 'Show active products' if show_inactive else 'Discontinued products' }}
+      </a>
+    </form>
+    <nav class="category-chips" aria-label="Categories" data-live-region="inventory-chips">
+      <a class="category-chip{% if not category %} is-active{% endif %}" href="{{ filter_url(cat='') }}">All <span class="opacity-75">{{ total_active }}</span></a>
+      {% for key, label in categories.items() %}
+        <a class="category-chip{% if category == key %} is-active{% endif %}" href="{{ filter_url(cat=key) }}">
+          <i class="fa-solid {{ product_category_icons.get(key, 'fa-box') }}" aria-hidden="true"></i>{{ label }} <span class="opacity-75">{{ category_counts.get(key, 0) }}</span>
+        </a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
+
+<div data-live-region="inventory-grid">
+  {% if products %}
+    <p class="small text-secondary">{{ products|length }} product{{ '' if products|length == 1 else 's' }}{% if show_inactive %} discontinued{% endif %}.</p>
+    <div class="product-grid">
+      {% for p in products %}
+        <article class="product-card{% if p.is_out_of_stock %} is-out{% endif %}{% if not p.is_active %} is-inactive{% endif %}" id="product-{{ p.id }}">
+          <div class="product-top">
+            <span class="product-icon" aria-hidden="true"><i class="fa-solid {{ p.category_icon }}"></i></span>
+            <span class="stock-badge stock-{{ p.stock_state }}">
+              {%- if p.is_out_of_stock -%}Out of stock{%- else -%}{{ p.stock_quantity }} in stock{%- endif -%}
+            </span>
+          </div>
+          <div>
+            <h2 class="product-name"><a href="{{ url_for('pharmacy_product', product_id=p.id) }}">{{ p.display_name }}</a></h2>
+            <div class="product-meta">
+              {{ p.category_label }}{% if p.generic_name %} &middot; {{ p.generic_name }}{% endif %}{% if p.dosage_form %} &middot; {{ p.dosage_form }}{% endif %}
+            </div>
+            {% if p.manufacturer %}<div class="product-meta">{{ p.manufacturer }}</div>{% endif %}
+          </div>
+          <span class="price-tag">{{ p.price_label }} <span class="price-unit">/ {{ p.unit }}</span></span>
+          <div class="product-actions">
+            {% if p.is_active %}
+              <form method="post" action="{{ url_for('pharmacy_product_stock', product_id=p.id) }}" class="restock-form" data-live-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="restock">
+                <input type="hidden" name="next" value="{{ here }}">
+                <label class="visually-hidden" for="restock-{{ p.id }}">Units to add to {{ p.display_name }}</label>
+                <input class="form-control form-control-sm" id="restock-{{ p.id }}" name="quantity" type="number" min="1" max="100000" placeholder="+ qty" required>
+                <button type="submit" class="btn btn-sm btn-teal"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Restock</button>
+              </form>
+            {% endif %}
+            <a class="btn btn-sm btn-soft" href="{{ url_for('pharmacy_product', product_id=p.id) }}"><i class="fa-solid fa-pen me-1" aria-hidden="true"></i>Edit &amp; history</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-boxes-stacked"></i></span>
+      <h3 class="h6 mb-1">{% if q or category or stock %}No products match these filters{% elif show_inactive %}No discontinued products{% else %}Your catalogue is empty{% endif %}</h3>
+      <p class="small mb-0">{% if q or category or stock or show_inactive %}Try another search or category.{% else %}Use "Add product" to list your first medicine or surgical item with its price.{% endif %}</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("click", function (event) {
+    var trigger = event.target.closest("[data-open-details]");
+    if (!trigger) { return; }
+    var panel = document.getElementById(trigger.getAttribute("data-open-details"));
+    if (panel) { panel.open = true; }
+  });
+</script>
+{% endblock %}

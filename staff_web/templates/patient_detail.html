@@ -116,6 +116,7 @@
 {% endblock %}
 
 {% block content %}
+{% from "_patient_history.html" import render_history %}
 {% set chart_url = url_for('patient_detail', health_id=patient.health_id) %}
 {% set name_words = (patient.full_name or '').split() %}
 {% set initials = ((name_words[0][:1] if name_words else '') ~ (name_words[1][:1] if name_words|length > 1 else ''))|upper %}
@@ -207,11 +208,12 @@
   </dl>
 </section>
 
+{% if can_prescribe or can_upload %}
 <div class="chart-toolbar">
   <div class="page-actions">
     {% if can_prescribe %}
-      <a class="btn btn-teal u-press" href="{{ url_for('new_prescription', health_id=patient.health_id) }}">
-        <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>New Prescription
+      <a class="btn btn-teal u-press" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=active_visit.id if active_visit else None) }}">
+        <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>{{ 'Write Prescription for this Visit' if active_visit else 'New Prescription' }}
       </a>
     {% endif %}
     {% if can_upload %}
@@ -219,21 +221,12 @@
         <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload Report
       </a>
     {% endif %}
-    {% if can_order %}
-      <a class="btn btn-outline-teal" href="#order-test-form" data-open-details="order-test-form">
-        <i class="fa-solid fa-vial me-1" aria-hidden="true"></i>Order Diagnostic Test
-      </a>
-      <a class="btn btn-outline-teal" href="#surgery-form" data-open-details="surgery-form">
-        <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Recommend Surgery
-      </a>
-    {% endif %}
   </div>
-  <a class="btn btn-outline-secondary u-press" href="{{ url_for('dashboard') }}">
-    <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to dashboard
-  </a>
+  <span class="live-pill" title="This chart updates automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
 </div>
+{% endif %}
 
-<div class="stat-grid u-stagger" role="group" aria-label="Chart summary">
+<div class="stat-grid u-stagger" role="group" aria-label="Chart summary" data-live-region="chart-stats">
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-violet" aria-hidden="true"><i class="fa-solid fa-stethoscope"></i></span>
     <div>
@@ -280,9 +273,10 @@
   </div>
 </div>
 
-<nav aria-label="Chart sections">
+<nav aria-label="Chart sections" data-live-region="chart-nav">
   <ul class="chart-nav">
     <li><a href="#section-1"><span class="num">1</span>Demographics</a></li>
+    <li><a href="#past-history"><span class="num"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span>Past history <span class="count">({{ history.events|length }})</span></a></li>
     <li><a href="#section-2"><span class="num">2</span>Appointments <span class="count">({{ appointments|length }})</span></a></li>
     <li><a href="#section-3"><span class="num">3</span>Diagnostic orders <span class="count">({{ diagnostic_orders|length }})</span></a></li>
     <li><a href="#section-4"><span class="num">4</span>Records &amp; images <span class="count">({{ records|length }})</span></a></li>
@@ -291,6 +285,7 @@
   </ul>
 </nav>
 
+<div data-live-region="visit-callout">
 {% if current_role == 'doctor' and my_active_appointments %}
   {% set visit = my_active_appointments[0] %}
   <div class="visit-callout u-rise-in" role="region" aria-label="Your active visit">
@@ -304,19 +299,33 @@
         {{ my_active_appointments|length }} active appointment{{ '' if my_active_appointments|length == 1 else 's' }} with you &middot; reported {{ visit.created_at|dt }}
       </div>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-      <a class="btn btn-sm btn-outline-teal" href="#appt-{{ visit.id }}"><i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>View symptoms</a>
-      {% if can_prescribe %}
-        <a class="btn btn-sm btn-teal" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=visit.id) }}">
-          <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescribe for this visit
-        </a>
-      {% endif %}
+    <div class="visit-symptoms small">
+      <i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i><strong>Reported:</strong> {{ visit.symptoms|truncate(160, true) }}
     </div>
   </div>
 {% endif %}
+</div>
+
+{# ------------------------------------------------------------------ Past history (loaded for every consultation) #}
+<section class="section-card u-rise-in history-card" id="past-history" aria-labelledby="past-history-title" data-live-region="past-history">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="past-history-title">
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past History
+    </h2>
+    <div class="section-actions">
+      {% if history.doctors_seen %}
+        <span class="badge-soft" title="{{ history.doctors_seen|join(', ') }}"><i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ history.doctors_seen|length }} doctor{{ '' if history.doctors_seen|length == 1 else 's' }} seen</span>
+      {% endif %}
+      <span class="badge-soft">{{ history.events|length }} entr{{ 'y' if history.events|length == 1 else 'ies' }}</span>
+    </div>
+  </div>
+  <div class="section-card-body">
+    {{ render_history(history) }}
+  </div>
+</section>
 
 {# ------------------------------------------------------------------ 2. Appointments & reported symptoms #}
-<section class="section-card u-rise-in" id="section-2" aria-labelledby="section-2-title">
+<section class="section-card u-rise-in" id="section-2" aria-labelledby="section-2-title" data-live-region="section-2">
   <div class="section-card-header">
     <h2 class="section-card-title" id="section-2-title"><span class="section-number">2</span>Appointments &amp; Reported Symptoms</h2>
     <div class="section-actions">
@@ -388,11 +397,10 @@
               {% endif %}
             </dl>
 
-            {% set can_prescribe_here = can_prescribe and a.status in ('assigned', 'in_consultation') and (current_role == 'admin' or a.doctor_id == current_staff.id) %}
-            {% if perms.get('can_start') or perms.get('can_complete') or can_prescribe_here or (can_order and a.status != 'completed') %}
+            {% if perms.get('can_start') or perms.get('can_complete') %}
               <div class="queue-actions">
                 {% if perms.get('can_start') %}
-                  <form method="post" action="{{ url_for('start_consultation', appointment_id=a.id) }}" class="inline-form" data-submit-once>
+                  <form method="post" action="{{ url_for('start_consultation', appointment_id=a.id) }}" class="inline-form" data-live-form>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
                     <button type="submit" class="btn btn-sm btn-teal">
@@ -400,18 +408,8 @@
                     </button>
                   </form>
                 {% endif %}
-                {% if can_prescribe_here %}
-                  <a class="btn btn-sm btn-navy" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=a.id) }}">
-                    <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescribe
-                  </a>
-                {% endif %}
-                {% if can_order and a.status != 'completed' %}
-                  <a class="btn btn-sm btn-outline-teal" href="#order-test-form" data-open-details="order-test-form" data-order-appointment="{{ a.id }}">
-                    <i class="fa-solid fa-vial me-1" aria-hidden="true"></i>Order test
-                  </a>
-                {% endif %}
                 {% if perms.get('can_complete') %}
-                  <form method="post" action="{{ url_for('complete_appointment', appointment_id=a.id) }}" class="inline-form" data-submit-once
+                  <form method="post" action="{{ url_for('complete_appointment', appointment_id=a.id) }}" class="inline-form" data-live-form
                         data-confirm="Mark appointment #{{ a.id }} for {{ patient.full_name }} as completed?">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
@@ -426,7 +424,7 @@
             {% if perms.get('can_assign') %}
               <div class="appt-assign">
                 {% if assignable_doctors %}
-                  <form method="post" action="{{ url_for('assign_appointment', appointment_id=a.id) }}" class="assign-form" data-submit-once>
+                  <form method="post" action="{{ url_for('assign_appointment', appointment_id=a.id) }}" class="assign-form" data-live-form>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
                     <label class="visually-hidden" for="assign-doctor-{{ a.id }}">Doctor for appointment #{{ a.id }}</label>
@@ -471,7 +469,7 @@
 </section>
 
 {# ------------------------------------------------------------------ 3. Diagnostic orders #}
-<section class="section-card u-rise-in" id="section-3" aria-labelledby="section-3-title">
+<section class="section-card u-rise-in" id="section-3" aria-labelledby="section-3-title" data-live-region="section-3">
   <div class="section-card-header">
     <h2 class="section-card-title" id="section-3-title"><span class="section-number">3</span>Diagnostic Orders</h2>
     <div class="section-actions">
@@ -483,7 +481,7 @@
     {% if can_order %}
       <details class="chart-form" id="order-test-form"{% if open_form == 'order' %} open data-scroll-on-load{% endif %}>
         <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-vial" aria-hidden="true"></i>Order Diagnostic Test</summary>
-        <form method="post" action="{{ url_for('order_diagnosis', health_id=patient.health_id) }}" class="chart-form-body" data-submit-once>
+        <form method="post" action="{{ url_for('order_diagnosis', health_id=patient.health_id) }}" class="chart-form-body" data-live-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="row g-3">
             <div class="col-md-7">
@@ -601,7 +599,7 @@
 </section>
 
 {# ------------------------------------------------------------------ 4. Medical records & diagnostic images #}
-<section class="section-card u-rise-in" id="section-4" aria-labelledby="section-4-title">
+<section class="section-card u-rise-in" id="section-4" aria-labelledby="section-4-title" data-live-region="section-4">
   <div class="section-card-header">
     <h2 class="section-card-title" id="section-4-title"><span class="section-number">4</span>Medical Records &amp; Diagnostic Images</h2>
     <div class="section-actions">
@@ -610,11 +608,6 @@
       {% endif %}
       {% if integrity_summary.tampered %}
         <span class="badge-tampered"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>{{ integrity_summary.tampered }} failed verification</span>
-      {% endif %}
-      {% if can_upload %}
-        <a class="btn btn-sm btn-navy" href="{{ url_for('upload_image', health_id=patient.health_id) }}">
-          <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload Report
-        </a>
       {% endif %}
     </div>
   </div>
@@ -731,17 +724,12 @@
 </section>
 
 {# ------------------------------------------------------------------ 5. Prescribed medicines #}
-<section class="section-card u-rise-in" id="section-5" aria-labelledby="section-5-title">
+<section class="section-card u-rise-in" id="section-5" aria-labelledby="section-5-title" data-live-region="section-5">
   <div class="section-card-header">
     <h2 class="section-card-title" id="section-5-title"><span class="section-number">5</span>Prescribed Medicines</h2>
     <div class="section-actions">
       <span class="badge-dispensed">{{ dispensed_medicines }} dispensed</span>
       <span class="badge-undispensed">{{ pending_medicines }} awaiting</span>
-      {% if can_prescribe %}
-        <a class="btn btn-sm btn-teal" href="{{ url_for('new_prescription', health_id=patient.health_id) }}">
-          <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>New Prescription
-        </a>
-      {% endif %}
     </div>
   </div>
   <div class="section-card-body">
@@ -826,7 +814,7 @@
 </section>
 
 {# ------------------------------------------------------------------ 6. Recommended surgeries #}
-<section class="section-card u-rise-in" id="section-6" aria-labelledby="section-6-title">
+<section class="section-card u-rise-in" id="section-6" aria-labelledby="section-6-title" data-live-region="section-6">
   <div class="section-card-header">
     <h2 class="section-card-title" id="section-6-title"><span class="section-number">6</span>Recommended Surgeries</h2>
     <div class="section-actions">
@@ -837,7 +825,7 @@
     {% if can_order %}
       <details class="chart-form" id="surgery-form"{% if open_form == 'surgery' %} open data-scroll-on-load{% endif %}>
         <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i>Recommend Surgery</summary>
-        <form method="post" action="{{ url_for('order_surgery', health_id=patient.health_id) }}" class="chart-form-body" data-submit-once>
+        <form method="post" action="{{ url_for('order_surgery', health_id=patient.health_id) }}" class="chart-form-body" data-live-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="row g-3">
             <div class="col-md-6">
@@ -970,18 +958,20 @@
       }
     }
 
-    document.querySelectorAll("[data-open-details]").forEach(function (link) {
-      link.addEventListener("click", function (event) {
-        var id = link.getAttribute("data-open-details");
-        if (!document.getElementById(id)) {
-          return;
-        }
-        event.preventDefault();
-        openDetails(id, link.getAttribute("data-order-appointment"));
-        if (window.history && window.history.replaceState) {
-          window.history.replaceState(null, "", "#" + id);
-        }
-      });
+    document.addEventListener("click", function (event) {
+      var link = event.target.closest ? event.target.closest("[data-open-details]") : null;
+      if (!link) {
+        return;
+      }
+      var id = link.getAttribute("data-open-details");
+      if (!document.getElementById(id)) {
+        return;
+      }
+      event.preventDefault();
+      openDetails(id, link.getAttribute("data-order-appointment"));
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "#" + id);
+      }
     });
 
     function openFromHash() {
@@ -998,25 +988,33 @@
       invalidForm.scrollIntoView({ block: "start" });
     }
 
-    /* Record filter: all / diagnostic reports & images / prescriptions. */
-    var filterGroup = document.querySelector("[data-record-filters]");
-    if (filterGroup) {
+    /* Record filter: all / diagnostic reports & images / prescriptions (kept across live updates). */
+    var recordFilter = "all";
+    function applyRecordFilter() {
+      var filterGroup = document.querySelector("[data-record-filters]");
+      if (!filterGroup) {
+        return;
+      }
       filterGroup.hidden = false;
-      var filterButtons = filterGroup.querySelectorAll("[data-record-filter]");
-      filterButtons.forEach(function (button) {
-        button.addEventListener("click", function () {
-          var kind = button.getAttribute("data-record-filter");
-          filterButtons.forEach(function (other) {
-            var active = other === button;
-            other.classList.toggle("active", active);
-            other.setAttribute("aria-pressed", active ? "true" : "false");
-          });
-          document.querySelectorAll("[data-record-kind]").forEach(function (item) {
-            item.hidden = kind !== "all" && item.getAttribute("data-record-kind") !== kind;
-          });
-        });
+      filterGroup.querySelectorAll("[data-record-filter]").forEach(function (other) {
+        var active = other.getAttribute("data-record-filter") === recordFilter;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      document.querySelectorAll("[data-record-kind]").forEach(function (item) {
+        item.hidden = recordFilter !== "all" && item.getAttribute("data-record-kind") !== recordFilter;
       });
     }
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest("[data-record-filter]") : null;
+      if (!button) {
+        return;
+      }
+      recordFilter = button.getAttribute("data-record-filter");
+      applyRecordFilter();
+    });
+    document.addEventListener("nhrs:region-updated", applyRecordFilter);
+    applyRecordFilter();
 
     /* Live blockchain verification: fetch the JSON verify_record() result and show it in a modal. */
     var STATUS_CLASS = { good: "verified", bad: "tamp" + "ered" };
@@ -1139,8 +1137,12 @@
       }
     }
 
-    document.querySelectorAll("[data-verify-url]").forEach(function (link) {
-      link.addEventListener("click", function (event) {
+    document.addEventListener("click", function (event) {
+      var link = event.target.closest ? event.target.closest("[data-verify-url]") : null;
+      if (!link) {
+        return;
+      }
+      (function () {
         if (!window.fetch || !(window.bootstrap && window.bootstrap.Modal)) {
           return;
         }
@@ -1173,7 +1175,7 @@
             link.removeAttribute("aria-busy");
             link.classList.remove("is-submitting");
           });
-      });
+      })();
     });
   })();
 </script>

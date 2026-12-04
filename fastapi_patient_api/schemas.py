@@ -298,3 +298,53 @@ class DiagnosticOrderResponse(BaseModel):
     result_record_id: Optional[int] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
+
+
+# --------------------------------------------------------------------------- pharmacy bills & live updates
+
+
+class PharmacyBillItemResponse(BaseModel):
+    id: int
+    product_id: Optional[int] = None
+    product_name: str
+    category: str
+    category_label: str
+    unit: str
+    unit_price: str
+    quantity: int
+    line_total: str
+    prescription_item_id: Optional[int] = None
+    prescribed_medicine: Optional[str] = None
+    prescription_record_id: Optional[int] = None
+
+
+class PharmacyBillResponse(BaseModel):
+    """A pharmacy sale: amounts are decimal Taka strings ("123.50"); *_paisa are the exact integers."""
+
+    id: int
+    bill_number: Optional[str] = None
+    pharmacy_id: int
+    pharmacy_name: Optional[str] = None
+    pharmacy_address: Optional[str] = None
+    pharmacy_phone: Optional[str] = None
+    pharmacist_name: Optional[str] = None
+    subtotal: str
+    discount: str
+    total: str
+    subtotal_paisa: int
+    discount_paisa: int
+    total_paisa: int
+    status: str
+    status_label: str
+    payment_method: Optional[str] = None
+    payment_method_label: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime
+    paid_at: Optional[datetime] = None
+    items: List[PharmacyBillItemResponse]
+
+
+class LiveStampResponse(BaseModel):
+    """Changes whenever anything visible to the signed-in patient changes (poll it, then refetch)."""
+
+    stamp: str

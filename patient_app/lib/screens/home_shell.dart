@@ -1,12 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../models/pharmacy_bill.dart';
+import '../services/api_service.dart';
+import '../services/live_sync.dart';
 import '../theme/palette.dart';
+import 'bills_screen.dart';
 import 'orders_centers_screen.dart';
 import 'profile_screen.dart';
 import 'records_list_screen.dart';
 import 'symptoms_screen.dart';
 
-/// Signed-in home: bottom NavigationBar with Records, Symptoms, Care & Orders and Profile.
+/// Signed-in home: bottom NavigationBar with Records, Symptoms, Care & Orders, Bills and Profile.
+///
+/// The shell owns the live-update lifecycle: it starts [liveSync] when the patient arrives
+/// signed in and stops it when it is disposed (sign-out or an expired session). Every screen
+/// reloads itself silently when [liveSync] reports a change; the shell additionally announces
+/// new pharmacy bills and bills that were just paid with a SnackBar, and badges the Bills tab
+/// with the number of unpaid bills.
 ///
 /// Tabs are built the first time they are opened and then kept alive, so switching
 /// tabs never reloads data or loses scroll position. The switch itself is a gentle
@@ -25,7 +37,11 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin, LiveRefreshMixin<HomeShell> {
+  /// Index of the Bills tab.
+  static const int billsIndex = 3;
+
   static const List<NavigationDestination> _destinations = <NavigationDestination>[
     NavigationDestination(
       icon: Icon(Icons.folder_shared_outlined),
@@ -41,6 +57,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       icon: Icon(Icons.medical_services_outlined),
       selectedIcon: Icon(Icons.medical_services),
       label: 'Care & Orders',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.receipt_long_outlined),
+      selectedIcon: Icon(Icons.receipt_long),
+      label: 'Bills',
     ),
     NavigationDestination(
       icon: Icon(Icons.person_outline),
@@ -66,6 +87,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   late final Animation<double> _incomingScale;
   late final Animation<double> _outgoingFade;
 
+  /// Bill id -> paid, as last seen; null until the first successful fetch (the baseline, which
+  /// is never announced).
+  Map<int, bool>? _knownBills;
+  int _unpaidBills = 0;
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +111,67 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         .animate(CurvedAnimation(parent: _switch, curve: Motion.emphasizedDecelerate));
     _outgoingFade = Tween<double>(begin: 1, end: 0)
         .animate(CurvedAnimation(parent: _switch, curve: const Interval(0, 0.45, curve: Motion.emphasizedAccelerate)));
+
+    unawaited(liveSync.start());
+    unawaited(_checkBills(announce: false));
+  }
+
+  @override
+  Future<void> reloadSilently() => _checkBills(announce: true);
+
+  /// Fetches the bills, updates the unpaid badge and, when [announce] is set, tells the patient
+  /// about bills that are new or were paid since the last check.
+  Future<void> _checkBills({required bool announce}) async {
+    final List<PharmacyBill> bills;
+    try {
+      bills = await apiService.getBills();
+    } on ApiException {
+      return;
+    }
+    if (!mounted) return;
+    final known = _knownBills;
+    final updates = <String>[];
+    if (announce && known != null) {
+      // Oldest first, so the newest bill is the one described when several arrive together.
+      for (final bill in bills.reversed) {
+        final wasPaid = known[bill.id];
+        if (wasPaid == null) {
+          updates.add('New bill from ${bill.pharmacyName}: ${bill.totalLabel}');
+        } else if (!wasPaid && bill.isPaid) {
+          updates.add('Bill ${bill.billNumber} paid: ${bill.totalLabel}');
+        }
+      }
+    }
+    setState(() {
+      _knownBills = <int, bool>{for (final bill in bills) bill.id: bill.isPaid};
+      _unpaidBills = bills.where((bill) => !bill.isPaid).length;
+    });
+    if (updates.isEmpty) return;
+    final message = updates.length == 1 ? updates.single : '${updates.last} (+${updates.length - 1} more)';
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        key: const Key('bill-update-snackbar'),
+        content: Row(
+          children: [
+            const Icon(Icons.receipt_long, color: Palette.sky, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: 'View', textColor: Palette.sky, onPressed: _showBills),
+      ),
+    );
+  }
+
+  /// Brings the Bills tab to the front, closing any screen pushed on top of the shell.
+  void _showBills() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _select(billsIndex);
   }
 
   void _onSwitchStatus(AnimationStatus status) {
@@ -96,6 +183,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    liveSync.stop();
     _switch.dispose();
     super.dispose();
   }
@@ -123,6 +211,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         return const SymptomsScreen();
       case 2:
         return const OrdersCentersScreen();
+      case billsIndex:
+        return const BillsScreen();
       default:
         return const ProfileScreen();
     }
@@ -174,6 +264,24 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     );
   }
 
+  /// The Bills destination, badged with the number of unpaid bills.
+  Widget _billsDestination() {
+    final base = _destinations[billsIndex];
+    final count = _unpaidBills;
+    Widget badged(Widget icon) => Badge(
+          isLabelVisible: count > 0,
+          backgroundColor: Palette.warning,
+          label: Text(count > 9 ? '9+' : '$count'),
+          child: icon,
+        );
+    return NavigationDestination(
+      icon: badged(base.icon),
+      selectedIcon: badged(base.selectedIcon ?? base.icon),
+      label: base.label,
+      tooltip: count > 0 ? 'Bills, $count unpaid' : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -190,7 +298,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         selectedIndex: _index,
         onDestinationSelected: _select,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: _destinations,
+        destinations: <Widget>[
+          for (var i = 0; i < _destinations.length; i++)
+            if (i == billsIndex) _billsDestination() else _destinations[i],
+        ],
       ),
     );
   }

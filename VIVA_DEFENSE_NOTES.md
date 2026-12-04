@@ -63,7 +63,7 @@ patient, the doctor, the pharmacist and the auditor.
 | O5 | Only verified doctors may practise in the system | BMDC format + uniqueness check, admin approval (`/doctors/register`, `/admin/approvals`) |
 | O6 | Guide patients to the right specialist | `shared/symptom_triage.py` (9 specialties, chamber schedules) |
 | O7 | Digitise the full clinical pipeline: intake, assignment, diagnostics, prescription, dispensing | Flask portal (`staff_web/app.py`) |
-| O8 | Pharmacies must refuse tampered prescriptions | `/pharmacy/dispense/<item_id>` calls `verify_record()` before dispensing |
+| O8 | Pharmacies must refuse tampered prescriptions | the pharmacy counter calls `verify_record()` when a medicine is allocated and again at checkout (`staff_web/pharmacy.py`) |
 | O9 | Upgrade a Phase I database without losing data or breaking the chain | idempotent `init_db()` / migration in `shared/database.py` |
 
 ## 3. System at a glance
@@ -310,18 +310,25 @@ The seven steps match the table in `README.md` ("Clinical workflow (7 steps)").
   transaction. Alternatively the doctor attaches an own signed PDF (checked for
   the `%PDF-` signature).
 
-### Step 7 - Approved pharmacy dispensing
+### Step 7 - Pharmacy sale and bill (NHRS Pharmacy site)
 
-- Only a pharmacist whose account **and** pharmacy are approved can sign in (otherwise a specific
-  reason is shown, e.g. *"Your pharmacy account is not linked to an approved pharmacy."*).
-- `/pharmacy/dashboard?q=<NID or Unique ID>` shows each prescription with a live **VERIFIED** or
-  **TAMPERED** badge (computed by `verify_record()` on every page load) and its medicines.
-- **Mark as Dispensed** is enabled only for verified prescriptions; the server re-verifies on POST and
-  refuses a tampered one with *"Dispensing blocked: prescription #n is TAMPERED (...). Do not dispense -
-  contact the prescribing doctor."* The update is race-safe.
+- The pharmacy site (`/pharmacy/`) is separate from the staff portal. Pharmacy owners register
+  themselves; only an owner whose account **and** pharmacy are approved by the administrator can sign
+  in (otherwise a specific reason is shown).
+- Each pharmacy keeps its own catalogue (medicines, surgical items, devices ...) with a price label per
+  item, stock, reorder level and a stock-movement log; no pharmacy can see another one's data.
+- **Counter**: `/pharmacy/counter?q=<NID or Unique ID>` shows each prescription with a live
+  **VERIFIED** or **TAMPERED** badge (computed by `verify_record()` on every page load). The pharmacist
+  allocates a product from stock to each verified medicine (matching products are suggested), adds
+  any other items and completes the sale.
+- A tampered prescription cannot be allocated (*"Prescription #n is TAMPERED - its medicines cannot be
+  dispensed"*), and checkout re-verifies every prescription. Checkout is one transaction: stock is
+  reduced, the medicines are marked dispensed (race-safe), and an itemised bill (paid / unpaid) is
+  created, which the patient sees in the app's **Bills** tab.
 
 The patient follows every step in the app: appointment status, ordered tests, reports and
-prescriptions (each verifiable), medicines (awaiting pharmacy / dispensed) and recommended surgeries.
+prescriptions (each verifiable), medicines (awaiting pharmacy / dispensed), recommended surgeries
+and pharmacy bills. Staff pages and the app update themselves, without a manual refresh.
 
 ---
 
@@ -419,10 +426,12 @@ Keep a fourth terminal open in the project folder for the tamper commands.
    (e.g. "Propranolol 10mg, 1 tablet, twice daily, 14 days") and an elective surgery recommendation ->
    tick the option to complete the linked appointment -> **Sign & Issue Prescription**. A new PDF and
    block appear on the chart and the appointment is completed.
-2. Private window: sign out, `pharma_rahim` / `PharmaPass123!` -> **Pharmacy** -> search
-   `UID-2026-0001` -> prescription **VERIFIED** -> **Mark as Dispensed** -> "marked as dispensed".
-3. Search `NID-0001-DEMO`: record #1 with Amoxicillin 500mg and Paracetamol 500mg, **VERIFIED**. Leave
-   this page open for Part E.
+2. Private window: open `/pharmacy/login`, sign in as `pharma_rahim` / `PharmaPass123!` (CarePlus
+   Pharmacy) -> **Counter** -> search `UID-2026-0001` -> prescription **VERIFIED** -> **Allocate** a
+   product from stock -> **Complete sale & send bill** -> the receipt opens, and the bill appears in the
+   patient's app under **Bills** within a few seconds.
+3. **Counter** -> search `NID-0001-DEMO`: record #1 with Amoxicillin 500mg and Paracetamol 500mg,
+   **VERIFIED**. Leave this page open for Part E.
 
 ### Part E - The tamper demo (2 min)
 
@@ -432,8 +441,10 @@ Keep a fourth terminal open in the project folder for the tamper commands.
    python -c "from pathlib import Path; p = Path('uploads/NID-0001-DEMO/sample_prescription.pdf'); data = p.read_bytes(); Path('tamper_backup.pdf').write_bytes(data); p.write_bytes(data.replace(b'Amoxicillin 500mg', b'Amoxicillin 900mg', 1)); print('Prescription PDF edited: 500mg -> 900mg')"
    ```
 
-2. Refresh the pharmacy page: the prescription is now **TAMPERED** and **Mark as Dispensed** is
-   locked. (Even a hand-crafted POST is refused: "Dispensing blocked: prescription #1 is TAMPERED".)
+2. Refresh the counter page (editing a file outside NHRS changes no database row, so this one needs a
+   refresh): the prescription is now **TAMPERED** and its medicines show **Blocked** instead of the
+   Allocate button. (Even a hand-crafted POST is refused: "Prescription #1 is TAMPERED - its medicines
+   cannot be dispensed".)
 3. App (adult demo): record #1 -> **Verify** -> red **TAMPERED**; the file check fails, the block and
    link checks still pass. Say: "The ledger is intact, so we know exactly what changed: the file."
 4. Admin -> **Blockchain Audit**: banner "Blockchain VALID" (the chain itself is untouched) but record
