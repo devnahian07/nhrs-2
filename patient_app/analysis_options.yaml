@@ -1,0 +1,22 @@
+# Static analysis configuration for the NHRS patient app.
+#
+# `flutter analyze` must report "No issues found!" for this project. The rule set is the
+# official Flutter recommendation (package:flutter_lints), which itself includes
+# package:lints/recommended.yaml.
+
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+  language:
+    strict-raw-types: true
+
+linter:
+  rules:
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_locals
+    - avoid_dynamic_calls
+    - cancel_subscriptions
+    - close_sinks

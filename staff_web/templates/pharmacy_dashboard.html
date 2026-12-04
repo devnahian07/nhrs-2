@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}Pharmacy Dashboard{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .pharmacy-card {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--nhrs-border);
+    border-left: 5px solid var(--nhrs-orange);
+    border-radius: var(--nhrs-radius);
+    background: #fff;
+    box-shadow: var(--nhrs-shadow);
+    max-width: 420px;
+  }
+  .pharmacy-card.is-admin { border-left-color: #4527a0; }
+  .pharmacy-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--nhrs-orange-bg);
+    color: var(--nhrs-orange);
+    font-size: 1.25rem;
+    flex-shrink: 0;
+  }
+  .pharmacy-card.is-admin .pharmacy-icon { background: #ede7f6; color: #4527a0; }
+  .search-card .section-card-body { padding: 1.25rem 1.4rem; }
+  .search-card .form-control { font-family: var(--nhrs-mono); letter-spacing: 0.02em; }
+  .identity-kicker { color: var(--nhrs-verified); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .identity-banner.is-minor .identity-kicker { color: var(--nhrs-pink); }
+  .guardian-note { margin-top: 0.5rem; color: var(--nhrs-pink); font-size: 0.84rem; font-weight: 600; }
+  .rx-title { margin: 0; color: var(--nhrs-navy); font-size: 1.02rem; font-weight: 800; }
+  .rx-group-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.25rem; color: var(--nhrs-muted); font-size: 0.82rem; }
+  .rx-doctor { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.4rem; font-size: 0.86rem; }
+  .rx-group-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.45rem; }
+  .integrity-badge { font-size: 0.82rem; letter-spacing: 0.04em; padding: 0.38em 0.85em; }
+  .rx-integrity { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; padding: 0.55rem 1.15rem; border-bottom: 1px solid var(--nhrs-border); font-size: 0.8rem; }
+  .rx-integrity.is-ok { background: var(--nhrs-verified-bg); color: #1b5e20; }
+  .rx-integrity.is-bad { background: var(--nhrs-tampered-bg); color: #b71c1c; font-weight: 600; }
+  .rx-items { margin: 0; padding: 0; list-style: none; }
+  .rx-item-meta span + span::before { content: "\00B7"; margin: 0 0.4rem; color: var(--nhrs-border-strong); }
+  .rx-item-action { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; text-align: right; }
+  .rx-item-action .inline-form { flex-wrap: wrap; justify-content: flex-end; }
+  .empty-state-icon.is-warning { background: var(--nhrs-amber-bg); color: var(--nhrs-amber); }
+  .steps-list { display: inline-flex; flex-direction: column; gap: 0.4rem; margin: 0.9rem 0 0; padding-left: 1.2rem; text-align: left; color: var(--nhrs-text); font-size: 0.9rem; }
+  @media (max-width: 767.98px) {
+    .rx-group-side { justify-content: flex-start; }
+    .rx-item-action { align-items: flex-start; text-align: left; }
+    .rx-item-action .inline-form { justify-content: flex-start; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set is_pharmacy = pharmacy is not none and pharmacy.center_type == 'pharmacy' %}
+
+<div class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">Approved pharmacy portal</span>
+    <h1 class="page-title">Pharmacy Dashboard</h1>
+    <p class="page-subtitle">
+      Verify the patient's identity with their NID or Unique ID, confirm every prescription live against the blockchain, then dispense.
+    </p>
+  </div>
+  {% if is_pharmacy %}
+    <div class="pharmacy-card u-rise-in">
+      <span class="pharmacy-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+      <div class="min-w-0">
+        <div class="small text-secondary">Dispensing as</div>
+        <div class="fw-bold text-navy">{{ pharmacy.name }}</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+          <span class="{{ 'badge-approved' if pharmacy.is_approved else 'badge-revoked' }}">
+            <i class="fa-solid {{ 'fa-circle-check' if pharmacy.is_approved else 'fa-ban' }}" aria-hidden="true"></i>{{ 'Approved pharmacy' if pharmacy.is_approved else 'Approval revoked' }}
+          </span>
+        </div>
+        {% if pharmacy.address %}<div class="small text-secondary mt-1">{{ pharmacy.address }}{% if pharmacy.phone %} &middot; {{ pharmacy.phone }}{% endif %}</div>{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="pharmacy-card is-admin u-rise-in">
+      <span class="pharmacy-icon" aria-hidden="true"><i class="fa-solid fa-user-shield"></i></span>
+      <div class="min-w-0">
+        <div class="small text-secondary">Administrator oversight</div>
+        <div class="fw-bold text-navy">{{ pharmacy.name if pharmacy else 'Not linked to a pharmacy' }}</div>
+        <div class="small text-secondary">Dispensing actions are recorded under your administrator account.</div>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<section class="section-card search-card u-rise-in" aria-labelledby="search-title">
+  <div class="section-card-body">
+    <form method="get" action="{{ url_for('pharmacy_dashboard') }}" role="search" aria-labelledby="search-title">
+      <h2 class="h6 fw-bold text-navy mb-2" id="search-title">
+        <i class="fa-solid fa-id-card-clip me-1 text-teal" aria-hidden="true"></i>Find a patient's prescriptions
+      </h2>
+      <label class="form-label" for="q">Patient NID or Unique ID</label>
+      <div class="input-group input-group-lg">
+        <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
+        <input type="search" class="form-control" id="q" name="q" value="{{ query }}" maxlength="50" required
+               autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="e.g. NID-0001-DEMO or UID-2026-0001" aria-describedby="search-help"{% if not patient %} autofocus{% endif %}>
+        <button type="submit" class="btn btn-teal u-press">
+          <i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>Verify &amp; search
+        </button>
+      </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+        <span class="form-help" id="search-help">Adults are identified by their National ID; patients under 18 by the Unique ID issued at registration (UID-YYYY-XXXXXX).</span>
+        {% if query %}
+          <a class="small" href="{{ url_for('pharmacy_dashboard') }}"><i class="fa-solid fa-xmark me-1" aria-hidden="true"></i>Clear search</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if patient %}
+  <section class="identity-banner u-rise-in{% if patient.is_minor %} is-minor{% endif %}" aria-labelledby="identity-name">
+    <span class="identity-avatar" aria-hidden="true"><i class="fa-solid {{ 'fa-child' if patient.is_minor else 'fa-user-check' }}"></i></span>
+    <div class="min-w-0 flex-grow-1">
+      <div class="identity-kicker"><i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Patient identity verified</div>
+      <h2 class="identity-name" id="identity-name">{{ patient.full_name }}</h2>
+      <div class="identity-meta">
+        <span class="d-inline-flex align-items-center gap-1">
+          <span class="{{ 'badge-nid' if patient.id_label == 'NID' else 'badge-uid' }}"><i class="fa-solid fa-id-card" aria-hidden="true"></i>{{ patient.id_label }}</span>
+          <span class="id-chip">{{ patient.health_id }}</span>
+        </span>
+        <span>{{ patient.id_type }}</span>
+        <span><i class="fa-solid fa-cake-candles me-1" aria-hidden="true"></i>{{ patient.age }} years</span>
+        <span><i class="fa-solid fa-venus-mars me-1" aria-hidden="true"></i>{{ patient.gender or 'Not recorded' }}</span>
+        <span><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>Born {{ patient.date_of_birth|date_only }}</span>
+        {% if patient.is_minor %}<span class="badge-minor"><i class="fa-solid fa-child" aria-hidden="true"></i>Minor</span>{% endif %}
+      </div>
+      {% if patient.is_minor %}
+        <div class="guardian-note"><i class="fa-solid fa-people-roof me-1" aria-hidden="true"></i>Patient is under 18: hand medicines to a parent or legal guardian after confirming the Unique ID.</div>
+      {% endif %}
+    </div>
+    {% if current_role == 'admin' %}
+      <a class="btn btn-sm btn-outline-teal u-press" href="{{ url_for('patient_detail', health_id=patient.health_id) }}">
+        <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open chart
+      </a>
+    {% endif %}
+  </section>
+
+  <div class="stat-grid u-stagger" role="group" aria-label="Prescription totals">
+    <div class="stat-tile u-hover-lift">
+      <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-file-prescription"></i></span>
+      <div>
+        <div class="stat-value">{{ totals.prescriptions }}</div>
+        <div class="stat-label">Prescriptions</div>
+      </div>
+    </div>
+    <div class="stat-tile u-hover-lift">
+      <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-pills"></i></span>
+      <div>
+        <div class="stat-value">{{ totals['items'] }}</div>
+        <div class="stat-label">Medicines</div>
+      </div>
+    </div>
+    <div class="stat-tile u-hover-lift is-ok">
+      <span class="stat-icon icon-green" aria-hidden="true"><i class="fa-solid fa-check-double"></i></span>
+      <div>
+        <div class="stat-value">{{ totals.dispensed }}</div>
+        <div class="stat-label">Dispensed</div>
+      </div>
+    </div>
+    <div class="stat-tile u-hover-lift">
+      <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-regular fa-hourglass-half"></i></span>
+      <div>
+        <div class="stat-value">{{ totals.pending }}</div>
+        <div class="stat-label">Awaiting dispensing</div>
+      </div>
+    </div>
+    <div class="stat-tile u-hover-lift {{ 'is-alert' if totals.tampered else 'is-ok' }}">
+      <span class="stat-icon {{ 'icon-red' if totals.tampered else 'icon-green' }}" aria-hidden="true">
+        <i class="fa-solid {{ 'fa-radiation' if totals.tampered else 'fa-shield-halved' }}"></i>
+      </span>
+      <div>
+        <div class="stat-value">{{ totals.tampered }}</div>
+        <div class="stat-label">Failed integrity check</div>
+      </div>
+    </div>
+  </div>
+
+  {% if totals.tampered %}
+    <div class="alert alert-danger flash-alert mb-4" role="alert">
+      <i class="fa-solid fa-radiation flash-icon" aria-hidden="true"></i>
+      <div class="flash-text">
+        <strong>{{ totals.tampered }} prescription{{ '' if totals.tampered == 1 else 's' }} failed live blockchain verification.</strong>
+        Their medicines cannot be dispensed. Do not hand them out; contact the prescribing doctor and report the incident.
+      </div>
+    </div>
+  {% endif %}
+
+  {% if prescriptions %}
+    <h2 class="h5 fw-bold text-navy mb-3"><i class="fa-solid fa-prescription me-2 text-teal" aria-hidden="true"></i>Prescriptions <span class="text-secondary fw-normal fs-6">newest first</span></h2>
+    {% for group in prescriptions %}
+      {% set rx = group.record %}
+      {% set check = group.verification %}
+      {% set block_number = check.get('block_index') if check.get('block_index') is not none else rx.blockchain_block_index %}
+      <article class="rx-group-card u-rise-in u-hover-lift {{ 'is-verified' if group.verified else 'is-tampered' }}" id="rx-{{ rx.id }}" aria-labelledby="rx-{{ rx.id }}-title">
+        <div class="rx-group-header">
+          <div class="min-w-0">
+            <h3 class="rx-title" id="rx-{{ rx.id }}-title"><i class="fa-solid fa-file-prescription me-1" aria-hidden="true"></i>Prescription #{{ rx.id }}</h3>
+            <div class="rx-group-meta">
+              <span><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>Issued {{ rx.uploaded_at|dt }}</span>
+              <span><i class="fa-solid fa-cube me-1" aria-hidden="true"></i>Block #{{ block_number if block_number is not none else '-' }}</span>
+            </div>
+            <div class="rx-doctor">
+              <i class="fa-solid fa-user-doctor text-teal" aria-hidden="true"></i>
+              {% if group.doctor %}
+                <span class="fw-semibold">{{ group.doctor.full_name }}</span>
+                {% if group.doctor.specialty %}<span class="badge-specialty">{{ group.doctor.specialty }}</span>{% endif %}
+                {% if group.doctor.bmdc_number %}<span class="badge-bmdc">{{ group.doctor.bmdc_number }}</span>{% endif %}
+              {% else %}
+                <span class="text-secondary">Prescribing doctor not recorded</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="rx-group-side">
+            <span class="{{ 'badge-verified' if group.verified else 'badge-tampered' }} integrity-badge">
+              <i class="fa-solid {{ 'fa-shield-halved' if group.verified else 'fa-triangle-exclamation' }}" aria-hidden="true"></i><span>{{ group.integrity_label }}</span>
+            </span>
+            <span class="badge-soft">{{ group.dispensed_count }}/{{ group['items']|length }} dispensed</span>
+            <a class="btn btn-sm btn-soft u-press" href="{{ url_for('record_file', record_id=rx.id) }}" target="_blank" rel="noopener">
+              <i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i>Prescription PDF
+            </a>
+          </div>
+        </div>
+
+        {% if group.verified %}
+          <div class="rx-integrity is-ok">
+            <span><i class="fa-solid fa-link me-1" aria-hidden="true"></i>Live check: the PDF's SHA-256 matches block #{{ block_number }} and the block is linked to the chain.</span>
+            <span>Fingerprint <span class="hash-text">{{ check.get('stored_data_hash')|short_hash }}</span></span>
+            <span>Checked {{ check.get('checked_at')|dt('%d %b %Y, %H:%M:%S') }}</span>
+          </div>
+        {% else %}
+          <div class="rx-integrity is-bad" role="alert">
+            <span><i class="fa-solid fa-ban me-1" aria-hidden="true"></i>Dispensing blocked:
+              {% if check.get('error') %}
+                {{ check.get('error') }}.
+              {% else %}
+                {% if not check.get('file_intact') %}the PDF no longer matches the SHA-256 fingerprint sealed in its block. {% endif %}
+                {% if not check.get('block_intact') %}The block header hash no longer recomputes. {% endif %}
+                {% if not check.get('link_intact') %}The block is no longer linked to the chain.{% endif %}
+              {% endif %}
+            </span>
+            <span>Checked {{ check.get('checked_at')|dt('%d %b %Y, %H:%M:%S') }}</span>
+          </div>
+        {% endif %}
+
+        {% if group['items'] %}
+          <ul class="rx-items u-stagger" aria-label="Medicines in prescription #{{ rx.id }}">
+            {% for item in group['items'] %}
+              <li class="rx-item{% if item.is_dispensed %} is-dispensed{% endif %}" id="rx-item-{{ item.id }}" style="--i:{{ loop.index0 }}">
+                <div class="min-w-0">
+                  <div class="rx-item-name">{{ item.medicine_name }}</div>
+                  <div class="rx-item-meta">
+                    <span>Dosage: {{ item.dosage }}</span><span>Frequency: {{ item.frequency }}</span><span>Duration: {{ item.duration }}</span>
+                  </div>
+                  {% if item.instructions %}
+                    <div class="rx-item-meta"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>{{ item.instructions }}</div>
+                  {% endif %}
+                </div>
+                <div class="rx-item-action">
+                  {% if item.is_dispensed %}
+                    <span class="badge-dispensed"><i class="fa-solid fa-check" aria-hidden="true"></i>Dispensed</span>
+                    <span class="dispense-info">Dispensed by {{ item.dispensed_by.full_name if item.dispensed_by else 'a pharmacist' }} at {{ item.dispensed_at|dt }}</span>
+                  {% else %}
+                    <form method="post" action="{{ url_for('dispense_item', item_id=item.id) }}" class="inline-form" data-submit-once
+                          {% if group.verified %}data-confirm="Dispense {{ item.medicine_name }} ({{ item.dosage }}) to {{ patient.full_name }}?"{% endif %}>
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <span class="badge-undispensed"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting</span>
+                      {% if group.verified %}
+                        <button type="submit" class="btn btn-sm btn-teal u-press">
+                          <i class="fa-solid fa-hand-holding-medical me-1" aria-hidden="true"></i>Mark as Dispensed
+                        </button>
+                      {% else %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger" disabled aria-disabled="true"
+                                title="This prescription failed blockchain verification and cannot be dispensed">
+                          <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Mark as Dispensed
+                        </button>
+                      {% endif %}
+                    </form>
+                  {% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small text-secondary mb-0 px-3 py-3">This prescription has no structured medicine items. Open the PDF for the prescriber's instructions.</p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  {% else %}
+    <div class="empty-state u-fade-in">
+      <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle"></i></span>
+      <h2 class="h5">No prescriptions on record</h2>
+      <p class="mb-0 small">{{ patient.full_name }} has no digitally signed prescriptions with medicines yet.</p>
+    </div>
+  {% endif %}
+
+{% elif not_found %}
+  <div class="empty-state u-fade-in">
+    <span class="empty-state-icon is-warning" aria-hidden="true"><i class="fa-solid fa-user-xmark"></i></span>
+    <h2 class="h5">No patient found for <span class="id-chip">{{ query }}</span></h2>
+    <p class="mb-0 small">
+      Check the number on the patient's National ID card or in the profile screen of the NHRS app.
+      Unique IDs for patients under 18 look like UID-2026-123456.
+    </p>
+  </div>
+
+{% else %}
+  <div class="empty-state u-fade-in">
+    <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+    <h2 class="h5">Search for a patient to begin</h2>
+    <p class="mb-0 small">Every prescription is re-verified against the blockchain the moment it is displayed.</p>
+    <ol class="steps-list">
+      <li>Enter the patient's NID or Unique ID and confirm the identity banner.</li>
+      <li>Check each prescription's live integrity badge.</li>
+      <li>Hand over the medicines and mark each one as dispensed.</li>
+    </ol>
+  </div>
+{% endif %}
+{% endblock %}

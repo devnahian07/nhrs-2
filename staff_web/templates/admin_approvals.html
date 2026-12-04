@@ -1,0 +1,869 @@
+{% extends "base.html" %}
+
+{% block title %}Approvals &amp; Accounts{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .admin-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+  .admin-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--nhrs-border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--nhrs-navy);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--nhrs-shadow);
+  }
+  .admin-nav a:hover, .admin-nav a:focus-visible { background: var(--nhrs-ice); }
+  .admin-nav .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--nhrs-navy);
+    color: #fff;
+    font-size: 0.72rem;
+  }
+  .admin-nav .count.is-attention { background: var(--nhrs-amber); }
+  .section-card[id], .facility-group[id], tr[id], article[id] { scroll-margin-top: 90px; }
+  .pending-doctor {
+    padding: 1.1rem 1.2rem;
+    border: 1px solid #ffd08a;
+    border-left: 5px solid var(--nhrs-amber);
+    border-radius: var(--nhrs-radius);
+    background: linear-gradient(90deg, #fffaf0, #fff 55%);
+  }
+  .pending-doctor + .pending-doctor { margin-top: 1rem; }
+  .pending-doctor-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
+  .pending-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #e3f2fd;
+    color: #0d47a1;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+  }
+  .pending-name { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 800; }
+  .pending-facts { margin-bottom: 1rem; }
+  .facility-group + .facility-group { margin-top: 1.5rem; }
+  .facility-group-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin: 0 0 0.6rem; color: var(--nhrs-navy); font-size: 0.98rem; font-weight: 700; }
+  .facility-group-title .stat-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 0.95rem; }
+  .table-wrap { border: 1px solid var(--nhrs-border); border-radius: var(--nhrs-radius-sm); }
+  .cell-sub { color: var(--nhrs-muted); font-size: 0.8rem; }
+  .signin-ok { color: var(--nhrs-verified); font-size: 0.8rem; font-weight: 600; }
+  .signin-blocked { color: var(--nhrs-tampered); font-size: 0.8rem; font-weight: 600; }
+  .staff-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1rem; }
+  .staff-filter-bar .filter-text { flex: 1 1 260px; }
+  .staff-filter-bar .filter-select { flex: 0 1 210px; }
+  .staff-filter-count { color: var(--nhrs-muted); font-size: 0.82rem; padding-bottom: 0.45rem; }
+  .create-card.is-highlighted { border-color: var(--nhrs-cyan); box-shadow: 0 0 0 0.25rem rgba(0, 180, 216, 0.25), var(--nhrs-shadow); }
+  .form-errors { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+  .password-toggle { min-width: 84px; }
+  .doctor-fields { margin-bottom: 0; }
+  .doctor-fields legend { float: none; width: auto; }
+  @media (max-width: 575.98px) {
+    .staff-filter-bar .filter-select { flex: 1 1 100%; }
+  }
+</style>
+<noscript><style>#doctor-fields[hidden] { display: block !important; }</style></noscript>
+{% endblock %}
+
+{% block content %}
+{% set own_center_id = current_staff.center_id if current_staff else none %}
+{% set type_plural = {'medical_center': 'Medical Centers', 'diagnostic_center': 'Diagnostic Centers', 'pharmacy': 'Pharmacies'} %}
+{% set type_icons = {'medical_center': 'fa-hospital', 'diagnostic_center': 'fa-microscope', 'pharmacy': 'fa-prescription-bottle-medical'} %}
+{% set type_icon_class = {'medical_center': 'icon-teal', 'diagnostic_center': 'icon-violet', 'pharmacy': 'icon-amber'} %}
+{% set approved_doctor_count = doctors|selectattr('is_approved')|list|length %}
+{% set approved_center_count = all_centers|selectattr('is_approved')|list|length %}
+{% set active_account_count = staff_accounts|selectattr('is_active_account')|list|length %}
+
+{% macro toggle_form(target_type, target_id, approved, subject, anchor, revoke_note='') -%}
+  <form method="post" action="{{ url_for('toggle_approval', target_type=target_type, target_id=target_id) }}" class="inline-form" data-submit-once
+        data-confirm="{% if approved %}Revoke approval for {{ subject }}?{% if revoke_note %} {{ revoke_note }}{% endif %}{% else %}Approve {{ subject }}?{% endif %}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#{{ anchor }}">
+    {% if approved %}
+      <button type="submit" class="btn btn-sm btn-outline-danger u-press" aria-label="Revoke approval for {{ subject }}">
+        <i class="fa-solid fa-ban me-1" aria-hidden="true"></i>Revoke
+      </button>
+    {% else %}
+      <button type="submit" class="btn btn-sm btn-teal u-press" aria-label="Approve {{ subject }}">
+        <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Approve
+      </button>
+    {% endif %}
+  </form>
+{%- endmacro %}
+
+{% macro account_badge(member) -%}
+  {% if member.is_approved %}
+    <span class="badge-approved"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Approved</span>
+  {% elif member.role == 'doctor' %}
+    <span class="badge-pending"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting BMDC check</span>
+  {% else %}
+    <span class="badge-revoked"><i class="fa-solid fa-ban" aria-hidden="true"></i>Not approved</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro signin_state(member) -%}
+  {% if not member.is_approved %}
+    <div class="signin-blocked"><i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Cannot sign in: account not approved</div>
+  {% elif member.center and not member.center.is_approved %}
+    <div class="signin-blocked"><i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Cannot sign in: {{ member.center.name }} is not approved</div>
+  {% elif member.role == 'pharmacist' and (not member.center or member.center.center_type != 'pharmacy') %}
+    <div class="signin-blocked"><i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Cannot sign in: not linked to a pharmacy</div>
+  {% else %}
+    <div class="signin-ok"><i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Can sign in</div>
+  {% endif %}
+{%- endmacro %}
+
+<div class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">Administration</span>
+    <h1 class="page-title">Approvals &amp; Accounts</h1>
+    <p class="page-subtitle">
+      Verify doctors' BMDC registrations, approve or revoke facilities and staff accounts, and create new ones.
+      Accounts that are not approved, or that belong to a revoked facility, cannot sign in.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-teal u-press" href="#create-center"><i class="fa-solid fa-hospital me-1" aria-hidden="true"></i>New facility</a>
+    <a class="btn btn-outline-teal u-press" href="#create-staff"><i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>New staff account</a>
+  </div>
+</div>
+
+<div class="stat-grid" role="group" aria-label="Approval summary">
+  <div class="stat-tile u-hover-lift{% if not pending_counts.doctors %} is-ok{% endif %}">
+    <span class="stat-icon {{ 'icon-amber' if pending_counts.doctors else 'icon-green' }}" aria-hidden="true">
+      <i class="fa-solid {{ 'fa-user-clock' if pending_counts.doctors else 'fa-user-check' }}"></i>
+    </span>
+    <div>
+      <div class="stat-value">{{ pending_counts.doctors }}</div>
+      <div class="stat-label">Pending doctor verifications</div>
+      <div class="stat-hint">{{ 'BMDC numbers to check' if pending_counts.doctors else 'Every doctor is verified' }}</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-violet" aria-hidden="true"><i class="fa-solid fa-users"></i></span>
+    <div>
+      <div class="stat-value">{{ pending_counts.staff }}</div>
+      <div class="stat-label">Accounts not approved</div>
+      <div class="stat-hint">{{ active_account_count }} of {{ staff_accounts|length }} accounts can sign in</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-hospital"></i></span>
+    <div>
+      <div class="stat-value">{{ pending_counts.centers }}</div>
+      <div class="stat-label">Facilities not approved</div>
+      <div class="stat-hint">{{ approved_center_count }} of {{ all_centers|length }} facilities approved</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-user-doctor"></i></span>
+    <div>
+      <div class="stat-value">{{ approved_doctor_count }}/{{ doctors|length }}</div>
+      <div class="stat-label">Verified doctors</div>
+      <div class="stat-hint">{{ pharmacists|length }} pharmacist account{{ '' if pharmacists|length == 1 else 's' }}</div>
+    </div>
+  </div>
+</div>
+
+<nav aria-label="Page sections">
+  <ul class="admin-nav">
+    <li><a href="#pending-doctors"><span class="count{% if pending_doctors %} is-attention{% endif %}">{{ pending_doctors|length }}</span>Pending doctors</a></li>
+    <li><a href="#facilities"><span class="count">{{ all_centers|length }}</span>Facilities</a></li>
+    <li><a href="#pharmacists"><span class="count">{{ pharmacists|length }}</span>Pharmacists</a></li>
+    <li><a href="#staff-accounts"><span class="count">{{ staff_accounts|length }}</span>All staff accounts</a></li>
+    <li><a href="#create-center"><i class="fa-solid fa-plus" aria-hidden="true"></i>Create facility</a></li>
+    <li><a href="#create-staff"><i class="fa-solid fa-plus" aria-hidden="true"></i>Create staff account</a></li>
+  </ul>
+</nav>
+
+{# ------------------------------------------------------------------ Pending doctor verifications #}
+<section class="section-card u-rise-in" id="pending-doctors" aria-labelledby="pending-doctors-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="pending-doctors-title"><i class="fa-solid fa-user-clock" aria-hidden="true"></i>Pending Doctor Verifications</h2>
+    <span class="{{ 'badge-pending' if pending_doctors else 'badge-approved' }}">{{ pending_doctors|length }} waiting</span>
+  </div>
+  <div class="section-card-body">
+    {% if pending_doctors %}
+      <p class="form-help mb-3">
+        Oldest registration first. Check each BMDC registration number against the Bangladesh Medical and Dental Council register
+        before approving: approved doctors can sign in immediately and appear in patient referrals.
+      </p>
+      {% for d in pending_doctors %}
+        {% set chambers = d.sorted_chambers %}
+        <article class="pending-doctor" id="pending-doctor-{{ d.id }}" aria-labelledby="pending-doctor-{{ d.id }}-name">
+          <div class="pending-doctor-head">
+            <div class="d-flex align-items-start gap-3 min-w-0">
+              <span class="pending-avatar" aria-hidden="true"><i class="fa-solid fa-user-doctor"></i></span>
+              <div class="min-w-0">
+                <h3 class="pending-name" id="pending-doctor-{{ d.id }}-name">{{ d.full_name }}</h3>
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                  <span class="badge-bmdc"><i class="fa-solid fa-id-badge" aria-hidden="true"></i>{{ d.bmdc_number or 'No BMDC number' }}</span>
+                  {% if d.specialty %}<span class="badge-specialty">{{ d.specialty }}</span>{% endif %}
+                  <span class="badge-pending"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting BMDC check</span>
+                </div>
+              </div>
+            </div>
+            <form method="post" action="{{ url_for('toggle_approval', target_type='staff', target_id=d.id) }}" class="inline-form" data-submit-once
+                  data-confirm="Approve {{ d.full_name }} (BMDC {{ d.bmdc_number or 'not provided' }})? Confirm the registration with the BMDC register first.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ url_for('admin_approvals') }}#pending-doctors">
+              <button type="submit" class="btn btn-teal u-press" aria-label="Approve {{ d.full_name }}">
+                <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>Approve
+              </button>
+            </form>
+          </div>
+
+          <dl class="kv-list pending-facts">
+            <dt>BMDC registration</dt>
+            <dd><span class="mono">{{ d.bmdc_number or 'Not provided' }}</span></dd>
+            <dt>Specialty</dt>
+            <dd>{{ d.specialty or 'Not provided' }}</dd>
+            <dt>Qualification</dt>
+            <dd>{{ d.qualification or 'Not provided' }}</dd>
+            <dt>Username</dt>
+            <dd><span class="mono">{{ d.username }}</span></dd>
+            <dt>Registered</dt>
+            <dd>{{ d.created_at|dt }}</dd>
+            <dt>Primary center</dt>
+            <dd>
+              {% if d.center %}
+                {{ d.center.name }} <span class="cell-sub">({{ d.center.center_type_label }})</span>
+                {% if not d.center.is_approved %}<span class="badge-revoked ms-1">Facility revoked</span>{% endif %}
+              {% else %}
+                <span class="text-secondary">Not linked to a facility</span>
+              {% endif %}
+            </dd>
+          </dl>
+
+          <h4 class="subsection-title">Chamber schedule ({{ chambers|length }} session{{ '' if chambers|length == 1 else 's' }})</h4>
+          {% if chambers %}
+            <div class="table-responsive table-wrap">
+              <table class="table table-nhrs chamber-table align-middle">
+                <caption class="visually-hidden">Chamber schedule of {{ d.full_name }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    <th scope="col">Hours</th>
+                    <th scope="col">Facility</th>
+                    <th scope="col">Room / floor</th>
+                    <th scope="col">Availability</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for ch in chambers %}
+                    <tr class="chamber-row{% if not ch.is_available %} is-off{% endif %}">
+                      <td class="chamber-day">{{ ch.day_of_week }}</td>
+                      <td><span class="schedule-hours">{{ ch.hours_label }}</span></td>
+                      <td>
+                        {% if ch.center %}
+                          {{ ch.center.name }}
+                          <div class="cell-sub">{{ ch.center.center_type_label }}</div>
+                        {% else %}
+                          <span class="text-secondary">Facility removed</span>
+                        {% endif %}
+                      </td>
+                      <td>{{ ch.room_or_floor or '-' }}</td>
+                      <td>
+                        {% if ch.is_available %}
+                          <span class="badge-approved">Available</span>
+                        {% else %}
+                          <span class="badge-soft">Not available</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="small text-secondary mb-0"><i class="fa-regular fa-calendar-xmark me-1" aria-hidden="true"></i>No chamber schedule was submitted with this registration.</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
+        <h3 class="h6">No doctors awaiting verification</h3>
+        <p class="mb-0 small">New registrations from the public Doctor Registration (BMDC) page appear here for approval.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ Facilities #}
+<section class="section-card u-rise-in" id="facilities" aria-labelledby="facilities-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="facilities-title"><i class="fa-solid fa-building" aria-hidden="true"></i>Facilities</h2>
+    <div class="section-actions">
+      <span class="badge-soft">{{ approved_center_count }}/{{ all_centers|length }} approved</span>
+      <a class="btn btn-sm btn-soft u-press" href="#create-center"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add facility</a>
+    </div>
+  </div>
+  <div class="section-card-body">
+    <p class="form-help mb-3">Revoking a facility immediately blocks sign-in for every staff account linked to it. The facility your own account belongs to cannot be revoked.</p>
+    {% for ctype, centers in centers_by_type.items() %}
+      {% set plural = type_plural.get(ctype, center_type_labels.get(ctype, ctype)) %}
+      <div class="facility-group" id="facilities-{{ ctype }}">
+        <h3 class="facility-group-title">
+          <span class="stat-icon {{ type_icon_class.get(ctype, 'icon-navy') }}" aria-hidden="true"><i class="fa-solid {{ type_icons.get(ctype, 'fa-building') }}"></i></span>
+          {{ plural }}
+          <span class="badge-soft">{{ centers|length }}</span>
+        </h3>
+        {% if centers %}
+          <div class="table-responsive table-wrap">
+            <table class="table table-nhrs align-middle">
+              <caption class="visually-hidden">{{ plural }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Facility</th>
+                  <th scope="col">Address</th>
+                  <th scope="col">Contact</th>
+                  <th scope="col">Linked staff</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="table-actions">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for c in centers %}
+                  {% set linked = center_staff_counts.get(c.id, 0) %}
+                  {% set is_own = own_center_id is not none and c.id == own_center_id %}
+                  <tr id="center-{{ c.id }}"{% if not c.is_approved %} class="row-muted"{% endif %}>
+                    <td>
+                      <div class="fw-semibold">{{ c.name }}</div>
+                      <div class="cell-sub">Added {{ c.created_at|date_only }}{% if is_own %} &middot; your facility{% endif %}</div>
+                    </td>
+                    <td>{{ c.address }}</td>
+                    <td>
+                      {% if c.phone %}<div><i class="fa-solid fa-phone me-1 text-secondary" aria-hidden="true"></i>{{ c.phone }}</div>{% endif %}
+                      {% if c.email %}<div><i class="fa-regular fa-envelope me-1 text-secondary" aria-hidden="true"></i><a href="mailto:{{ c.email }}">{{ c.email }}</a></div>{% endif %}
+                      {% if not c.phone and not c.email %}<span class="text-secondary">-</span>{% endif %}
+                    </td>
+                    <td>{{ linked }} account{{ '' if linked == 1 else 's' }}</td>
+                    <td>
+                      {% if c.is_approved %}
+                        <span class="badge-approved"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Approved</span>
+                      {% else %}
+                        <span class="badge-revoked"><i class="fa-solid fa-ban" aria-hidden="true"></i>Revoked</span>
+                      {% endif %}
+                    </td>
+                    <td class="table-actions">
+                      {% if is_own and c.is_approved %}
+                        <span class="badge-soft" title="Your administrator account is linked to this facility, so it cannot be revoked here.">
+                          <i class="fa-solid fa-lock" aria-hidden="true"></i>Your facility
+                        </span>
+                      {% else %}
+                        {{ toggle_form('center', c.id, c.is_approved, c.name, 'center-' ~ c.id, linked ~ ' linked staff account(s) will not be able to sign in until it is approved again.') }}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-0">No {{ plural|lower }} registered yet. <a href="#create-center">Create one below</a>.</p>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ Pharmacists #}
+<section class="section-card u-rise-in" id="pharmacists" aria-labelledby="pharmacists-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="pharmacists-title"><i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>Pharmacy Owners &amp; Pharmacists</h2>
+    <span class="badge-soft">{{ pharmacists|length }} account{{ '' if pharmacists|length == 1 else 's' }}</span>
+  </div>
+  {% if pharmacists %}
+    <div class="table-responsive">
+      <table class="table table-nhrs align-middle">
+        <caption class="visually-hidden">Pharmacist accounts and their pharmacies</caption>
+        <thead>
+          <tr>
+            <th scope="col">Pharmacist</th>
+            <th scope="col">Pharmacy</th>
+            <th scope="col">Account</th>
+            <th scope="col" class="table-actions">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in pharmacists %}
+            <tr id="pharmacist-{{ p.id }}"{% if not p.is_active_account %} class="row-muted"{% endif %}>
+              <td>
+                <div class="fw-semibold">{{ p.full_name }}</div>
+                <div class="cell-sub mono">{{ p.username }}</div>
+              </td>
+              <td>
+                {% if p.center %}
+                  <div class="fw-semibold">{{ p.center.name }}</div>
+                  <div class="cell-sub">{{ p.center.address }}</div>
+                  <div class="mt-1">
+                    {% if p.center.center_type != 'pharmacy' %}
+                      <span class="badge-revoked"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>{{ p.center.center_type_label }}, not a pharmacy</span>
+                    {% elif p.center.is_approved %}
+                      <span class="badge-approved"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Pharmacy approved</span>
+                    {% else %}
+                      <span class="badge-revoked"><i class="fa-solid fa-ban" aria-hidden="true"></i>Pharmacy revoked</span>
+                    {% endif %}
+                  </div>
+                {% else %}
+                  <span class="badge-revoked"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>No pharmacy linked</span>
+                {% endif %}
+              </td>
+              <td>
+                {{ account_badge(p) }}
+                {{ signin_state(p) }}
+              </td>
+              <td class="table-actions">
+                {% if p.id == current_admin_id %}
+                  <span class="badge-soft"><i class="fa-solid fa-user-lock" aria-hidden="true"></i>You</span>
+                {% else %}
+                  {{ toggle_form('staff', p.id, p.is_approved, p.full_name, 'pharmacist-' ~ p.id, 'The pharmacist will no longer be able to sign in or dispense.') }}
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="section-card-body">
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle"></i></span>
+        <h3 class="h6">No pharmacist accounts yet</h3>
+        <p class="mb-0 small">Create a pharmacy first, then a pharmacist account linked to it.</p>
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+{# ------------------------------------------------------------------ All staff accounts #}
+<section class="section-card u-rise-in" id="staff-accounts" aria-labelledby="staff-accounts-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="staff-accounts-title"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>All Staff Accounts</h2>
+    <div class="section-actions">
+      <span class="badge-soft">{{ staff_accounts|length }} account{{ '' if staff_accounts|length == 1 else 's' }}</span>
+      <a class="btn btn-sm btn-soft u-press" href="#create-staff"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add account</a>
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if staff_accounts %}
+      <div class="staff-filter-bar" id="staff-filter-bar" role="search" aria-label="Filter staff accounts" hidden>
+        <div class="filter-text">
+          <label class="form-label" for="staff-filter">Search</label>
+          <input type="search" class="form-control" id="staff-filter" placeholder="Name, username, facility or BMDC number" autocomplete="off">
+        </div>
+        <div class="filter-select">
+          <label class="form-label" for="staff-role-filter">Role</label>
+          <select class="form-select" id="staff-role-filter">
+            <option value="">All roles</option>
+            {% for key, label in roles.items() %}
+              <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="filter-select">
+          <label class="form-label" for="staff-state-filter">Sign-in</label>
+          <select class="form-select" id="staff-state-filter">
+            <option value="">Any status</option>
+            <option value="active">Can sign in</option>
+            <option value="blocked">Cannot sign in</option>
+          </select>
+        </div>
+        <div class="staff-filter-count" id="staff-filter-count" aria-live="polite"></div>
+      </div>
+      <div class="table-responsive table-wrap">
+        <table class="table table-nhrs align-middle" id="staff-table">
+          <caption class="visually-hidden">Every staff account, ordered by role then name</caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Role</th>
+              <th scope="col">Facility</th>
+              <th scope="col">Specialty / BMDC</th>
+              <th scope="col">Status</th>
+              <th scope="col">Created</th>
+              <th scope="col" class="table-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in staff_accounts %}
+              {% set search_text = [s.full_name, s.username, s.center.name if s.center else '', s.bmdc_number or '', s.specialty or '']|join(' ') %}
+              <tr id="staff-{{ s.id }}" data-role="{{ s.role }}" data-state="{{ 'active' if s.is_active_account else 'blocked' }}" data-search="{{ search_text|lower }}"{% if not s.is_active_account %} class="row-muted"{% endif %}>
+                <td>
+                  <div class="fw-semibold">{{ s.full_name }}</div>
+                  <div class="cell-sub mono">{{ s.username }}</div>
+                </td>
+                <td>
+                  <span class="role-pill {{ role_badge_class(s.role) }}"><i class="fa-solid {{ role_icons.get(s.role, 'fa-user') }}" aria-hidden="true"></i>{{ roles.get(s.role, s.role) }}</span>
+                </td>
+                <td>
+                  {% if s.center %}
+                    {{ s.center.name }}
+                    <div class="cell-sub">{{ s.center.center_type_label }}{% if not s.center.is_approved %} &middot; revoked{% endif %}</div>
+                  {% else %}
+                    <span class="text-secondary">No facility</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if s.role == 'doctor' %}
+                    <div>{{ s.specialty or 'No specialty' }}</div>
+                    {% if s.bmdc_number %}<span class="badge-bmdc mt-1">{{ s.bmdc_number }}</span>{% endif %}
+                  {% else %}
+                    <span class="text-secondary">-</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {{ account_badge(s) }}
+                  {{ signin_state(s) }}
+                </td>
+                <td>{{ s.created_at|date_only }}</td>
+                <td class="table-actions">
+                  {% if s.id == current_admin_id %}
+                    <span class="badge-soft" title="You cannot revoke the account you are signed in with.">
+                      <i class="fa-solid fa-user-lock" aria-hidden="true"></i>You (signed in)
+                    </span>
+                  {% else %}
+                    {{ toggle_form('staff', s.id, s.is_approved, s.full_name, 'staff-' ~ s.id, 'The account will no longer be able to sign in.') }}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            <tr id="staff-filter-empty" hidden>
+              <td colspan="7" class="text-center text-secondary py-4">No accounts match the current filters.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-users-slash"></i></span>
+        <h3 class="h6">No staff accounts</h3>
+        <p class="mb-0 small">Use the form below to create the first account.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ Create forms #}
+<div class="row g-4">
+  <div class="col-12 col-xl-6">
+    <section class="section-card u-rise-in create-card h-100{% if open_form == 'center' %} is-highlighted{% endif %}" id="create-center" aria-labelledby="create-center-title"{% if open_form == 'center' %} data-scroll-on-load{% endif %}>
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="create-center-title"><i class="fa-solid fa-hospital" aria-hidden="true"></i>Create Facility</h2>
+      </div>
+      <div class="section-card-body">
+        {% if open_form == 'center' %}
+          {% set center_errors = get_flashed_messages(category_filter=['danger']) %}
+          <div class="alert alert-danger" role="alert">
+            <strong>The facility was not created.</strong> Correct the details below and submit again.
+            {% if center_errors %}
+              <ul class="form-errors">
+                {% for message in center_errors %}<li>{{ message }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('admin_create_center') }}" id="create-center-form" data-submit-once>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="center-name">Facility name<span class="required-mark" aria-hidden="true">*</span></label>
+            <input type="text" class="form-control" id="center-name" name="name" value="{{ center_form.name }}" required minlength="3" maxlength="150" autocomplete="off">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="center-type">Facility type<span class="required-mark" aria-hidden="true">*</span></label>
+            <select class="form-select" id="center-type" name="center_type" required aria-describedby="center-type-help">
+              {% for key, label in center_type_labels.items() %}
+                <option value="{{ key }}"{% if center_form.center_type == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-help" id="center-type-help">Medical and diagnostic centers host doctors and medical assistants; pharmacies host pharmacists.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="center-address">Address<span class="required-mark" aria-hidden="true">*</span></label>
+            <textarea class="form-control" id="center-address" name="address" rows="2" required minlength="5" maxlength="255">{{ center_form.address }}</textarea>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="center-phone">Phone</label>
+              <input type="tel" class="form-control" id="center-phone" name="phone" value="{{ center_form.phone }}" maxlength="30"
+                     pattern="\+?[0-9 \(\)\-]{6,30}" placeholder="+880 2 5566 7788" aria-describedby="center-phone-help">
+              <div class="form-help" id="center-phone-help">Optional. Digits, spaces, +, -, ( and ).</div>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="center-email">E-mail</label>
+              <input type="email" class="form-control" id="center-email" name="email" value="{{ center_form.email }}" maxlength="120" placeholder="info@example.com" aria-describedby="center-email-help">
+              <div class="form-help" id="center-email-help">Optional contact address.</div>
+            </div>
+          </div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="center-approved" name="is_approved" value="1"{% if center_form.is_approved %} checked{% endif %} aria-describedby="center-approved-help">
+            <label class="form-check-label" for="center-approved">Approve immediately</label>
+            <div class="form-help" id="center-approved-help">Leave off to register the facility as pending; its staff cannot sign in until it is approved.</div>
+          </div>
+          <div class="d-flex justify-content-end">
+            <button type="submit" class="btn btn-teal u-press"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Create facility</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-12 col-xl-6">
+    <section class="section-card u-rise-in create-card h-100{% if open_form == 'staff' %} is-highlighted{% endif %}" id="create-staff" aria-labelledby="create-staff-title"{% if open_form == 'staff' %} data-scroll-on-load{% endif %}>
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="create-staff-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Staff Account</h2>
+      </div>
+      <div class="section-card-body">
+        {% if open_form == 'staff' %}
+          {% set staff_errors = get_flashed_messages(category_filter=['danger']) %}
+          <div class="alert alert-danger" role="alert">
+            <strong>The account was not created.</strong> Correct the details below (and re-enter the password) and submit again.
+            {% if staff_errors %}
+              <ul class="form-errors">
+                {% for message in staff_errors %}<li>{{ message }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('admin_create_staff') }}" id="create-staff-form" data-submit-once autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="staff-full-name">Full name<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" class="form-control" id="staff-full-name" name="full_name" value="{{ staff_form.full_name }}" required minlength="3" maxlength="100" autocomplete="off">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="staff-username">Username<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" class="form-control" id="staff-username" name="username" value="{{ staff_form.username }}" required minlength="3" maxlength="50"
+                     pattern="[A-Za-z0-9_.\-]{3,50}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="staff-username-help">
+              <div class="form-help" id="staff-username-help">3-50 letters, digits, dots, underscores or hyphens.</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="staff-password">Initial password<span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <input type="password" class="form-control" id="staff-password" name="password" required minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="staff-password-help">
+                <button type="button" class="btn btn-outline-secondary password-toggle" id="staff-password-toggle" aria-controls="staff-password" aria-pressed="false" hidden>
+                  <i class="fa-regular fa-eye me-1" aria-hidden="true"></i><span>Show</span>
+                </button>
+              </div>
+              <div class="form-help" id="staff-password-help">At least 8 characters. Share it with the staff member securely; it is stored only as a salted PBKDF2 hash.</div>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="staff-role">Role<span class="required-mark" aria-hidden="true">*</span></label>
+              <select class="form-select" id="staff-role" name="role" required>
+                {% for key, label in roles.items() %}
+                  <option value="{{ key }}"{% if staff_form.role == key %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="staff-center">Facility</label>
+              <select class="form-select" id="staff-center" name="center_id" aria-describedby="staff-center-help">
+                <option value="">No facility</option>
+                {% for ctype, centers in centers_by_type.items() %}
+                  {% if centers %}
+                    <optgroup label="{{ type_plural.get(ctype, center_type_labels.get(ctype, ctype)) }}">
+                      {% for c in centers %}
+                        <option value="{{ c.id }}" data-center-type="{{ c.center_type }}"{% if staff_form.center_id == c.id|string %} selected{% endif %}>{{ c.name }}{% if not c.is_approved %} (not approved){% endif %}</option>
+                      {% endfor %}
+                    </optgroup>
+                  {% endif %}
+                {% endfor %}
+              </select>
+              <div class="form-help" id="staff-center-help">Pharmacists must be linked to a pharmacy; doctors and medical assistants only to a medical or diagnostic center.</div>
+            </div>
+          </div>
+
+          <fieldset class="form-section doctor-fields mt-3" id="doctor-fields"{% if staff_form.role != 'doctor' %} hidden{% endif %}>
+            <legend class="form-section-title"><i class="fa-solid fa-user-doctor text-teal" aria-hidden="true"></i>Doctor credentials (BMDC)</legend>
+            <p class="form-section-hint">Required for doctors. The BMDC number is saved in its canonical form (e.g. BMDC-A-12345) and must not belong to another account.</p>
+            <div class="row g-3">
+              <div class="col-sm-6">
+                <label class="form-label" for="staff-specialty">Specialty<span class="required-mark" aria-hidden="true">*</span></label>
+                <select class="form-select" id="staff-specialty" name="specialty" data-doctor-required>
+                  <option value="">Choose a specialty</option>
+                  {% for sp in specialties %}
+                    <option value="{{ sp }}"{% if (staff_form.specialty or '')|lower == sp|lower %} selected{% endif %}>{{ sp }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label" for="staff-bmdc">BMDC registration number<span class="required-mark" aria-hidden="true">*</span></label>
+                <input type="text" class="form-control mono" id="staff-bmdc" name="bmdc_number" value="{{ staff_form.bmdc_number }}" maxlength="50" placeholder="A-12345"
+                       autocomplete="off" autocapitalize="characters" spellcheck="false" data-doctor-required aria-describedby="staff-bmdc-help">
+                <div class="form-help" id="staff-bmdc-help">A-12345 (medical), D-1234 (dental) or BMDC-A-12345.</div>
+              </div>
+              <div class="col-12">
+                <label class="form-label" for="staff-qualification">Qualification</label>
+                <input type="text" class="form-control" id="staff-qualification" name="qualification" value="{{ staff_form.qualification }}" maxlength="150" placeholder="MBBS, FCPS (Medicine)">
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="form-check form-switch mt-3 mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="staff-approved" name="is_approved" value="1"{% if staff_form.is_approved %} checked{% endif %} aria-describedby="staff-approved-help">
+            <label class="form-check-label" for="staff-approved">Approve immediately</label>
+            <div class="form-help" id="staff-approved-help">For doctors, approve only after checking the BMDC number. Doctors still add their chamber schedule from their own profile.</div>
+          </div>
+          <div class="d-flex justify-content-end">
+            <button type="submit" class="btn btn-teal u-press"><i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Create account</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+
+    /* Create Staff Account: doctor-only fields and facility choices that depend on the role. */
+    var roleSelect = document.getElementById("staff-role");
+    var centerSelect = document.getElementById("staff-center");
+    var doctorFields = document.getElementById("doctor-fields");
+    var centerHelp = document.getElementById("staff-center-help");
+    var ALLOWED_TYPES = {
+      doctor: ["medical_center", "diagnostic_center"],
+      assistant: ["medical_center", "diagnostic_center"],
+      pharmacist: ["pharmacy"]
+    };
+    var CENTER_HINTS = {
+      admin: "Optional: administrators may be linked to any facility, or to none.",
+      doctor: "Optional: doctors can only be linked to a medical center or a diagnostic center.",
+      assistant: "Optional: medical assistants can only be linked to a medical center or a diagnostic center.",
+      pharmacist: "Required: pharmacists must be linked to a pharmacy."
+    };
+
+    function syncRole() {
+      var role = roleSelect.value;
+      var isDoctor = role === "doctor";
+      var allowed = Object.prototype.hasOwnProperty.call(ALLOWED_TYPES, role) ? ALLOWED_TYPES[role] : null;
+
+      doctorFields.hidden = !isDoctor;
+      doctorFields.disabled = !isDoctor;
+      doctorFields.querySelectorAll("[data-doctor-required]").forEach(function (field) {
+        field.required = isDoctor;
+      });
+
+      centerSelect.querySelectorAll("option[data-center-type]").forEach(function (option) {
+        var permitted = !allowed || allowed.indexOf(option.getAttribute("data-center-type")) !== -1;
+        option.disabled = !permitted;
+        option.hidden = !permitted;
+        if (!permitted && option.selected) {
+          centerSelect.value = "";
+        }
+      });
+      centerSelect.querySelectorAll("optgroup").forEach(function (group) {
+        var usable = group.querySelector("option:not([disabled])");
+        group.hidden = !usable;
+        group.disabled = !usable;
+      });
+      centerSelect.required = role === "pharmacist";
+      var noneOption = centerSelect.querySelector('option[value=""]');
+      if (noneOption) {
+        noneOption.textContent = role === "pharmacist" ? "Choose the pharmacy" : "No facility";
+      }
+      if (centerHelp) {
+        centerHelp.textContent = CENTER_HINTS[role] || CENTER_HINTS.admin;
+      }
+    }
+
+    if (roleSelect && centerSelect && doctorFields) {
+      roleSelect.addEventListener("change", syncRole);
+      syncRole();
+    }
+
+    /* Show / hide the initial password. */
+    var passwordInput = document.getElementById("staff-password");
+    var passwordToggle = document.getElementById("staff-password-toggle");
+    if (passwordInput && passwordToggle) {
+      passwordToggle.hidden = false;
+      passwordToggle.addEventListener("click", function () {
+        var reveal = passwordInput.type === "password";
+        passwordInput.type = reveal ? "text" : "password";
+        passwordToggle.setAttribute("aria-pressed", reveal ? "true" : "false");
+        passwordToggle.querySelector("span").textContent = reveal ? "Hide" : "Show";
+        var icon = passwordToggle.querySelector("i");
+        if (icon) {
+          icon.className = (reveal ? "fa-regular fa-eye-slash" : "fa-regular fa-eye") + " me-1";
+        }
+      });
+    }
+
+    /* All staff accounts: client-side filter by text, role and sign-in status. */
+    var filterBar = document.getElementById("staff-filter-bar");
+    var table = document.getElementById("staff-table");
+    if (filterBar && table) {
+      var textInput = document.getElementById("staff-filter");
+      var roleFilter = document.getElementById("staff-role-filter");
+      var stateFilter = document.getElementById("staff-state-filter");
+      var countLabel = document.getElementById("staff-filter-count");
+      var emptyRow = document.getElementById("staff-filter-empty");
+      var rows = Array.prototype.slice.call(table.querySelectorAll("tbody tr[data-role]"));
+
+      var applyFilter = function () {
+        var text = (textInput.value || "").trim().toLowerCase();
+        var role = roleFilter.value;
+        var state = stateFilter.value;
+        var shown = 0;
+        rows.forEach(function (row) {
+          var match = (!text || (row.getAttribute("data-search") || "").indexOf(text) !== -1) &&
+            (!role || row.getAttribute("data-role") === role) &&
+            (!state || row.getAttribute("data-state") === state);
+          row.hidden = !match;
+          if (match) {
+            shown += 1;
+          }
+        });
+        if (emptyRow) {
+          emptyRow.hidden = shown !== 0;
+        }
+        countLabel.textContent = shown + " of " + rows.length + " accounts shown";
+      };
+
+      filterBar.hidden = false;
+      [textInput, roleFilter, stateFilter].forEach(function (control) {
+        control.addEventListener("input", applyFilter);
+        control.addEventListener("change", applyFilter);
+      });
+      applyFilter();
+    }
+
+    /* A create form re-rendered with errors: bring it into view and focus its first field. */
+    var reopened = document.querySelector("[data-scroll-on-load]");
+    if (reopened) {
+      window.requestAnimationFrame(function () {
+        reopened.scrollIntoView({ block: "start" });
+        var field = reopened.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+        if (field) {
+          try {
+            field.focus({ preventScroll: true });
+          } catch (error) {
+            field.focus();
+          }
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block title %}Staff Sign In{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block navbar %}{% endblock %}
+{% block main_class %}login-main{% endblock %}
+{% block flashes %}{% endblock %}
+
+{% block content %}
+<div class="login-shell">
+  <section class="login-hero" aria-labelledby="login-hero-title">
+    <div class="login-brand">
+      <span class="brand-icon" aria-hidden="true"><i class="fa-solid fa-heart-pulse"></i></span>
+      <span>
+        <span class="login-brand-title">{{ app_name }} <span class="brand-version">2.0</span></span>
+        <span class="login-brand-sub">{{ app_full_name }}</span>
+      </span>
+    </div>
+    <h1 id="login-hero-title" class="login-hero-title">One secure record for every patient, protected by a blockchain ledger.</h1>
+    <p class="login-hero-lead">
+      The staff portal for doctors, medical assistants, diagnostic centers, approved pharmacies and administrators.
+    </p>
+    <ul class="login-features u-stagger">
+      <li style="--i:0">
+        <span class="feature-icon" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
+        <span>Prescriptions, lab reports and scans are sealed with SHA-256 and anchored on a hash-linked chain, so any tampering is detected instantly.</span>
+      </li>
+      <li style="--i:1">
+        <span class="feature-icon" aria-hidden="true"><i class="fa-solid fa-stethoscope"></i></span>
+        <span>Symptom intake with specialty triage, doctor assignment queues and a central patient chart.</span>
+      </li>
+      <li style="--i:2">
+        <span class="feature-icon" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
+        <span>National ID for adults; an auto-generated Unique Health ID for patients under 18.</span>
+      </li>
+      <li style="--i:3">
+        <span class="feature-icon" aria-hidden="true"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+        <span>Approved pharmacies dispense only prescriptions that still verify against the ledger.</span>
+      </li>
+    </ul>
+    <p class="login-hero-note">
+      <i class="fa-solid fa-mobile-screen-button me-1" aria-hidden="true"></i>
+      Patients use the NHRS mobile app with their NID or Unique ID (demo: <span class="id-chip">NID-0001-DEMO</span> or <span class="id-chip">UID-2026-0001</span>).
+    </p>
+  </section>
+
+  <section class="login-panel" aria-labelledby="login-title">
+    <div class="card login-card u-rise-in">
+      <div class="login-head">
+        <span class="shield" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+        <h2 id="login-title" class="h4 mb-1">Staff Sign In</h2>
+        <p class="mb-0">Doctors, medical assistants, pharmacists and administrators</p>
+      </div>
+      <div class="card-body p-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack" role="status" aria-live="polite">
+              {% for category, message in messages %}
+                {% set level = category if category in ('success', 'danger', 'warning', 'info') else 'info' %}
+                <div class="alert alert-{{ level }} flash-alert alert-dismissible fade show" role="alert">
+                  <i class="fa-solid {% if level == 'success' %}fa-circle-check{% elif level == 'danger' %}fa-circle-exclamation{% elif level == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %} flash-icon" aria-hidden="true"></i>
+                  <div class="flash-text">{{ message }}</div>
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" action="{{ url_for('login') }}" class="login-form" data-submit-once>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+
+          <div class="mb-3">
+            <label for="username" class="form-label">Username</label>
+            <div class="input-group">
+              <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+              <input type="text" class="form-control" id="username" name="username" value="{{ username or '' }}"
+                     autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50" required
+                     {% if not username %}autofocus{% endif %}>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label for="password" class="form-label">Password</label>
+            <div class="input-group">
+              <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-lock"></i></span>
+              <input type="password" class="form-control" id="password" name="password"
+                     autocomplete="current-password" maxlength="256" required
+                     {% if username %}autofocus{% endif %}>
+              <button type="button" class="btn btn-outline-secondary" id="togglePassword"
+                      aria-label="Show password" aria-controls="password" aria-pressed="false">
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-teal btn-lg w-100 u-press">
+            <i class="fa-solid fa-right-to-bracket me-2" aria-hidden="true"></i>Sign In
+          </button>
+        </form>
+
+        <div class="divider-label"><span>New doctor?</span></div>
+
+        <a href="{{ url_for('register_doctor') }}" class="register-cta u-hover-lift u-press">
+          <span class="register-cta-icon" aria-hidden="true"><i class="fa-solid fa-user-doctor"></i></span>
+          <span class="register-cta-text">
+            <strong>Doctor Registration (BMDC)</strong>
+            <small>Register with your BMDC number, specialty and weekly chamber schedule. An administrator verifies your account before your first sign-in.</small>
+          </span>
+          <i class="fa-solid fa-arrow-right register-cta-arrow" aria-hidden="true"></i>
+        </a>
+      </div>
+    </div>
+
+    <div class="card demo-box mt-3 u-rise-in">
+      <div class="card-body p-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h3 class="h6 mb-0"><i class="fa-solid fa-key me-2" aria-hidden="true"></i>Demo credentials</h3>
+          <span class="text-secondary small">Click a row to fill the form</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0 demo-cred-table">
+            <thead>
+              <tr>
+                <th scope="col">Role</th>
+                <th scope="col">Username</th>
+                <th scope="col">Password</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% set demo_accounts = [
+                ('admin', 'Administrator', 'admin', 'AdminPass123!'),
+                ('doctor', 'Doctor - Cardiologist', 'dr_john', 'DoctorPass123!'),
+                ('doctor', 'Doctor - Neurologist', 'dr_ayesha', 'DoctorPass123!'),
+                ('doctor', 'Doctor - Pulmonologist', 'dr_karim', 'DoctorPass123!'),
+                ('doctor', 'Doctor - Pediatrician', 'dr_nadia', 'DoctorPass123!'),
+                ('assistant', 'Medical Assistant (Diagnostic Hub)', 'assistant_sarah', 'AssistPass123!'),
+                ('pharmacist', 'Pharmacist (CarePlus Pharmacy)', 'pharma_rahim', 'PharmaPass123!'),
+              ] %}
+              {% for demo_role, demo_label, demo_username, demo_password in demo_accounts %}
+                <tr class="demo-cred" data-username="{{ demo_username }}" data-password="{{ demo_password }}" tabindex="0" role="button"
+                    aria-label="Fill the sign-in form with {{ demo_username }}">
+                  <td><span class="role-pill {{ role_badge_class(demo_role) }}"><i class="fa-solid {{ role_icons.get(demo_role, 'fa-user') }} me-1" aria-hidden="true"></i>{{ demo_label }}</span></td>
+                  <td><code>{{ demo_username }}</code></td>
+                  <td><code>{{ demo_password }}</code></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}
+<footer class="nhrs-footer login-footer mt-auto">
+  <div class="container-xxl px-3 px-lg-4 text-center">
+    <strong>{{ app_name }} 2.0</strong> &middot; {{ app_full_name }} &middot; DIU Final Year Design Project &copy; {{ now_year }}
+    &middot; <i class="fa-solid fa-link mx-1" aria-hidden="true"></i>SHA-256 hash-linked blockchain tamper detection
+  </div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+    var passwordInput = document.getElementById("password");
+    var usernameInput = document.getElementById("username");
+    var toggle = document.getElementById("togglePassword");
+    if (toggle && passwordInput) {
+      toggle.addEventListener("click", function () {
+        var reveal = passwordInput.type === "password";
+        passwordInput.type = reveal ? "text" : "password";
+        toggle.setAttribute("aria-pressed", reveal ? "true" : "false");
+        toggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+        var icon = toggle.querySelector("i");
+        if (icon) {
+          icon.className = reveal ? "fa-solid fa-eye-slash" : "fa-solid fa-eye";
+        }
+      });
+    }
+    function fillDemo(row) {
+      if (!usernameInput || !passwordInput) {
+        return;
+      }
+      usernameInput.value = row.getAttribute("data-username") || "";
+      passwordInput.value = row.getAttribute("data-password") || "";
+      document.querySelectorAll(".demo-cred.is-selected").forEach(function (other) {
+        other.classList.remove("is-selected");
+      });
+      row.classList.add("is-selected");
+      passwordInput.focus();
+    }
+    document.querySelectorAll(".demo-cred").forEach(function (row) {
+      row.addEventListener("click", function () {
+        fillDemo(row);
+      });
+      row.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          fillDemo(row);
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

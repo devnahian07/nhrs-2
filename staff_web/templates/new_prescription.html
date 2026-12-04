@@ -1,0 +1,720 @@
+{% extends "base.html" %}
+
+{% block title %}New Prescription - {{ patient.full_name }}{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .patient-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--nhrs-border);
+    border-left: 6px solid var(--nhrs-blue);
+    border-radius: var(--nhrs-radius);
+    background: #fff;
+    box-shadow: var(--nhrs-shadow);
+  }
+  .patient-banner.is-minor { border-left-color: var(--nhrs-pink); }
+  .patient-banner-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--nhrs-navy), var(--nhrs-blue));
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .patient-banner.is-minor .patient-banner-avatar { background: linear-gradient(135deg, var(--nhrs-pink), #d81b60); }
+  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 800; }
+  .patient-banner-facts { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.35rem; color: var(--nhrs-muted); font-size: 0.86rem; }
+  .patient-banner-facts strong { color: var(--nhrs-text); font-weight: 600; }
+  .rx-pad-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--nhrs-border); }
+  .rx-pad .form-control { background-color: rgba(255, 255, 255, 0.92); }
+  .repeat-row-head { display: flex; align-items: center; margin-bottom: 0.55rem; }
+  .repeat-row-title { color: var(--nhrs-navy); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .surgery-row { border-left-color: var(--nhrs-violet); }
+  .repeat-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.85rem; }
+  .report-list { display: flex; flex-direction: column; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
+  .report-item { padding: 0.65rem 0.8rem; border: 1px solid var(--nhrs-border); border-radius: var(--nhrs-radius-sm); background: #fbfdfe; }
+  .report-item .fw-semibold { overflow-wrap: anywhere; }
+  .seal-steps { margin: 0; padding-left: 1.2rem; font-size: 0.86rem; color: var(--nhrs-text); }
+  .seal-steps li + li { margin-top: 0.4rem; }
+  .file-status-ok { color: var(--nhrs-verified); font-weight: 600; }
+  .file-status-bad { color: var(--nhrs-tampered); font-weight: 600; }
+  .form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.6rem; }
+  @media (max-width: 575.98px) {
+    .form-actions .btn { flex: 1 1 100%; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set chart_url = url_for('patient_detail', health_id=patient.health_id) %}
+{% set name_words = (patient.full_name or '').split() %}
+{% set initials = ((name_words[0][:1] if name_words else '') ~ (name_words[1][:1] if name_words|length > 1 else ''))|upper %}
+
+{% macro medicine_row(index, row) %}
+  <div class="repeat-row" data-repeat-row>
+    <div class="repeat-row-head">
+      <span class="repeat-row-number" data-row-number>{{ index }}</span>
+      <span class="repeat-row-title">Medicine</span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-danger btn-icon repeat-row-remove" data-remove-row aria-label="Remove medicine {{ index }}">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+    <div class="row g-2">
+      <div class="col-md-6 col-lg-4">
+        <label class="form-label small mb-1" for="medicine_name_{{ index }}">Medicine name</label>
+        <input type="text" class="form-control" id="medicine_name_{{ index }}" name="medicine_name" value="{{ row.medicine_name }}"
+               maxlength="150" autocomplete="off" placeholder="e.g. Amoxicillin 500mg" data-field="medicine_name">
+      </div>
+      <div class="col-sm-4 col-md-6 col-lg-3">
+        <label class="form-label small mb-1" for="dosage_{{ index }}">Dosage</label>
+        <input type="text" class="form-control" id="dosage_{{ index }}" name="dosage" value="{{ row.dosage }}"
+               maxlength="100" autocomplete="off" placeholder="e.g. 1 tablet" data-field="dosage">
+      </div>
+      <div class="col-sm-4 col-md-6 col-lg-3">
+        <label class="form-label small mb-1" for="frequency_{{ index }}">Frequency</label>
+        <input type="text" class="form-control" id="frequency_{{ index }}" name="frequency" value="{{ row.frequency }}"
+               maxlength="100" autocomplete="off" list="rx-frequency-options" placeholder="e.g. 1+0+1" data-field="frequency">
+      </div>
+      <div class="col-sm-4 col-md-6 col-lg-2">
+        <label class="form-label small mb-1" for="duration_{{ index }}">Duration</label>
+        <input type="text" class="form-control" id="duration_{{ index }}" name="duration" value="{{ row.duration }}"
+               maxlength="100" autocomplete="off" list="rx-duration-options" placeholder="e.g. 7 days" data-field="duration">
+      </div>
+      <div class="col-12">
+        <label class="form-label small mb-1" for="medicine_instructions_{{ index }}">Instructions</label>
+        <input type="text" class="form-control" id="medicine_instructions_{{ index }}" name="medicine_instructions" value="{{ row.instructions }}"
+               maxlength="500" autocomplete="off" placeholder="e.g. After meals; complete the full course" data-field="instructions">
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro surgery_row(index, row, urgencies) %}
+  <div class="repeat-row surgery-row" data-repeat-row>
+    <div class="repeat-row-head">
+      <span class="repeat-row-number" data-row-number>{{ index }}</span>
+      <span class="repeat-row-title">Recommended surgery</span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-danger btn-icon repeat-row-remove" data-remove-row aria-label="Remove surgery {{ index }}">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+    <div class="row g-2">
+      <div class="col-md-6">
+        <label class="form-label small mb-1" for="surgery_procedure_{{ index }}">Procedure</label>
+        <input type="text" class="form-control" id="surgery_procedure_{{ index }}" name="surgery_procedure" value="{{ row.procedure_name }}"
+               maxlength="200" autocomplete="off" placeholder="e.g. Coronary angiography" data-field="procedure">
+      </div>
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small mb-1" for="surgery_urgency_{{ index }}">Urgency</label>
+        <select class="form-select" id="surgery_urgency_{{ index }}" name="surgery_urgency" data-field="urgency">
+          {% for key, label in urgencies.items() %}
+            <option value="{{ key }}"{% if row.urgency == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small mb-1" for="surgery_date_{{ index }}">Scheduled date</label>
+        <input type="date" class="form-control" id="surgery_date_{{ index }}" name="surgery_date" value="{{ row.scheduled_date }}" data-field="date">
+      </div>
+      <div class="col-12">
+        <label class="form-label small mb-1" for="surgery_notes_{{ index }}">Notes</label>
+        <input type="text" class="form-control" id="surgery_notes_{{ index }}" name="surgery_notes" value="{{ row.notes }}"
+               maxlength="2000" autocomplete="off" placeholder="Indication, pre-operative instructions or referral" data-field="notes">
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small mb-3">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="{{ chart_url }}">{{ patient.full_name }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">New prescription</li>
+  </ol>
+</nav>
+
+<div class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">Digitally signed prescription</span>
+    <h1 class="page-title">New Prescription</h1>
+    <p class="page-subtitle">
+      Structured medicines and recommended surgeries are printed into a prescription PDF that is sealed with SHA-256 and
+      anchored on the blockchain in a single transaction.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-outline-secondary u-press" href="{{ chart_url }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to chart</a>
+  </div>
+</div>
+
+<section class="patient-banner u-rise-in{% if patient.is_minor %} is-minor{% endif %}" aria-labelledby="rx-patient-name">
+  <span class="patient-banner-avatar" aria-hidden="true">{% if initials %}{{ initials }}{% else %}<i class="fa-solid fa-user"></i>{% endif %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h2 class="patient-banner-name" id="rx-patient-name">{{ patient.full_name }}</h2>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+      <span class="{{ 'badge-nid' if patient.id_label == 'NID' else 'badge-uid' }}"><i class="fa-solid fa-id-card" aria-hidden="true"></i>{{ patient.id_label }}</span>
+      <span class="id-chip">{{ patient.health_id }}</span>
+      {% if patient.is_minor %}<span class="badge-minor"><i class="fa-solid fa-child" aria-hidden="true"></i>Minor</span>{% endif %}
+    </div>
+    <div class="patient-banner-facts">
+      <span><strong>{{ patient.age }}</strong> years</span>
+      <span>{{ patient.gender or 'Gender not recorded' }}</span>
+      <span>Born {{ patient.date_of_birth|date_only }}</span>
+      <span><i class="fa-regular fa-envelope me-1" aria-hidden="true"></i>{{ patient.email or 'No e-mail on file' }}</span>
+    </div>
+  </div>
+  <div class="small text-secondary">
+    Printed on the PDF as<br><strong class="text-navy">{{ id_label }}: {{ patient.health_id }}</strong>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-xl-8">
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('new_prescription', health_id=patient.health_id) }}"
+          id="prescription-form" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="alert alert-danger flash-alert mb-3" id="rx-client-errors" role="alert" tabindex="-1" hidden>
+        <i class="fa-solid fa-circle-exclamation flash-icon" aria-hidden="true"></i>
+        <div class="flash-text">
+          <strong>Please fix the following before issuing the prescription:</strong>
+          <ul class="mb-0 mt-1" id="rx-client-error-list"></ul>
+        </div>
+      </div>
+
+      <div class="rx-pad mb-4">
+        <div class="rx-pad-head">
+          <div class="d-flex align-items-center gap-3">
+            <span class="rx-symbol" aria-hidden="true">&#8478;</span>
+            <div>
+              <h2 class="h5 fw-bold text-navy mb-0">Diagnosis &amp; clinical notes</h2>
+              <div class="small text-secondary">Signed by {{ prescriber.full_name }}{% if prescriber.specialty %} &middot; {{ prescriber.specialty }}{% endif %}</div>
+            </div>
+          </div>
+          {% if prescriber.bmdc_number %}<span class="badge-bmdc">{{ prescriber.bmdc_number }}</span>{% endif %}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="diagnosis">Diagnosis<span class="required-mark" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="diagnosis" name="diagnosis" value="{{ form.diagnosis }}" maxlength="500"
+                 placeholder="e.g. Stable angina pectoris" aria-describedby="diagnosis-help">
+          <div class="form-help mt-1" id="diagnosis-help">Required unless you attach your own signed prescription PDF below.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="clinical_notes">Clinical notes</label>
+          <textarea class="form-control" id="clinical_notes" name="clinical_notes" rows="4" maxlength="5000"
+                    placeholder="Examination findings, vitals, investigations reviewed, advice">{{ form.clinical_notes }}</textarea>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="follow_up">Follow-up</label>
+            <input type="text" class="form-control" id="follow_up" name="follow_up" value="{{ form.follow_up }}" maxlength="500"
+                   placeholder="e.g. Review in 2 weeks with the lipid profile">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="description">Record summary <span class="text-secondary fw-normal">(optional)</span></label>
+            <input type="text" class="form-control" id="description" name="description" value="{{ form.description }}" maxlength="500"
+                   placeholder="Generated from the diagnosis when left empty" aria-describedby="description-help">
+            <div class="form-help mt-1" id="description-help">Shown in the patient's record list and the NHRS app.</div>
+          </div>
+        </div>
+      </div>
+
+      <section class="form-section" aria-labelledby="medicines-title">
+        <h2 class="form-section-title" id="medicines-title"><i class="fa-solid fa-pills text-teal" aria-hidden="true"></i>Medicines</h2>
+        <p class="form-section-hint">
+          One row per medicine. Rows with an empty medicine name are ignored; a named medicine needs a dosage, frequency and duration.
+          Pharmacies dispense exactly these items.
+        </p>
+        <div class="repeat-rows" id="medicine-rows">
+          {% for row in medicine_rows %}
+            {{ medicine_row(loop.index, row) }}
+          {% endfor %}
+        </div>
+        <div class="repeat-toolbar">
+          <button type="button" class="btn btn-sm btn-outline-teal" id="add-medicine">
+            <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add medicine
+          </button>
+          <span class="form-help">Tip: frequency and duration offer common choices as you type.</span>
+        </div>
+        <datalist id="rx-frequency-options">
+          <option value="1+0+0"></option>
+          <option value="0+0+1"></option>
+          <option value="1+0+1"></option>
+          <option value="1+1+1"></option>
+          <option value="Once daily"></option>
+          <option value="Twice daily"></option>
+          <option value="Three times daily"></option>
+          <option value="Four times daily"></option>
+          <option value="At night"></option>
+          <option value="Before breakfast"></option>
+          <option value="Every 8 hours"></option>
+          <option value="As needed (PRN)"></option>
+        </datalist>
+        <datalist id="rx-duration-options">
+          <option value="3 days"></option>
+          <option value="5 days"></option>
+          <option value="7 days"></option>
+          <option value="10 days"></option>
+          <option value="14 days"></option>
+          <option value="1 month"></option>
+          <option value="3 months"></option>
+          <option value="Continue"></option>
+        </datalist>
+      </section>
+
+      <section class="form-section" aria-labelledby="surgeries-title">
+        <h2 class="form-section-title" id="surgeries-title"><i class="fa-solid fa-user-doctor text-teal" aria-hidden="true"></i>Recommended surgeries <span class="text-secondary fw-normal small">(optional)</span></h2>
+        <p class="form-section-hint">
+          Each procedure is printed on the prescription and tracked in the patient's chart. A scheduled date marks it as scheduled;
+          otherwise it is recorded as recommended.
+        </p>
+        <div class="repeat-rows" id="surgery-rows">
+          {% for row in surgery_rows %}
+            {{ surgery_row(loop.index, row, surgery_urgencies) }}
+          {% endfor %}
+        </div>
+        <p class="form-help mb-0" id="surgery-empty"{% if surgery_rows %} hidden{% endif %}>
+          <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>No surgery recommended in this prescription.
+        </p>
+        <div class="repeat-toolbar">
+          <button type="button" class="btn btn-sm btn-outline-teal" id="add-surgery">
+            <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add surgery
+          </button>
+        </div>
+      </section>
+
+      <section class="form-section" aria-labelledby="visit-title">
+        <h2 class="form-section-title" id="visit-title"><i class="fa-solid fa-calendar-check text-teal" aria-hidden="true"></i>Consultation</h2>
+        {% if active_appointments %}
+          <label class="form-label" for="appointment_id">Link to appointment</label>
+          <select class="form-select" id="appointment_id" name="appointment_id" aria-describedby="appointment-help">
+            <option value="" data-symptoms="">Not linked to an appointment</option>
+            {% for a in active_appointments %}
+              <option value="{{ a.id }}" data-symptoms="{{ a.symptoms }}"{% if form.appointment_id == a.id|string %} selected{% endif %}>#{{ a.id }} &middot; {{ a.status_label }} &middot; {{ a.created_at|date_only }}{% if a.doctor %} &middot; {{ a.doctor.full_name }}{% endif %} &middot; {{ a.symptoms|truncate(60) }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-help mt-1" id="appointment-help">The prescription PDF is issued under the appointment's center when one is linked.</div>
+          {% set picked = namespace(visit=none) %}
+          {% for a in active_appointments %}
+            {% if form.appointment_id and form.appointment_id == a.id|string %}{% set picked.visit = a %}{% endif %}
+          {% endfor %}
+          <div id="appointment-symptoms-wrap" class="mt-2"{% if picked.visit is none %} hidden{% endif %}>
+            <div class="subsection-title mb-1">Reported symptoms</div>
+            <p class="symptom-text mb-0" id="appointment-symptoms">{{ picked.visit.symptoms if picked.visit is not none else '' }}</p>
+          </div>
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" id="complete_appointment" name="complete_appointment" value="1"{% if form.complete_appointment %} checked{% endif %}>
+            <label class="form-check-label" for="complete_appointment">Mark the linked appointment as completed when this prescription is issued</label>
+          </div>
+        {% else %}
+          <input type="hidden" name="appointment_id" value="">
+          <p class="form-help mb-0"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>{{ patient.full_name }} has no active appointment, so this prescription will not be linked to a visit.</p>
+        {% endif %}
+      </section>
+
+      <section class="form-section" aria-labelledby="upload-title">
+        <h2 class="form-section-title" id="upload-title"><i class="fa-solid fa-file-signature text-teal" aria-hidden="true"></i>Signed prescription PDF <span class="text-secondary fw-normal small">(optional)</span></h2>
+        <label class="form-label" for="prescription_file">Attach your own signed PDF instead of the generated one</label>
+        <input class="form-control" type="file" id="prescription_file" name="prescription_file" accept=".pdf,application/pdf"
+               aria-describedby="prescription-file-help prescription-file-status">
+        <div class="form-help mt-1" id="prescription-file-help">
+          Genuine PDF documents only (the %PDF- file signature is checked on the server), up to {{ max_upload_mb }} MB.
+          The uploaded file is stored byte-for-byte; the medicines and surgeries above are still recorded as structured items.
+        </div>
+        <div class="small mt-1" id="prescription-file-status" aria-live="polite"></div>
+      </section>
+
+      <div class="alert alert-info flash-alert mb-4">
+        <i class="fa-solid fa-link flash-icon" aria-hidden="true"></i>
+        <div class="flash-text">
+          When you issue the prescription, NHRS computes the SHA-256 fingerprint of the exact PDF bytes and seals it in a new
+          blockchain block linked to the previous one. Any later change to the file is detected by the chart, the patient app and
+          every pharmacy before dispensing.
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <a class="btn btn-outline-secondary" href="{{ chart_url }}">Cancel</a>
+        <button type="submit" class="btn btn-teal btn-lg u-press">
+          <i class="fa-solid fa-signature me-2" aria-hidden="true"></i>Sign &amp; Issue Prescription
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <aside class="col-xl-4" aria-label="Prescription context">
+    <section class="section-card u-rise-in" aria-labelledby="prescriber-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="prescriber-title"><i class="fa-solid fa-signature" aria-hidden="true"></i>Signing physician</h2>
+      </div>
+      <div class="section-card-body">
+        <div class="fw-bold text-navy">{{ prescriber.full_name }}</div>
+        <div class="d-flex flex-wrap gap-1 my-2">
+          <span class="role-pill {{ role_badge_class(prescriber.role) }}">{{ prescriber.role_label }}</span>
+          {% if prescriber.specialty %}<span class="badge-specialty">{{ prescriber.specialty }}</span>{% endif %}
+          {% if prescriber.bmdc_number %}<span class="badge-bmdc">{{ prescriber.bmdc_number }}</span>{% endif %}
+        </div>
+        <dl class="kv-list small">
+          <dt>Qualification</dt>
+          <dd>{{ prescriber.qualification or 'Not recorded' }}</dd>
+          <dt>Facility</dt>
+          <dd>{{ prescriber.center.name if prescriber.center else 'Not linked to a facility' }}</dd>
+          <dt>BMDC number</dt>
+          <dd>{{ prescriber.bmdc_number or 'Not recorded (printed without one)' }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section-card u-rise-in" aria-labelledby="reports-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="reports-title"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i>Recent diagnostic reports</h2>
+        <span class="badge-soft">{{ recent_reports|length }}</span>
+      </div>
+      <div class="section-card-body">
+        {% if recent_reports %}
+          <ul class="report-list u-stagger">
+            {% for r in recent_reports %}
+              <li class="report-item" style="--i:{{ loop.index0 }}">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <span class="type-badge type-{{ r.record_type }}"><i class="fa-solid {{ record_type_icons.get(r.record_type, 'fa-file-medical') }}" aria-hidden="true"></i>{{ r.record_type_label }}</span>
+                  <span class="small text-secondary">{{ r.uploaded_at|date_only }}</span>
+                </div>
+                <div class="fw-semibold small mt-1">{{ r.description }}</div>
+                {% if r.linked_test_names %}<div class="small text-secondary">Result for {{ r.linked_test_names|join(', ') }}</div>{% endif %}
+                <div class="d-flex flex-wrap align-items-center gap-3 small mt-1">
+                  <a href="{{ url_for('record_file', record_id=r.id) }}" target="_blank" rel="noopener"><i class="fa-solid fa-up-right-from-square me-1" aria-hidden="true"></i>Open</a>
+                  <a href="{{ chart_url }}#record-{{ r.id }}"><i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>In chart</a>
+                  {% if r.blockchain_block_index is not none %}<span class="badge-block">Block #{{ r.blockchain_block_index }}</span>{% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small text-secondary mb-0"><i class="fa-regular fa-folder-open me-1" aria-hidden="true"></i>No lab reports, scans or diagnostic images have been uploaded for this patient yet.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="section-card u-rise-in" aria-labelledby="seal-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="seal-title"><i class="fa-solid fa-link" aria-hidden="true"></i>How it is sealed</h2>
+      </div>
+      <div class="section-card-body">
+        <ol class="seal-steps">
+          <li>The prescription PDF is generated from this form (or your signed PDF is used as uploaded).</li>
+          <li>Its SHA-256 fingerprint is stored in a new block that references the previous block's hash.</li>
+          <li>The record, block, medicines, surgeries and the completed appointment are saved in one transaction.</li>
+          <li>Pharmacies re-verify the fingerprint live before they dispense any medicine.</li>
+        </ol>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<template id="medicine-row-template">{{ medicine_row('__INDEX__', blank_medicine_row) }}</template>
+<template id="surgery-row-template">{{ surgery_row('__INDEX__', blank_surgery_row, surgery_urgencies) }}</template>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+
+    var form = document.getElementById("prescription-form");
+    if (!form) {
+      return;
+    }
+    var MAX_BYTES = {{ max_upload_mb|int }} * 1024 * 1024;
+
+    /* ---------- repeating medicine / surgery rows ---------- */
+    function renumber(container, noun) {
+      var rows = container.querySelectorAll("[data-repeat-row]");
+      rows.forEach(function (row, position) {
+        var number = String(position + 1);
+        var badge = row.querySelector("[data-row-number]");
+        if (badge) {
+          badge.textContent = number;
+        }
+        var remove = row.querySelector("[data-remove-row]");
+        if (remove) {
+          remove.setAttribute("aria-label", "Remove " + noun + " " + number);
+        }
+      });
+      return rows.length;
+    }
+
+    function setupRepeater(options) {
+      var container = document.getElementById(options.container);
+      var template = document.getElementById(options.template);
+      var addButton = document.getElementById(options.add);
+      var emptyNote = options.empty ? document.getElementById(options.empty) : null;
+      var counter = 1000;
+      if (!container || !template || !addButton || !template.content) {
+        return;
+      }
+
+      function refresh() {
+        var count = renumber(container, options.noun);
+        if (emptyNote) {
+          emptyNote.hidden = count > 0;
+        }
+      }
+
+      addButton.addEventListener("click", function () {
+        counter += 1;
+        var fragment = template.content.cloneNode(true);
+        fragment.querySelectorAll("[id]").forEach(function (element) {
+          element.id = element.id.replace("__INDEX__", String(counter));
+        });
+        fragment.querySelectorAll("label[for]").forEach(function (label) {
+          label.htmlFor = label.htmlFor.replace("__INDEX__", String(counter));
+        });
+        var row = fragment.querySelector("[data-repeat-row]");
+        container.appendChild(fragment);
+        refresh();
+        var first = row ? row.querySelector("input, select, textarea") : null;
+        if (first) {
+          first.focus();
+        }
+      });
+
+      container.addEventListener("click", function (event) {
+        var button = event.target.closest ? event.target.closest("[data-remove-row]") : null;
+        if (!button || !container.contains(button)) {
+          return;
+        }
+        var row = button.closest("[data-repeat-row]");
+        if (!row) {
+          return;
+        }
+        var rows = container.querySelectorAll("[data-repeat-row]");
+        if (rows.length <= options.min) {
+          row.querySelectorAll("input").forEach(function (input) {
+            input.value = "";
+            input.classList.remove("is-invalid");
+          });
+          row.querySelectorAll("select").forEach(function (select) {
+            select.selectedIndex = 0;
+          });
+          var firstInput = row.querySelector("input");
+          if (firstInput) {
+            firstInput.focus();
+          }
+        } else {
+          var neighbour = row.nextElementSibling || row.previousElementSibling;
+          row.parentNode.removeChild(row);
+          var target = neighbour ? neighbour.querySelector("input") : null;
+          (target || addButton).focus();
+        }
+        refresh();
+      });
+
+      refresh();
+    }
+
+    setupRepeater({ container: "medicine-rows", template: "medicine-row-template", add: "add-medicine", noun: "medicine", min: 1 });
+    setupRepeater({ container: "surgery-rows", template: "surgery-row-template", add: "add-surgery", noun: "surgery", min: 0, empty: "surgery-empty" });
+
+    /* ---------- appointment link ---------- */
+    var appointmentSelect = document.getElementById("appointment_id");
+    var completeBox = document.getElementById("complete_appointment");
+    var symptomsWrap = document.getElementById("appointment-symptoms-wrap");
+    var symptomsText = document.getElementById("appointment-symptoms");
+    if (appointmentSelect && completeBox) {
+      var hadAppointment = Boolean(appointmentSelect.value);
+      var syncAppointment = function () {
+        var hasAppointment = Boolean(appointmentSelect.value);
+        completeBox.disabled = !hasAppointment;
+        if (!hasAppointment) {
+          completeBox.checked = false;
+        } else if (!hadAppointment) {
+          completeBox.checked = true;
+        }
+        hadAppointment = hasAppointment;
+        var option = appointmentSelect.options[appointmentSelect.selectedIndex];
+        var symptoms = option ? option.getAttribute("data-symptoms") || "" : "";
+        if (symptomsWrap && symptomsText) {
+          symptomsText.textContent = symptoms;
+          symptomsWrap.hidden = !symptoms;
+        }
+      };
+      appointmentSelect.addEventListener("change", syncAppointment);
+      syncAppointment();
+    }
+
+    /* ---------- optional signed PDF: size + %PDF- signature check ---------- */
+    var pdfInput = document.getElementById("prescription_file");
+    var pdfStatus = document.getElementById("prescription-file-status");
+
+    function formatSize(bytes) {
+      return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function setStatus(message, good) {
+      if (!pdfStatus) {
+        return;
+      }
+      pdfStatus.textContent = "";
+      if (!message) {
+        return;
+      }
+      var line = document.createElement("span");
+      line.className = good ? "file-status-ok" : "file-status-bad";
+      var icon = document.createElement("i");
+      icon.className = "fa-solid " + (good ? "fa-circle-check" : "fa-circle-xmark") + " me-1";
+      icon.setAttribute("aria-hidden", "true");
+      line.appendChild(icon);
+      line.appendChild(document.createTextNode(message));
+      pdfStatus.appendChild(line);
+    }
+
+    function readSignature(file, length, callback) {
+      var slice = file.slice(0, length);
+      if (slice.arrayBuffer) {
+        slice.arrayBuffer().then(function (buffer) {
+          callback(new Uint8Array(buffer));
+        }, function () {
+          callback(null);
+        });
+        return;
+      }
+      if (window.FileReader) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          callback(new Uint8Array(reader.result));
+        };
+        reader.onerror = function () {
+          callback(null);
+        };
+        reader.readAsArrayBuffer(slice);
+        return;
+      }
+      callback(null);
+    }
+
+    if (pdfInput) {
+      pdfInput.addEventListener("change", function () {
+        setStatus("", true);
+        var file = pdfInput.files && pdfInput.files[0];
+        if (!file) {
+          return;
+        }
+        if (file.size === 0) {
+          pdfInput.value = "";
+          setStatus("The selected file is empty.", false);
+          return;
+        }
+        if (file.size > MAX_BYTES) {
+          pdfInput.value = "";
+          setStatus(file.name + " is " + formatSize(file.size) + "; the maximum upload size is {{ max_upload_mb|int }} MB.", false);
+          return;
+        }
+        readSignature(file, 5, function (bytes) {
+          if (bytes === null) {
+            setStatus(file.name + " (" + formatSize(file.size) + ") selected; the server verifies the PDF signature.", true);
+            return;
+          }
+          var signature = String.fromCharCode.apply(null, Array.prototype.slice.call(bytes));
+          if (signature !== "%PDF-") {
+            pdfInput.value = "";
+            setStatus(file.name + " is not a genuine PDF document (its file signature does not start with %PDF-).", false);
+            return;
+          }
+          setStatus("Genuine PDF signature detected: " + file.name + " (" + formatSize(file.size) + ").", true);
+        });
+      });
+    }
+
+    /* ---------- client-side checks mirroring the server rules ---------- */
+    var errorBox = document.getElementById("rx-client-errors");
+    var errorList = document.getElementById("rx-client-error-list");
+    var diagnosis = document.getElementById("diagnosis");
+
+    function fieldValue(row, name) {
+      var field = row.querySelector('[data-field="' + name + '"]');
+      return field ? field.value.trim() : "";
+    }
+
+    form.addEventListener("submit", function (event) {
+      var errors = [];
+      form.querySelectorAll(".is-invalid").forEach(function (element) {
+        element.classList.remove("is-invalid");
+      });
+      var hasPdf = Boolean(pdfInput && pdfInput.files && pdfInput.files.length);
+      var medicines = 0;
+      var surgeries = 0;
+
+      document.querySelectorAll("#medicine-rows [data-repeat-row]").forEach(function (row, position) {
+        var name = fieldValue(row, "medicine_name");
+        if (!name) {
+          return;
+        }
+        medicines += 1;
+        var missing = [];
+        ["dosage", "frequency", "duration"].forEach(function (key) {
+          if (!fieldValue(row, key)) {
+            missing.push(key);
+            var field = row.querySelector('[data-field="' + key + '"]');
+            if (field) {
+              field.classList.add("is-invalid");
+            }
+          }
+        });
+        if (missing.length) {
+          errors.push("Medicine " + (position + 1) + " (" + name + "): enter the " + missing.join(", ") + ".");
+        }
+      });
+
+      document.querySelectorAll("#surgery-rows [data-repeat-row]").forEach(function (row, position) {
+        var procedure = fieldValue(row, "procedure");
+        if (!procedure) {
+          return;
+        }
+        surgeries += 1;
+        if (procedure.length < 2) {
+          errors.push("Surgery " + (position + 1) + ": the procedure name must be at least 2 characters.");
+          var field = row.querySelector('[data-field="procedure"]');
+          if (field) {
+            field.classList.add("is-invalid");
+          }
+        }
+      });
+
+      if (!medicines && !surgeries && !hasPdf) {
+        errors.push("Add at least one medicine or recommended surgery, or upload a signed prescription PDF.");
+      }
+      if (diagnosis && !diagnosis.value.trim() && !hasPdf) {
+        diagnosis.classList.add("is-invalid");
+        errors.push("A diagnosis is required (unless you upload a signed prescription PDF).");
+      }
+
+      if (errors.length && errorBox && errorList) {
+        event.preventDefault();
+        event.stopPropagation();
+        errorList.textContent = "";
+        errors.forEach(function (message) {
+          var item = document.createElement("li");
+          item.textContent = message;
+          errorList.appendChild(item);
+        });
+        errorBox.hidden = false;
+        errorBox.focus();
+      } else if (errorBox) {
+        errorBox.hidden = true;
+      }
+    });
+  })();
+</script>
+{% endblock %}

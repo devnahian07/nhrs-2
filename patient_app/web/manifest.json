@@ -1,0 +1,35 @@
+{
+    "name": "NHRS Patient",
+    "short_name": "NHRS Patient",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F5F8FA",
+    "theme_color": "#0077B6",
+    "description": "NHRS 2.0 patient app: National Digital Health Record System secured with blockchain-based tamper detection.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

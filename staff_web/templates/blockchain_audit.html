@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+
+{% block title %}Blockchain Audit{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .chain-banner-text { flex: 1 1 340px; min-width: 0; }
+  .chain-verdict { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.02em; }
+  .chain-banner-text p { margin: 0.2rem 0 0; font-weight: 500; }
+  .chain-errors { margin: 0.6rem 0 0; padding-left: 1.2rem; font-weight: 500; }
+  .chain-banner-facts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chain-banner-fact { padding: 0.4rem 0.8rem; border-radius: var(--nhrs-radius-sm); background: rgba(255, 255, 255, 0.75); color: var(--nhrs-navy); font-size: 0.82rem; font-weight: 600; }
+  .summary-label { display: block; color: var(--nhrs-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .summary-value { display: block; margin-top: 0.15rem; color: var(--nhrs-navy); font-size: 1.3rem; font-weight: 800; line-height: 1.2; }
+  .summary-value.is-ok { color: var(--nhrs-verified); }
+  .summary-value.is-bad { color: var(--nhrs-tampered); }
+  .summary-sub { display: block; margin-top: 0.15rem; color: var(--nhrs-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .audit-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+  .audit-toolbar h2 { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 800; }
+  .chain-timeline { margin-bottom: 1.5rem; padding: 0; list-style: none; }
+  .block-item { display: flex; flex-direction: column; }
+  .chain-timeline.is-filtered .chain-link { display: none; }
+  .chain-timeline.is-filtered .block-item { margin-bottom: 1rem; }
+  .block-card[id] { scroll-margin-top: 90px; }
+  .block-card.genesis.block-status-broken { border-color: #ef9a9a; border-left-color: var(--nhrs-tampered); background: linear-gradient(90deg, #fff4f3, #fff 55%); }
+  .block-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 800; }
+  .block-time { color: var(--nhrs-muted); font-size: 0.8rem; }
+  .block-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+  .check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0.28em 0.7em;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .check-pill.is-ok { background: var(--nhrs-verified-bg); border-color: #a5d6a7; color: var(--nhrs-verified); }
+  .check-pill.is-bad { background: var(--nhrs-tampered-bg); border-color: #ef9a9a; color: var(--nhrs-tampered); }
+  .block-record { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.65rem; font-size: 0.86rem; }
+  .block-note { margin: 0 0 0.65rem; color: var(--nhrs-muted); font-size: 0.85rem; }
+  .hash-row .hash-text { font-size: 0.8rem; }
+  .hash-row .copy-btn { margin-left: 0.35rem; vertical-align: middle; }
+  .hash-row.is-problem .label, .hash-row.is-problem .hash-text { color: var(--nhrs-tampered); }
+  .block-problems { margin: 0.65rem 0 0; padding: 0.55rem 0.8rem 0.55rem 1.9rem; border-radius: var(--nhrs-radius-sm); background: var(--nhrs-tampered-bg); color: #b71c1c; font-size: 0.82rem; font-weight: 600; }
+  .genesis-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.35rem 1rem; margin: 0 0 0.75rem; padding: 0; list-style: none; font-size: 0.84rem; }
+  .genesis-checks .is-ok { color: var(--nhrs-verified); }
+  .genesis-checks .is-bad { color: var(--nhrs-tampered); font-weight: 700; }
+  .genesis-verdict { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 0.65rem; font-size: 0.86rem; font-weight: 700; }
+  .genesis-verdict.is-ok { color: var(--nhrs-verified); }
+  .genesis-verdict.is-bad { color: var(--nhrs-tampered); }
+  .formula { display: block; margin: 0.35rem 0 0.75rem; padding: 0.55rem 0.75rem; border-radius: var(--nhrs-radius-sm); background: #f3f7fa; color: var(--nhrs-navy); font-family: var(--nhrs-mono); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .attention-list { margin: 0; padding: 0; list-style: none; }
+  .attention-list li { padding: 0.6rem 0; border-bottom: 1px solid var(--nhrs-border); font-size: 0.86rem; }
+  .attention-list li:last-child { border-bottom: 0; }
+  .attention-reason { color: var(--nhrs-tampered); font-size: 0.8rem; font-weight: 600; }
+  @media (max-width: 575.98px) {
+    .hash-row { grid-template-columns: 1fr; gap: 0.1rem; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set zero_hash = '0' * 64 %}
+{% set ns = namespace(problems=[]) %}
+{% for row in report %}
+  {% set check = record_verifications.get(row.record.id) if row.record else none %}
+  {% if not (row.hash_ok and row.link_ok) or (check is not none and not check.get('valid')) %}
+    {% set ns.problems = ns.problems + [row] %}
+  {% endif %}
+{% endfor %}
+{% set problem_rows = ns.problems %}
+
+<div class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">Tamper detection</span>
+    <h1 class="page-title">Blockchain Audit</h1>
+    <p class="page-subtitle">
+      Every block header is re-hashed, every link to the previous block is re-checked and every anchored document is re-fingerprinted each time this page loads.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-teal u-press" href="{{ url_for('blockchain_audit') }}"><i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Re-run audit</a>
+  </div>
+</div>
+
+<div class="chain-banner {{ 'intact' if chain_valid else 'compromised' }}" role="{{ 'status' if chain_valid else 'alert' }}">
+  <i class="fa-solid {{ 'fa-shield-halved' if chain_valid else 'fa-link-slash' }}" aria-hidden="true"></i>
+  <div class="chain-banner-text">
+    <div class="chain-verdict">Blockchain {% if chain_valid %}VALID{% else %}BROKEN{% endif %}</div>
+    {% if chain_valid %}
+      <p>Every header hash recomputes and every block is linked to its predecessor, back to a canonical Genesis Block #0.</p>
+    {% else %}
+      <p>The ledger failed {{ chain_errors|length }} integrity check{{ '' if chain_errors|length == 1 else 's' }}. Documents anchored in the affected blocks cannot be trusted until the ledger is restored.</p>
+    {% endif %}
+    {% if chain_errors %}
+      <ul class="chain-errors">
+        {% for error in chain_errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+  <div class="chain-banner-facts">
+    <span class="chain-banner-fact">{{ total_blocks }} block{{ '' if total_blocks == 1 else 's' }}</span>
+    <span class="chain-banner-fact">Tip #{{ summary.tip_index if summary.tip_index is not none else '-' }}</span>
+    <span class="chain-banner-fact"><span class="hash-text">{{ summary.tip_hash|short_hash }}</span></span>
+  </div>
+</div>
+
+{% if tampered_files %}
+  <div class="alert alert-danger flash-alert mb-4" role="alert">
+    <i class="fa-solid fa-triangle-exclamation flash-icon" aria-hidden="true"></i>
+    <div class="flash-text">
+      <strong>{{ tampered_files }} anchored document{{ '' if tampered_files == 1 else 's' }} failed verification.</strong>
+      {% if chain_valid %}The ledger itself is intact, so the stored file was modified, replaced or removed after it was sealed.{% endif %}
+      The affected blocks are listed under "Needs attention".
+    </div>
+  </div>
+{% endif %}
+
+<div class="chain-summary" role="group" aria-label="Chain facts">
+  <div class="chain-summary-item">
+    <span class="summary-label">Total blocks</span>
+    <span class="summary-value">{{ total_blocks }}</span>
+    <span class="summary-sub">Genesis block included</span>
+  </div>
+  <div class="chain-summary-item">
+    <span class="summary-label">Chain tip</span>
+    <span class="summary-value">{% if summary.tip_index is not none %}Block #{{ summary.tip_index }}{% else %}-{% endif %}</span>
+    <span class="summary-sub">
+      <span class="hash-text">{{ summary.tip_hash|short_hash }}</span>
+      {% if summary.tip_hash %}
+        <button type="button" class="copy-btn" data-copy="{{ summary.tip_hash }}" aria-label="Copy the tip block hash" title="Copy hash">
+          <i class="fa-regular fa-copy" aria-hidden="true"></i>
+        </button>
+      {% endif %}
+    </span>
+  </div>
+  <div class="chain-summary-item">
+    <span class="summary-label">Genesis block #0</span>
+    <span class="summary-value {{ 'is-ok' if genesis_ok else 'is-bad' }}">{{ 'Canonical' if genesis_ok else 'Not canonical' }}</span>
+    <span class="summary-sub">Fixed hash, timestamp and zero links</span>
+  </div>
+  <div class="chain-summary-item">
+    <span class="summary-label">Broken blocks</span>
+    <span class="summary-value {{ 'is-bad' if broken_blocks else 'is-ok' }}">{{ broken_blocks }}</span>
+    <span class="summary-sub">Header hash or link failed</span>
+  </div>
+  <div class="chain-summary-item">
+    <span class="summary-label">Anchored records</span>
+    <span class="summary-value">{{ record_verifications|length }}</span>
+    <span class="summary-sub">{{ tampered_files }} failing file verification</span>
+  </div>
+  <div class="chain-summary-item">
+    <span class="summary-label">Errors found</span>
+    <span class="summary-value {{ 'is-bad' if chain_errors else 'is-ok' }}">{{ chain_errors|length }}</span>
+    <span class="summary-sub">Reported by the full chain walk</span>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-12 col-xl-4 order-xl-2">
+    {% if problem_rows %}
+      <section class="section-card u-rise-in" aria-labelledby="attention-title">
+        <div class="section-card-header">
+          <h2 class="section-card-title" id="attention-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Needs attention</h2>
+          <span class="badge-revoked">{{ problem_rows|length }} block{{ '' if problem_rows|length == 1 else 's' }}</span>
+        </div>
+        <div class="section-card-body">
+          <ul class="attention-list">
+            {% for row in problem_rows %}
+              {% set check = record_verifications.get(row.record.id) if row.record else none %}
+              <li>
+                <a class="fw-semibold" href="#block-{{ row.block.index }}">{{ 'Genesis Block #0' if row.is_genesis else 'Block #' ~ row.block.index }}</a>
+                {% if row.record %}<span class="text-secondary">&middot; record #{{ row.record.id }}{% if row.patient_health_id %} &middot; {{ row.patient_health_id }}{% endif %}</span>{% endif %}
+                <div class="attention-reason">
+                  {% set reasons = [] %}
+                  {% if not row.hash_ok %}{% set reasons = reasons + ['header hash mismatch'] %}{% endif %}
+                  {% if not row.link_ok %}{% set reasons = reasons + ['link to the previous block broken'] %}{% endif %}
+                  {% if check is not none and not check.get('valid') %}{% set reasons = reasons + ['document failed verification'] %}{% endif %}
+                  {{ reasons|join('; ') }}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="section-card u-rise-in" aria-labelledby="how-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="how-title"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>How the audit works</h2>
+      </div>
+      <div class="section-card-body small">
+        <p class="mb-1">Each uploaded document is fingerprinted:</p>
+        <code class="formula">data_hash = SHA-256(file bytes)</code>
+        <p class="mb-1">Each block seals its own header:</p>
+        <code class="formula">block_hash = SHA-256(index + timestamp + data_hash + previous_hash)</code>
+        <p class="mb-1">and points at the block before it:</p>
+        <code class="formula">previous_hash = block_hash of block #(index - 1)</code>
+        <p class="mb-0 text-secondary">
+          Changing a document changes its SHA-256, editing a block changes its header hash, and both break the link to the next block.
+          Genesis Block #0 uses zeros for data_hash and previous_hash and a fixed timestamp.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-12 col-xl-8 order-xl-1">
+    {% if report %}
+      <div class="audit-toolbar">
+        <h2 id="timeline-title"><i class="fa-solid fa-cubes me-2 text-teal" aria-hidden="true"></i>Block explorer <span class="text-secondary fw-normal fs-6">genesis first</span></h2>
+        {% if problem_rows %}
+          <button type="button" class="btn btn-sm btn-outline-danger u-press" id="problems-only" aria-pressed="false" aria-controls="chain-timeline" hidden>
+            <i class="fa-solid fa-filter me-1" aria-hidden="true"></i><span>Show problem blocks only</span>
+          </button>
+        {% endif %}
+      </div>
+
+      {% if not report[0].is_genesis %}
+        <div class="alert alert-danger" role="alert">
+          <i class="fa-solid fa-circle-exclamation me-1" aria-hidden="true"></i>
+          Genesis Block #0 is missing: the first stored block is #{{ report[0].block.index }}.
+        </div>
+      {% endif %}
+
+      <ol class="chain-timeline" id="chain-timeline" aria-labelledby="timeline-title">
+        {% for row in report %}
+          {% set b = row.block %}
+          {% set check = record_verifications.get(row.record.id) if row.record else none %}
+          {% set block_ok = row.hash_ok and row.link_ok %}
+          {% set document_ok = check is none or check.get('valid') %}
+          <li class="block-item" data-block-state="{{ 'ok' if block_ok and document_ok else 'problem' }}">
+            <article class="block-card{% if row.is_genesis %} genesis{% endif %} {{ 'block-status-ok' if block_ok else 'block-status-broken' }}" id="block-{{ b.index }}" aria-labelledby="block-{{ b.index }}-title">
+              <div class="block-header">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                  <span class="block-index" aria-hidden="true">#{{ b.index }}</span>
+                  <div class="min-w-0">
+                    <h3 class="block-title" id="block-{{ b.index }}-title">{% if row.is_genesis %}Genesis Block #0{% else %}Block #{{ b.index }}{% endif %}</h3>
+                    <div class="block-time"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>{{ b.timestamp|dt('%d %b %Y, %H:%M:%S') }}</div>
+                  </div>
+                </div>
+                <div class="block-checks">
+                  {% if row.is_genesis %}<span class="badge-genesis"><i class="fa-solid fa-seedling" aria-hidden="true"></i>Genesis</span>{% endif %}
+                  <span class="check-pill {{ 'is-ok' if row.hash_ok else 'is-bad' }}">
+                    <i class="fa-solid {{ 'fa-check' if row.hash_ok else 'fa-xmark' }}" aria-hidden="true"></i>{% if row.hash_ok %}HASH OK{% else %}HASH MISMATCH{% endif %}
+                  </span>
+                  <span class="check-pill {{ 'is-ok' if row.link_ok else 'is-bad' }}">
+                    <i class="fa-solid {{ 'fa-link' if row.link_ok else 'fa-link-slash' }}" aria-hidden="true"></i>{% if row.link_ok %}LINK OK{% else %}LINK BROKEN{% endif %}
+                  </span>
+                  {% if check is not none %}
+                    <span class="{{ 'badge-verified' if check.get('valid') else 'badge-tampered' }}" title="Live verification of the anchored document">
+                      <i class="fa-solid {{ 'fa-shield-halved' if check.get('valid') else 'fa-triangle-exclamation' }}" aria-hidden="true"></i>{% if check.get('valid') %}VERIFIED{% else %}TAMPERED{% endif %}
+                    </span>
+                  {% endif %}
+                </div>
+              </div>
+
+              {% if row.is_genesis %}
+                {% set time_ok = b.timestamp is not none and b.timestamp.isoformat() == '2026-01-01T10:00:00' %}
+                <div class="genesis-verdict {{ 'is-ok' if genesis_ok else 'is-bad' }}">
+                  <i class="fa-solid {{ 'fa-circle-check' if genesis_ok else 'fa-circle-xmark' }}" aria-hidden="true"></i>
+                  Canonical check {{ 'passed' if genesis_ok else 'failed' }}
+                </div>
+                <ul class="genesis-checks" aria-label="Genesis canonical check">
+                  <li class="{{ 'is-ok' if b.index == 0 else 'is-bad' }}"><i class="fa-solid {{ 'fa-check' if b.index == 0 else 'fa-xmark' }} me-1" aria-hidden="true"></i>Index is 0</li>
+                  <li class="{{ 'is-ok' if time_ok else 'is-bad' }}"><i class="fa-solid {{ 'fa-check' if time_ok else 'fa-xmark' }} me-1" aria-hidden="true"></i>Timestamp is 01 Jan 2026, 10:00:00</li>
+                  <li class="{{ 'is-ok' if b.data_hash == zero_hash else 'is-bad' }}"><i class="fa-solid {{ 'fa-check' if b.data_hash == zero_hash else 'fa-xmark' }} me-1" aria-hidden="true"></i>data_hash is 64 zeros</li>
+                  <li class="{{ 'is-ok' if b.previous_hash == zero_hash else 'is-bad' }}"><i class="fa-solid {{ 'fa-check' if b.previous_hash == zero_hash else 'fa-xmark' }} me-1" aria-hidden="true"></i>previous_hash is 64 zeros</li>
+                  <li class="{{ 'is-ok' if row.hash_ok else 'is-bad' }}"><i class="fa-solid {{ 'fa-check' if row.hash_ok else 'fa-xmark' }} me-1" aria-hidden="true"></i>Header hash is the canonical genesis hash</li>
+                </ul>
+              {% elif row.record %}
+                {% set rec = row.record %}
+                <div class="block-record">
+                  <span class="type-badge type-{{ rec.record_type }}"><i class="fa-solid {{ record_type_icons.get(rec.record_type, 'fa-file') }}" aria-hidden="true"></i>{{ row.record_type_label }}</span>
+                  {% if row.patient_health_id %}
+                    <a class="fw-semibold" href="{{ url_for('patient_detail', health_id=row.patient_health_id) }}#record-{{ rec.id }}">Record #{{ rec.id }}</a>
+                    <span class="id-chip">{{ row.patient_health_id }}</span>
+                  {% else %}
+                    <span class="fw-semibold">Record #{{ rec.id }}</span>
+                  {% endif %}
+                  <span class="text-secondary">{{ rec.description|truncate(90) }}</span>
+                  <span class="text-secondary">&middot; uploaded by {{ rec.uploaded_by_name }}</span>
+                </div>
+              {% else %}
+                <p class="block-note">No medical record is linked to this block.</p>
+              {% endif %}
+
+              <div class="block-hashes">
+                <div class="hash-row">
+                  <span class="label">Data hash</span>
+                  <span class="hash-text">{{ b.data_hash }}</span>
+                </div>
+                <div class="hash-row">
+                  <span class="label">Previous hash</span>
+                  <span class="hash-text">{{ b.previous_hash }}</span>
+                </div>
+                <div class="hash-row">
+                  <span class="label">Block hash</span>
+                  <span>
+                    <span class="hash-text">{{ b.block_hash }}</span>
+                    <button type="button" class="copy-btn" data-copy="{{ b.block_hash }}" aria-label="Copy the hash of block #{{ b.index }}" title="Copy hash">
+                      <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                    </button>
+                  </span>
+                </div>
+                {% if row.recomputed_hash != b.block_hash %}
+                  <div class="hash-row is-problem">
+                    <span class="label">Recomputed hash</span>
+                    <span class="hash-text">{{ row.recomputed_hash }}</span>
+                  </div>
+                {% endif %}
+                {% if check is not none and not check.get('file_intact') and check.get('computed_file_hash') %}
+                  <div class="hash-row is-problem">
+                    <span class="label">File SHA-256 now</span>
+                    <span class="hash-text">{{ check.get('computed_file_hash') }}</span>
+                  </div>
+                {% endif %}
+              </div>
+
+              {% if not block_ok or not document_ok %}
+                <ul class="block-problems">
+                  {% if not row.hash_ok %}
+                    {% if row.is_genesis %}
+                      <li>The genesis header is not canonical: its stored hash or timestamp was altered.</li>
+                    {% else %}
+                      <li>The stored block_hash does not match the hash recomputed from index, timestamp, data_hash and previous_hash.</li>
+                    {% endif %}
+                  {% endif %}
+                  {% if not row.link_ok %}
+                    {% if loop.first %}
+                      <li>The first stored block is not a canonical genesis block (index 0 with a zero previous_hash).</li>
+                    {% else %}
+                      <li>previous_hash does not equal the block_hash of block #{{ report[loop.index0 - 1].block.index }}, or the index sequence has a gap.</li>
+                    {% endif %}
+                  {% endif %}
+                  {% if check is not none and not check.get('valid') %}
+                    {% if check.get('error') %}
+                      <li>{{ check.get('error') }}.</li>
+                    {% elif not check.get('file_intact') %}
+                      <li>The stored document no longer matches the SHA-256 data_hash sealed in this block.</li>
+                    {% elif block_ok %}
+                      <li>The anchored document failed its live verification.</li>
+                    {% endif %}
+                  {% endif %}
+                </ul>
+              {% endif %}
+            </article>
+
+            {% if not loop.last %}
+              {% set next_row = report[loop.index] %}
+              <div class="chain-link {{ 'ok' if next_row.link_ok else 'bad' }}">
+                <span class="chain-arrow"><i class="fa-solid {{ 'fa-arrow-down' if next_row.link_ok else 'fa-link-slash' }}" aria-hidden="true"></i></span>
+                <span class="visually-hidden">Block #{{ next_row.block.index }} {{ 'is linked to' if next_row.link_ok else 'is not linked to' }} block #{{ b.index }}</span>
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-cubes"></i></span>
+        <h2 class="h5">The ledger is empty</h2>
+        <p class="mb-0 small">Genesis Block #0 is created automatically when the staff portal starts; every upload then adds one block.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+
+    var toggle = document.getElementById("problems-only");
+    var timeline = document.getElementById("chain-timeline");
+    if (!toggle || !timeline) {
+      return;
+    }
+    var items = timeline.querySelectorAll(".block-item");
+    var label = toggle.querySelector("span");
+    toggle.hidden = false;
+    toggle.addEventListener("click", function () {
+      var active = toggle.getAttribute("aria-pressed") !== "true";
+      toggle.setAttribute("aria-pressed", active ? "true" : "false");
+      timeline.classList.toggle("is-filtered", active);
+      items.forEach(function (item) {
+        item.hidden = active && item.getAttribute("data-block-state") !== "problem";
+      });
+      if (label) {
+        label.textContent = active ? "Show all blocks" : "Show problem blocks only";
+      }
+    });
+  })();
+</script>
+{% endblock %}

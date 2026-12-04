@@ -1,0 +1,1180 @@
+{% extends "base.html" %}
+
+{% block title %}{{ patient.full_name }} - Patient Chart{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .chart-section-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.45rem;
+    padding: 2px 11px 2px 3px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--nhrs-ice);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .chart-section-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--nhrs-navy);
+    font-size: 0.72rem;
+  }
+  .chart-identity { display: flex; align-items: center; gap: 1rem; flex: 1 1 320px; min-width: 0; }
+  .chart-id-type { color: rgba(202, 240, 248, 0.9); font-size: 0.8rem; font-weight: 600; }
+  .patient-header .copy-btn { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+  .patient-header .copy-btn:hover { background: #fff; color: var(--nhrs-navy); }
+  .patient-header a { color: #fff; }
+  .patient-meta { margin: 0; }
+  .patient-meta dd { margin: 0; }
+  .chart-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.25rem; }
+  .chart-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.5rem; padding: 0; list-style: none; }
+  .chart-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem 0.35rem 0.4rem;
+    border: 1px solid var(--nhrs-border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--nhrs-navy);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--nhrs-shadow);
+  }
+  .chart-nav a:hover, .chart-nav a:focus-visible { background: var(--nhrs-ice); }
+  .chart-nav .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--nhrs-navy);
+    color: #fff;
+    font-size: 0.72rem;
+  }
+  .chart-nav .count { color: var(--nhrs-muted); font-weight: 500; }
+  .section-card[id], .queue-card[id], .record-card[id], tr[id] { scroll-margin-top: 90px; }
+  .visit-callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid #ce93d8;
+    border-left: 5px solid var(--nhrs-violet);
+    border-radius: var(--nhrs-radius);
+    background: linear-gradient(90deg, #fbf6fd, #fff 60%);
+  }
+  .queue-card.is-completed { border-left-color: var(--nhrs-teal); background: #fcfefe; }
+  .appt-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.55rem 1rem; margin: 0.8rem 0 0; }
+  .appt-facts dd { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+  .appt-assign { margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px dashed var(--nhrs-border); }
+  .chart-form { margin-bottom: 1.1rem; }
+  .chart-form > summary { display: inline-flex; align-items: center; gap: 0.4rem; list-style: none; cursor: pointer; }
+  .chart-form > summary::-webkit-details-marker { display: none; }
+  .chart-form > summary::marker { content: ""; }
+  .chart-form[open] > summary { margin-bottom: 0.85rem; }
+  .chart-form-body { padding: 1rem 1.1rem; border: 1px solid var(--nhrs-border); border-left: 4px solid var(--nhrs-cyan); border-radius: var(--nhrs-radius-sm); background: #fbfdfe; }
+  .record-grid > [data-record-kind] { display: flex; }
+  .record-grid .record-card { flex: 1 1 auto; width: 100%; margin-bottom: 0; }
+  .record-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+  .record-card .badge-email-sent, .record-card .badge-email-none { white-space: normal; text-align: left; }
+  .record-card .pdf-frame { height: 340px; }
+  .record-card .record-preview img { max-height: 300px; }
+  .integrity-strip .badge-block { font-size: 0.72rem; }
+  .integrity-problems { margin: 0.5rem 0 0; padding-left: 1.1rem; color: #b71c1c; font-size: 0.82rem; }
+  .rx-table { margin: 0; }
+  .rx-table td, .rx-table th { padding-left: 1.15rem; }
+  .verify-modal-header.is-ok { background: var(--nhrs-verified); color: #fff; }
+  .verify-modal-header.is-bad { background: var(--nhrs-tampered); color: #fff; }
+  .verify-modal-header.is-ok .btn-close, .verify-modal-header.is-bad .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+  .verify-facts { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 0.45rem 1rem; margin: 0; }
+  .verify-facts dt { color: var(--nhrs-muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .verify-facts dd { margin: 0; overflow-wrap: anywhere; }
+  .verify-facts dd.is-problem { color: var(--nhrs-tampered); font-weight: 700; }
+  @media (max-width: 575.98px) {
+    .verify-facts { grid-template-columns: 1fr; }
+    .chart-toolbar .btn { flex: 1 1 auto; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set chart_url = url_for('patient_detail', health_id=patient.health_id) %}
+{% set name_words = (patient.full_name or '').split() %}
+{% set initials = ((name_words[0][:1] if name_words else '') ~ (name_words[1][:1] if name_words|length > 1 else ''))|upper %}
+{% set pending_medicines = prescription_items|rejectattr('is_dispensed')|list|length %}
+{% set dispensed_medicines = prescription_items|selectattr('is_dispensed')|list|length %}
+
+{% macro integrity_problem_list(v) %}
+  <ul class="integrity-problems">
+    {% if v.get('error') %}
+      <li>{{ v.get('error') }}</li>
+    {% elif not v.get('file_intact') %}
+      <li>The stored file no longer matches the SHA-256 fingerprint sealed in its block.</li>
+    {% endif %}
+    {% if v.get('block_index') is not none and not v.get('block_intact') %}
+      <li>The block header hash no longer recomputes (the ledger entry was edited).</li>
+    {% endif %}
+    {% if v.get('block_index') is not none and not v.get('link_intact') %}
+      <li>The block is no longer linked to its predecessor in the chain.</li>
+    {% endif %}
+    {% if v.get('computed_file_hash') and v.get('computed_file_hash') != v.get('stored_data_hash') %}
+      <li>File now hashes to <span class="hash-text">{{ v.get('computed_file_hash')|short_hash }}</span>.</li>
+    {% endif %}
+  </ul>
+{% endmacro %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small mb-3">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    <li class="breadcrumb-item">Patients</li>
+    <li class="breadcrumb-item active" aria-current="page">{{ patient.health_id }}</li>
+  </ol>
+</nav>
+
+{# ------------------------------------------------------------------ 1. Demographics & Health ID #}
+<section class="patient-header u-rise-in" id="section-1" aria-labelledby="chart-patient-name">
+  <div class="chart-identity">
+    <span class="avatar" aria-hidden="true">
+      {% if initials %}{{ initials }}{% else %}<i class="fa-solid fa-user"></i>{% endif %}
+    </span>
+    <div class="min-w-0">
+      <span class="chart-section-tag"><span class="chart-section-num">1</span>Demographics &amp; Health ID</span>
+      <h1 class="patient-name" id="chart-patient-name">{{ patient.full_name }}</h1>
+      <div class="patient-ids">
+        <span class="{{ 'badge-nid' if patient.id_label == 'NID' else 'badge-uid' }}" title="{{ patient.id_type }}">
+          <i class="fa-solid fa-id-card" aria-hidden="true"></i>{{ patient.id_label }}
+        </span>
+        <span class="id-chip">{{ patient.health_id }}</span>
+        <button type="button" class="copy-btn" data-copy="{{ patient.health_id }}" aria-label="Copy health ID {{ patient.health_id }}">
+          <i class="fa-regular fa-copy" aria-hidden="true"></i>Copy
+        </button>
+        {% if patient.is_minor %}
+          <span class="badge-minor"><i class="fa-solid fa-child" aria-hidden="true"></i>Minor</span>
+        {% endif %}
+        <span class="chart-id-type">{{ patient.id_type }}</span>
+      </div>
+    </div>
+  </div>
+  <dl class="patient-meta">
+    <div>
+      <dt class="meta-label">Age</dt>
+      <dd class="meta-value">{{ patient.age }} year{{ '' if patient.age == 1 else 's' }}{% if patient.is_minor %} &middot; under 18{% endif %}</dd>
+    </div>
+    <div>
+      <dt class="meta-label">Date of birth</dt>
+      <dd class="meta-value">{{ patient.date_of_birth|date_only }}</dd>
+    </div>
+    <div>
+      <dt class="meta-label">Gender</dt>
+      <dd class="meta-value">{{ patient.gender or 'Not recorded' }}</dd>
+    </div>
+    <div>
+      <dt class="meta-label">E-mail</dt>
+      <dd class="meta-value">
+        {% if patient.email %}
+          <a href="mailto:{{ patient.email }}">{{ patient.email }}</a>
+        {% else %}
+          <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>Not on file
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="meta-label">Phone</dt>
+      <dd class="meta-value">{{ patient.phone or 'Not provided' }}</dd>
+    </div>
+    <div>
+      <dt class="meta-label">Registered</dt>
+      <dd class="meta-value">{{ patient.created_at|date_only }}</dd>
+    </div>
+  </dl>
+</section>
+
+<div class="chart-toolbar">
+  <div class="page-actions">
+    {% if can_prescribe %}
+      <a class="btn btn-teal u-press" href="{{ url_for('new_prescription', health_id=patient.health_id) }}">
+        <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>New Prescription
+      </a>
+    {% endif %}
+    {% if can_upload %}
+      <a class="btn btn-navy u-press" href="{{ url_for('upload_image', health_id=patient.health_id) }}">
+        <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload Report
+      </a>
+    {% endif %}
+    {% if can_order %}
+      <a class="btn btn-outline-teal" href="#order-test-form" data-open-details="order-test-form">
+        <i class="fa-solid fa-vial me-1" aria-hidden="true"></i>Order Diagnostic Test
+      </a>
+      <a class="btn btn-outline-teal" href="#surgery-form" data-open-details="surgery-form">
+        <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Recommend Surgery
+      </a>
+    {% endif %}
+  </div>
+  <a class="btn btn-outline-secondary u-press" href="{{ url_for('dashboard') }}">
+    <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to dashboard
+  </a>
+</div>
+
+<div class="stat-grid u-stagger" role="group" aria-label="Chart summary">
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-violet" aria-hidden="true"><i class="fa-solid fa-stethoscope"></i></span>
+    <div>
+      <div class="stat-value">{{ active_appointments|length }}</div>
+      <div class="stat-label">Active visits</div>
+      <div class="stat-hint">{{ appointments|length }} appointment{{ '' if appointments|length == 1 else 's' }} in total</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-vial"></i></span>
+    <div>
+      <div class="stat-value">{{ pending_orders|length }}</div>
+      <div class="stat-label">Tests awaiting result</div>
+      <div class="stat-hint">{{ diagnostic_orders|length }} diagnostic order{{ '' if diagnostic_orders|length == 1 else 's' }}</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift {{ 'is-alert' if integrity_summary.tampered else 'is-ok' }}">
+    <span class="stat-icon {{ 'icon-red' if integrity_summary.tampered else 'icon-green' }}" aria-hidden="true">
+      <i class="fa-solid {{ 'fa-triangle-exclamation' if integrity_summary.tampered else 'fa-shield-halved' }}"></i>
+    </span>
+    <div>
+      <div class="stat-value">{{ integrity_summary.verified }}/{{ integrity_summary.total }}</div>
+      <div class="stat-label">Records intact</div>
+      <div class="stat-hint">
+        {% if integrity_summary.tampered %}{{ integrity_summary.tampered }} failed blockchain verification{% elif integrity_summary.total %}Every document matches the ledger{% else %}No documents yet{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-pills"></i></span>
+    <div>
+      <div class="stat-value">{{ prescription_items|length }}</div>
+      <div class="stat-label">Medicines prescribed</div>
+      <div class="stat-hint">{{ pending_medicines }} awaiting dispensing</div>
+    </div>
+  </div>
+  <div class="stat-tile u-hover-lift">
+    <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-user-doctor"></i></span>
+    <div>
+      <div class="stat-value">{{ surgery_orders|length }}</div>
+      <div class="stat-label">Surgeries</div>
+      <div class="stat-hint">Recommended or scheduled</div>
+    </div>
+  </div>
+</div>
+
+<nav aria-label="Chart sections">
+  <ul class="chart-nav">
+    <li><a href="#section-1"><span class="num">1</span>Demographics</a></li>
+    <li><a href="#section-2"><span class="num">2</span>Appointments <span class="count">({{ appointments|length }})</span></a></li>
+    <li><a href="#section-3"><span class="num">3</span>Diagnostic orders <span class="count">({{ diagnostic_orders|length }})</span></a></li>
+    <li><a href="#section-4"><span class="num">4</span>Records &amp; images <span class="count">({{ records|length }})</span></a></li>
+    <li><a href="#section-5"><span class="num">5</span>Medicines <span class="count">({{ prescription_items|length }})</span></a></li>
+    <li><a href="#section-6"><span class="num">6</span>Surgeries <span class="count">({{ surgery_orders|length }})</span></a></li>
+  </ul>
+</nav>
+
+{% if current_role == 'doctor' and my_active_appointments %}
+  {% set visit = my_active_appointments[0] %}
+  <div class="visit-callout u-rise-in" role="region" aria-label="Your active visit">
+    <div class="min-w-0">
+      <div class="fw-bold text-navy">
+        <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>
+        {% if visit.status == 'in_consultation' %}Consultation in progress{% else %}Assigned to you{% endif %}
+        &middot; appointment #{{ visit.id }}
+      </div>
+      <div class="small text-secondary">
+        {{ my_active_appointments|length }} active appointment{{ '' if my_active_appointments|length == 1 else 's' }} with you &middot; reported {{ visit.created_at|dt }}
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-sm btn-outline-teal" href="#appt-{{ visit.id }}"><i class="fa-solid fa-notes-medical me-1" aria-hidden="true"></i>View symptoms</a>
+      {% if can_prescribe %}
+        <a class="btn btn-sm btn-teal" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=visit.id) }}">
+          <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescribe for this visit
+        </a>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{# ------------------------------------------------------------------ 2. Appointments & reported symptoms #}
+<section class="section-card u-rise-in" id="section-2" aria-labelledby="section-2-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="section-2-title"><span class="section-number">2</span>Appointments &amp; Reported Symptoms</h2>
+    <div class="section-actions">
+      <span class="badge-soft">{{ active_appointments|length }} active &middot; {{ appointments|length }} total</span>
+      {% if can_assign %}
+        <a class="btn btn-sm btn-soft" href="{{ url_for('appointments', q=patient.health_id) }}">
+          <i class="fa-solid fa-calendar-plus me-1" aria-hidden="true"></i>Appointments desk
+        </a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if appointments %}
+      <div class="queue-list u-stagger">
+        {% for a in appointments %}
+          {% set perms = appointment_permissions.get(a.id) or {} %}
+          {% set suggested = a.suggested_specialty_list %}
+          <article class="queue-card u-hover-lift{% if a.status == 'in_consultation' %} is-consultation{% elif a.status == 'pending_assignment' %} is-pending{% elif a.status == 'completed' %} is-completed{% endif %}" id="appt-{{ a.id }}" aria-labelledby="appt-{{ a.id }}-title" style="--i:{{ loop.index0 }}">
+            <div class="queue-card-header">
+              <div class="queue-patient">
+                <strong id="appt-{{ a.id }}-title">Appointment #{{ a.id }}</strong>
+                <div class="queue-meta">
+                  <span><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>Reported {{ a.created_at|dt }}</span>
+                  <span><i class="fa-solid fa-hospital me-1" aria-hidden="true"></i>{{ a.center.name if a.center else 'Center not set yet' }}</span>
+                </div>
+              </div>
+              <span class="{{ status_badge_class(a.status) }}">{{ a.status_label }}</span>
+            </div>
+
+            <div class="subsection-title mb-1">Reported symptoms</div>
+            <p class="symptom-text">{{ a.symptoms }}</p>
+
+            {% if suggested %}
+              <div class="specialty-chips" role="group" aria-label="Specialties suggested by symptom triage">
+                <span class="small text-secondary me-1"><i class="fa-solid fa-wand-magic-sparkles me-1" aria-hidden="true"></i>Triage suggests:</span>
+                {% for specialty in suggested %}
+                  <span class="specialty-chip{% if a.doctor and a.doctor.specialty == specialty %} is-recommended{% endif %}">{{ specialty }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <dl class="appt-facts">
+              <div>
+                <dt class="meta-label">Doctor</dt>
+                <dd>
+                  {% if a.doctor %}
+                    {{ a.doctor.full_name }}
+                    {% if a.doctor.specialty %}<span class="badge-specialty ms-1">{{ a.doctor.specialty }}</span>{% endif %}
+                  {% else %}
+                    <span class="text-secondary">Not assigned yet</span>
+                  {% endif %}
+                </dd>
+              </div>
+              <div>
+                <dt class="meta-label">Assigned</dt>
+                <dd>
+                  {% if a.assigned_at %}
+                    {{ a.assigned_at|dt }}{% if a.assigned_by %} by {{ a.assigned_by.full_name }}{% endif %}
+                  {% else %}
+                    <span class="text-secondary">Waiting for a medical assistant</span>
+                  {% endif %}
+                </dd>
+              </div>
+              {% if a.completed_at %}
+                <div>
+                  <dt class="meta-label">Completed</dt>
+                  <dd>{{ a.completed_at|dt }}</dd>
+                </div>
+              {% endif %}
+            </dl>
+
+            {% set can_prescribe_here = can_prescribe and a.status in ('assigned', 'in_consultation') and (current_role == 'admin' or a.doctor_id == current_staff.id) %}
+            {% if perms.get('can_start') or perms.get('can_complete') or can_prescribe_here or (can_order and a.status != 'completed') %}
+              <div class="queue-actions">
+                {% if perms.get('can_start') %}
+                  <form method="post" action="{{ url_for('start_consultation', appointment_id=a.id) }}" class="inline-form" data-submit-once>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
+                    <button type="submit" class="btn btn-sm btn-teal">
+                      <i class="fa-solid fa-play me-1" aria-hidden="true"></i>Start consultation
+                    </button>
+                  </form>
+                {% endif %}
+                {% if can_prescribe_here %}
+                  <a class="btn btn-sm btn-navy" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=a.id) }}">
+                    <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescribe
+                  </a>
+                {% endif %}
+                {% if can_order and a.status != 'completed' %}
+                  <a class="btn btn-sm btn-outline-teal" href="#order-test-form" data-open-details="order-test-form" data-order-appointment="{{ a.id }}">
+                    <i class="fa-solid fa-vial me-1" aria-hidden="true"></i>Order test
+                  </a>
+                {% endif %}
+                {% if perms.get('can_complete') %}
+                  <form method="post" action="{{ url_for('complete_appointment', appointment_id=a.id) }}" class="inline-form" data-submit-once
+                        data-confirm="Mark appointment #{{ a.id }} for {{ patient.full_name }} as completed?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                      <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Mark completed
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endif %}
+
+            {% if perms.get('can_assign') %}
+              <div class="appt-assign">
+                {% if assignable_doctors %}
+                  <form method="post" action="{{ url_for('assign_appointment', appointment_id=a.id) }}" class="assign-form" data-submit-once>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ chart_url }}#appt-{{ a.id }}">
+                    <label class="visually-hidden" for="assign-doctor-{{ a.id }}">Doctor for appointment #{{ a.id }}</label>
+                    <select class="form-select form-select-sm" id="assign-doctor-{{ a.id }}" name="doctor_id" required>
+                      <option value="">{{ 'Reassign to another doctor...' if a.doctor else 'Choose a doctor...' }}</option>
+                      {% for doctor in assignable_doctors %}
+                        <option value="{{ doctor.id }}"{% if a.doctor_id == doctor.id %} selected{% endif %}>{{ doctor_label(doctor) }}{% if doctor.specialty and doctor.specialty in suggested %} (recommended){% endif %}</option>
+                      {% endfor %}
+                    </select>
+                    <label class="visually-hidden" for="assign-center-{{ a.id }}">Center for appointment #{{ a.id }}</label>
+                    <select class="form-select form-select-sm" id="assign-center-{{ a.id }}" name="center_id">
+                      <option value="">{{ ('Keep ' ~ a.center.name) if a.center else 'Default center' }}</option>
+                      {% for center in intake_centers %}
+                        <option value="{{ center.id }}">{{ center.name }} ({{ center.center_type_label }})</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-teal">
+                      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Reassign' if a.doctor else 'Assign to Doctor' }}
+                    </button>
+                  </form>
+                {% else %}
+                  <p class="small text-secondary mb-0"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>No approved doctors are available for assignment right now.</p>
+                {% endif %}
+              </div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span>
+        <h3 class="h6">No appointments yet</h3>
+        <p class="mb-0 small">Symptom intakes from the NHRS app or the appointments desk will appear here.</p>
+        {% if can_assign %}
+          <a class="btn btn-sm btn-teal mt-3" href="{{ url_for('appointments', q=patient.health_id) }}">
+            <i class="fa-solid fa-calendar-plus me-1" aria-hidden="true"></i>Create a walk-in intake
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ 3. Diagnostic orders #}
+<section class="section-card u-rise-in" id="section-3" aria-labelledby="section-3-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="section-3-title"><span class="section-number">3</span>Diagnostic Orders</h2>
+    <div class="section-actions">
+      <span class="badge-ordered">{{ pending_orders|length }} awaiting result</span>
+      <span class="badge-soft">{{ diagnostic_orders|length }} total</span>
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if can_order %}
+      <details class="chart-form" id="order-test-form"{% if open_form == 'order' %} open data-scroll-on-load{% endif %}>
+        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-vial" aria-hidden="true"></i>Order Diagnostic Test</summary>
+        <form method="post" action="{{ url_for('order_diagnosis', health_id=patient.health_id) }}" class="chart-form-body" data-submit-once>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-md-7">
+              <label class="form-label" for="order-test-name">Test name<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" class="form-control" id="order-test-name" name="test_name" value="{{ order_form.test_name }}"
+                     minlength="2" maxlength="150" required list="common-tests" autocomplete="off"
+                     placeholder="e.g. Complete Blood Count (CBC)">
+              <datalist id="common-tests">
+                <option value="Complete Blood Count (CBC)"></option>
+                <option value="Lipid Profile"></option>
+                <option value="Fasting Blood Sugar"></option>
+                <option value="HbA1c"></option>
+                <option value="Serum Creatinine"></option>
+                <option value="Liver Function Test (LFT)"></option>
+                <option value="Thyroid Profile (TSH, FT4)"></option>
+                <option value="Urine Routine Examination"></option>
+                <option value="Dengue NS1 Antigen"></option>
+                <option value="Chest X-Ray PA view"></option>
+                <option value="ECG (12-lead)"></option>
+                <option value="Echocardiogram"></option>
+                <option value="Ultrasonography of Whole Abdomen"></option>
+                <option value="CT Scan of Brain"></option>
+                <option value="MRI of Lumbar Spine"></option>
+              </datalist>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label" for="order-appointment">Link to appointment</label>
+              <select class="form-select" id="order-appointment" name="appointment_id">
+                <option value="">Not linked to an appointment</option>
+                {% for a in active_appointments %}
+                  <option value="{{ a.id }}"{% if order_form.appointment_id == a.id|string %} selected{% endif %}>#{{ a.id }} &middot; {{ a.status_label }} &middot; {{ a.created_at|date_only }}{% if a.doctor %} &middot; {{ a.doctor.full_name }}{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="order-instructions">Instructions for the diagnostic center</label>
+              <textarea class="form-control" id="order-instructions" name="instructions" rows="2" maxlength="2000"
+                        placeholder="e.g. 8 hours fasting; PA view; compare with previous report">{{ order_form.instructions }}</textarea>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <span class="form-help">The patient sees the order in the NHRS app together with approved diagnostic centers.</span>
+            <button type="submit" class="btn btn-teal"><i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Place order</button>
+          </div>
+        </form>
+      </details>
+    {% endif %}
+
+    {% if diagnostic_orders %}
+      <div class="table-responsive">
+        <table class="table table-nhrs align-middle">
+          <caption class="visually-hidden">Diagnostic tests ordered for {{ patient.full_name }}, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Test</th>
+              <th scope="col">Ordered by</th>
+              <th scope="col">Status</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in diagnostic_orders %}
+              <tr id="order-{{ o.id }}">
+                <td>
+                  <div class="fw-semibold text-navy">{{ o.test_name }}</div>
+                  {% if o.instructions %}<div class="small text-secondary">{{ o.instructions }}</div>{% endif %}
+                  <div class="small text-secondary">
+                    Order #{{ o.id }}{% if o.appointment_id %} &middot; <a href="#appt-{{ o.appointment_id }}">appointment #{{ o.appointment_id }}</a>{% endif %}
+                  </div>
+                </td>
+                <td>
+                  <div>{{ o.doctor.full_name if o.doctor else 'Unknown doctor' }}</div>
+                  <div class="small text-secondary">{{ o.created_at|dt }}</div>
+                </td>
+                <td>
+                  <span class="{{ status_badge_class(o.status) }}">{{ o.status_label }}</span>
+                  {% if o.completed_at %}<div class="small text-secondary mt-1">{{ o.completed_at|dt }}</div>{% endif %}
+                </td>
+                <td>
+                  {% if o.result_record %}
+                    {% set result = o.result_record %}
+                    <a href="#record-{{ result.id }}" class="fw-semibold">{{ result.record_type_label }} #{{ result.id }}</a>
+                    {% set result_check = verifications.get(result.id) %}
+                    {% if result_check %}
+                      <span class="{{ 'badge-verified' if result_check.get('valid') else 'badge-tampered' }} ms-1">{{ 'VERIFIED' if result_check.get('valid') else 'TAMPERED' }}</span>
+                    {% endif %}
+                    <div class="small mt-1">
+                      <a href="{{ url_for('record_file', record_id=result.id) }}" target="_blank" rel="noopener">
+                        <i class="fa-solid fa-up-right-from-square me-1" aria-hidden="true"></i>Open file
+                      </a>
+                    </div>
+                  {% elif o.status == 'ordered' and can_upload %}
+                    <a class="btn btn-sm btn-navy" href="{{ url_for('upload_image', health_id=patient.health_id, diagnostic_order_id=o.id) }}">
+                      <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload result
+                    </a>
+                  {% elif o.status == 'ordered' %}
+                    <span class="small text-secondary"><i class="fa-regular fa-hourglass-half me-1" aria-hidden="true"></i>Awaiting the diagnostic center</span>
+                  {% else %}
+                    <span class="small text-secondary">No result document linked</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-flask-vial"></i></span>
+        <h3 class="h6">No diagnostic tests ordered</h3>
+        <p class="mb-0 small">{% if can_order %}Use "Order Diagnostic Test" to request lab work or imaging.{% else %}Tests ordered by the treating doctor will appear here.{% endif %}</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ 4. Medical records & diagnostic images #}
+<section class="section-card u-rise-in" id="section-4" aria-labelledby="section-4-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="section-4-title"><span class="section-number">4</span>Medical Records &amp; Diagnostic Images</h2>
+    <div class="section-actions">
+      {% if integrity_summary.total %}
+        <span class="badge-verified"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{{ integrity_summary.verified }} intact</span>
+      {% endif %}
+      {% if integrity_summary.tampered %}
+        <span class="badge-tampered"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>{{ integrity_summary.tampered }} failed verification</span>
+      {% endif %}
+      {% if can_upload %}
+        <a class="btn btn-sm btn-navy" href="{{ url_for('upload_image', health_id=patient.health_id) }}">
+          <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload Report
+        </a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if integrity_summary.tampered %}
+      <div class="alert alert-danger flash-alert mb-3" role="alert">
+        <i class="fa-solid fa-radiation flash-icon" aria-hidden="true"></i>
+        <div class="flash-text">
+          <strong>{{ integrity_summary.tampered }} of {{ integrity_summary.total }} document{{ '' if integrity_summary.total == 1 else 's' }} no longer match the blockchain ledger.</strong>
+          Do not rely on the affected files until they have been investigated.
+        </div>
+      </div>
+    {% endif %}
+
+    {% if records %}
+      <div class="btn-group btn-group-sm flex-wrap mb-3" role="group" aria-label="Filter records" data-record-filters hidden>
+        <button type="button" class="btn btn-soft active" data-record-filter="all" aria-pressed="true">All ({{ records|length }})</button>
+        <button type="button" class="btn btn-soft" data-record-filter="diagnostic" aria-pressed="false">Reports &amp; images ({{ diagnostic_records|length }})</button>
+        <button type="button" class="btn btn-soft" data-record-filter="prescription" aria-pressed="false">Prescriptions ({{ prescription_records|length }})</button>
+      </div>
+
+      <div class="row g-3 record-grid u-stagger">
+        {% for r in records %}
+          {% set v = verifications.get(r.id) or {} %}
+          {% set valid = v.get('valid') %}
+          {% set file_url = url_for('record_file', record_id=r.id) %}
+          <div class="col-12 col-xxl-6" data-record-kind="{{ 'prescription' if r.record_type == 'prescription' else 'diagnostic' }}" style="--i:{{ loop.index0 }}">
+            <article class="record-card u-hover-lift{% if not valid %} is-tampered{% endif %}" id="record-{{ r.id }}" aria-labelledby="record-{{ r.id }}-title">
+              <div class="record-card-header">
+                <div class="min-w-0">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="type-badge type-{{ r.record_type }}">
+                      <i class="fa-solid {{ record_type_icons.get(r.record_type, 'fa-file-medical') }}" aria-hidden="true"></i>{{ r.record_type_label }}
+                    </span>
+                    <span class="small text-secondary">Record #{{ r.id }}</span>
+                  </div>
+                  <h3 class="record-title" id="record-{{ r.id }}-title">{{ r.description }}</h3>
+                </div>
+                <span class="{{ 'badge-verified' if valid else 'badge-tampered' }}" id="record-status-{{ r.id }}">
+                  <i class="fa-solid {{ 'fa-shield-halved' if valid else 'fa-triangle-exclamation' }}" aria-hidden="true"></i><span data-status-word>{{ 'VERIFIED' if valid else 'TAMPERED' }}</span>
+                </span>
+              </div>
+
+              <div class="record-meta">
+                <span><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>{{ r.uploaded_at|dt }}</span>
+                <span><i class="fa-solid fa-user-pen me-1" aria-hidden="true"></i>{{ r.uploaded_by_name }}</span>
+                <span>
+                  <i class="fa-regular {{ 'fa-file-pdf' if r.is_pdf else ('fa-file-image' if r.is_image else 'fa-file') }} me-1" aria-hidden="true"></i>{{ 'PDF document' if r.is_pdf else (r.file_type.split('/')[-1]|upper ~ ' image' if r.is_image else r.file_type) }}
+                </span>
+                {% if r.linked_test_names %}
+                  <span><i class="fa-solid fa-vial-circle-check me-1" aria-hidden="true"></i>Result for {{ r.linked_test_names|join(', ') }}</span>
+                {% endif %}
+              </div>
+
+              <div class="mt-2">
+                {% if r.email_sent %}
+                  <span class="badge-email-sent">
+                    <i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i>E-mailed to {{ r.email_recipient or patient.email or 'the patient' }} &middot; {{ r.email_sent_at|dt }}
+                  </span>
+                {% else %}
+                  <span class="badge-email-none"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Not e-mailed</span>
+                {% endif %}
+              </div>
+
+              {% if r.is_image %}
+                <a class="record-preview" href="{{ file_url }}" target="_blank" rel="noopener" aria-label="Open the full-size image of record #{{ r.id }}">
+                  <img src="{{ file_url }}" alt="{{ r.record_type_label }} #{{ r.id }}: {{ r.description }}" loading="lazy">
+                </a>
+              {% elif r.is_pdf %}
+                <iframe class="pdf-frame" src="{{ file_url }}" title="PDF preview of {{ r.record_type_label|lower }} #{{ r.id }}" loading="lazy"></iframe>
+              {% endif %}
+
+              <div class="integrity-strip {{ 'is-ok' if valid else 'is-bad' }}" id="record-integrity-{{ r.id }}">
+                <span>
+                  <i class="fa-solid fa-cube me-1" aria-hidden="true"></i>
+                  {% if v.get('block_index') is not none %}<span class="badge-block">Block #{{ v.get('block_index') }}</span>{% elif r.blockchain_block_index is not none %}<span class="badge-block">Block #{{ r.blockchain_block_index }}</span>{% else %}Not anchored{% endif %}
+                </span>
+                <span>
+                  SHA-256 <span class="hash-text" title="{{ v.get('stored_data_hash') or '' }}">{{ v.get('stored_data_hash')|short_hash }}</span>
+                  {% if v.get('stored_data_hash') %}
+                    <button type="button" class="copy-btn ms-1" data-copy="{{ v.get('stored_data_hash') }}" aria-label="Copy the SHA-256 hash of record #{{ r.id }}">
+                      <i class="fa-regular fa-copy" aria-hidden="true"></i>Copy
+                    </button>
+                  {% endif %}
+                </span>
+                <span data-checked-at><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>Checked {{ v.get('checked_at')|dt('%d %b %Y, %H:%M:%S') }}</span>
+              </div>
+              {% if not valid %}{{ integrity_problem_list(v) }}{% endif %}
+
+              <div class="record-actions">
+                <a class="btn btn-sm btn-soft" href="{{ file_url }}" target="_blank" rel="noopener">
+                  <i class="fa-solid fa-up-right-from-square me-1" aria-hidden="true"></i>Open
+                </a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('record_file', record_id=r.id, download=1) }}">
+                  <i class="fa-solid fa-download me-1" aria-hidden="true"></i>Download
+                </a>
+                <a class="btn btn-sm btn-outline-teal u-press" href="{{ url_for('verify_record_route', record_id=r.id) }}"
+                   data-verify-url="{{ url_for('verify_record_route', record_id=r.id, format='json') }}" data-record-id="{{ r.id }}">
+                  <i class="fa-solid fa-fingerprint me-1" aria-hidden="true"></i>Verify on blockchain
+                </a>
+              </div>
+            </article>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-folder-open"></i></span>
+        <h3 class="h6">No medical records yet</h3>
+        <p class="mb-0 small">Prescriptions, lab reports, scans and diagnostic images are listed here once they are anchored on the blockchain.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ 5. Prescribed medicines #}
+<section class="section-card u-rise-in" id="section-5" aria-labelledby="section-5-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="section-5-title"><span class="section-number">5</span>Prescribed Medicines</h2>
+    <div class="section-actions">
+      <span class="badge-dispensed">{{ dispensed_medicines }} dispensed</span>
+      <span class="badge-undispensed">{{ pending_medicines }} awaiting</span>
+      {% if can_prescribe %}
+        <a class="btn btn-sm btn-teal" href="{{ url_for('new_prescription', health_id=patient.health_id) }}">
+          <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>New Prescription
+        </a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if prescription_groups %}
+      {% for group in prescription_groups %}
+        {% set rx = group.record %}
+        <article class="rx-group-card u-hover-lift {{ 'is-verified' if group.verified else 'is-tampered' }}" aria-labelledby="rx-{{ rx.id }}-title">
+          <div class="rx-group-header">
+            <div class="min-w-0">
+              <div class="fw-bold text-navy" id="rx-{{ rx.id }}-title">
+                <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescription #{{ rx.id }}
+                <span class="small text-secondary fw-normal ms-1">{{ rx.uploaded_at|dt }}</span>
+              </div>
+              <div class="small text-secondary">
+                {% if group.doctor %}
+                  Prescribed by {{ group.doctor.full_name }}
+                  {% if group.doctor.specialty %}<span class="badge-specialty ms-1">{{ group.doctor.specialty }}</span>{% endif %}
+                  {% if group.doctor.bmdc_number %}<span class="badge-bmdc ms-1">{{ group.doctor.bmdc_number }}</span>{% endif %}
+                {% else %}
+                  Prescribing doctor not recorded
+                {% endif %}
+              </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="{{ 'badge-verified' if group.verified else 'badge-tampered' }}">
+                <i class="fa-solid {{ 'fa-shield-halved' if group.verified else 'fa-triangle-exclamation' }}" aria-hidden="true"></i>{{ group.integrity_label }}
+              </span>
+              <span class="badge-soft">{{ group.dispensed_count }}/{{ group.items|length }} dispensed</span>
+              <a class="btn btn-sm btn-soft" href="#record-{{ rx.id }}"><i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i>Document</a>
+            </div>
+          </div>
+          {% if group.items %}
+            <div class="table-responsive">
+              <table class="table table-nhrs align-middle rx-table">
+                <caption class="visually-hidden">Medicines in prescription #{{ rx.id }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Medicine</th>
+                    <th scope="col">Dosage</th>
+                    <th scope="col">Frequency</th>
+                    <th scope="col">Duration</th>
+                    <th scope="col">Instructions</th>
+                    <th scope="col">Pharmacy status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in group.items %}
+                    <tr{% if item.is_dispensed %} class="row-muted"{% endif %}>
+                      <td class="fw-semibold text-navy">{{ item.medicine_name }}</td>
+                      <td>{{ item.dosage }}</td>
+                      <td>{{ item.frequency }}</td>
+                      <td>{{ item.duration }}</td>
+                      <td>{{ item.instructions or '-' }}</td>
+                      <td>
+                        {% if item.is_dispensed %}
+                          <span class="badge-dispensed"><i class="fa-solid fa-check" aria-hidden="true"></i>Dispensed</span>
+                          <div class="dispense-info mt-1">
+                            {{ item.dispensed_by.full_name if item.dispensed_by else 'Pharmacy' }} &middot; {{ item.dispensed_at|dt }}
+                          </div>
+                        {% else %}
+                          <span class="badge-undispensed"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>Awaiting dispensing</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="small text-secondary mb-0 px-3 py-3">No structured medicines in this prescription &mdash; see the prescription document.</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-pills"></i></span>
+        <h3 class="h6">No medicines prescribed</h3>
+        <p class="mb-0 small">Medicines from digitally signed prescriptions appear here with their pharmacy dispensing status.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ 6. Recommended surgeries #}
+<section class="section-card u-rise-in" id="section-6" aria-labelledby="section-6-title">
+  <div class="section-card-header">
+    <h2 class="section-card-title" id="section-6-title"><span class="section-number">6</span>Recommended Surgeries</h2>
+    <div class="section-actions">
+      <span class="badge-soft">{{ surgery_orders|length }} total</span>
+    </div>
+  </div>
+  <div class="section-card-body">
+    {% if can_order %}
+      <details class="chart-form" id="surgery-form"{% if open_form == 'surgery' %} open data-scroll-on-load{% endif %}>
+        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i>Recommend Surgery</summary>
+        <form method="post" action="{{ url_for('order_surgery', health_id=patient.health_id) }}" class="chart-form-body" data-submit-once>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="surgery-procedure">Procedure<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" class="form-control" id="surgery-procedure" name="procedure_name" value="{{ surgery_form.procedure_name }}"
+                     minlength="2" maxlength="200" required placeholder="e.g. Laparoscopic cholecystectomy">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label" for="surgery-urgency">Urgency</label>
+              <select class="form-select" id="surgery-urgency" name="urgency">
+                {% for key, label in surgery_urgencies.items() %}
+                  <option value="{{ key }}"{% if surgery_form.urgency == key %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label" for="surgery-date">Scheduled date</label>
+              <input type="date" class="form-control" id="surgery-date" name="scheduled_date" value="{{ surgery_form.scheduled_date }}" aria-describedby="surgery-date-help">
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="surgery-notes">Clinical notes</label>
+              <textarea class="form-control" id="surgery-notes" name="notes" rows="2" maxlength="2000"
+                        placeholder="Indication, pre-operative instructions, referral details">{{ surgery_form.notes }}</textarea>
+              <div class="form-help mt-1" id="surgery-date-help">Leave the date empty to record the procedure as recommended; a date marks it as scheduled.</div>
+            </div>
+          </div>
+          <div class="d-flex justify-content-end mt-3">
+            <button type="submit" class="btn btn-teal"><i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save recommendation</button>
+          </div>
+        </form>
+      </details>
+    {% endif %}
+
+    {% if surgery_orders %}
+      <div class="table-responsive">
+        <table class="table table-nhrs align-middle">
+          <caption class="visually-hidden">Surgeries recommended for {{ patient.full_name }}, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Procedure</th>
+              <th scope="col">Urgency</th>
+              <th scope="col">Status</th>
+              <th scope="col">Scheduled</th>
+              <th scope="col">Recommended by</th>
+              <th scope="col">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in surgery_orders %}
+              <tr id="surgery-{{ s.id }}">
+                <td>
+                  <div class="fw-semibold text-navy">{{ s.procedure_name }}</div>
+                  {% if s.notes %}<div class="small text-secondary">{{ s.notes }}</div>{% endif %}
+                </td>
+                <td>
+                  <span class="{{ urgency_badge_class(s.urgency) }}">
+                    {% if s.urgency == 'emergency' %}<i class="fa-solid fa-truck-medical" aria-hidden="true"></i>{% elif s.urgency == 'urgent' %}<i class="fa-solid fa-bolt" aria-hidden="true"></i>{% else %}<i class="fa-regular fa-calendar" aria-hidden="true"></i>{% endif %}{{ s.urgency_label }}
+                  </span>
+                </td>
+                <td><span class="{{ status_badge_class(s.status) }}">{{ s.status_label }}</span></td>
+                <td>{% if s.scheduled_date %}{{ s.scheduled_date|date_only }}{% else %}<span class="text-secondary small">Not scheduled</span>{% endif %}</td>
+                <td>
+                  <div>{{ s.doctor.full_name if s.doctor else 'Unknown doctor' }}</div>
+                  <div class="small text-secondary">{{ s.created_at|dt }}</div>
+                </td>
+                <td>
+                  {% if s.record_id %}
+                    <a href="#record-{{ s.record_id }}"><i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescription #{{ s.record_id }}</a>
+                  {% else %}
+                    <span class="small text-secondary">Chart order</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="form-help mt-2 mb-0">
+        Status flow: {% for key, label in surgery_statuses.items() %}{{ label }}{% if not loop.last %} &rarr; {% endif %}{% endfor %}.
+      </p>
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-bed-pulse"></i></span>
+        <h3 class="h6">No surgeries recommended</h3>
+        <p class="mb-0 small">Procedures recommended in a prescription or from this chart are tracked here with their urgency.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="modal fade" id="verifyModal" tabindex="-1" aria-labelledby="verifyModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header verify-modal-header" id="verifyModalHeader">
+        <h2 class="modal-title h5" id="verifyModalTitle">Blockchain verification</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="verifyModalBody"></div>
+      <div class="modal-footer">
+        <span class="form-help me-auto">The file is re-hashed with SHA-256 and compared with the hash sealed in its block.</span>
+        <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+
+    /* Open a <details> form (Order Diagnostic Test / Recommend Surgery) and focus its first field. */
+    function openDetails(id, appointmentId) {
+      var details = document.getElementById(id);
+      if (!details) {
+        return;
+      }
+      details.open = true;
+      if (appointmentId) {
+        var select = details.querySelector('select[name="appointment_id"]');
+        if (select) {
+          select.value = appointmentId;
+        }
+      }
+      details.scrollIntoView({ behavior: "smooth", block: "start" });
+      var field = details.querySelector("input:not([type=hidden]), textarea, select");
+      if (field) {
+        window.setTimeout(function () { field.focus({ preventScroll: true }); }, 250);
+      }
+    }
+
+    document.querySelectorAll("[data-open-details]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        var id = link.getAttribute("data-open-details");
+        if (!document.getElementById(id)) {
+          return;
+        }
+        event.preventDefault();
+        openDetails(id, link.getAttribute("data-order-appointment"));
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", "#" + id);
+        }
+      });
+    });
+
+    function openFromHash() {
+      var hash = window.location.hash.replace("#", "");
+      if (hash === "order-test-form" || hash === "surgery-form") {
+        openDetails(hash, null);
+      }
+    }
+    window.addEventListener("hashchange", openFromHash);
+    openFromHash();
+
+    var invalidForm = document.querySelector("details[data-scroll-on-load]");
+    if (invalidForm) {
+      invalidForm.scrollIntoView({ block: "start" });
+    }
+
+    /* Record filter: all / diagnostic reports & images / prescriptions. */
+    var filterGroup = document.querySelector("[data-record-filters]");
+    if (filterGroup) {
+      filterGroup.hidden = false;
+      var filterButtons = filterGroup.querySelectorAll("[data-record-filter]");
+      filterButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          var kind = button.getAttribute("data-record-filter");
+          filterButtons.forEach(function (other) {
+            var active = other === button;
+            other.classList.toggle("active", active);
+            other.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          document.querySelectorAll("[data-record-kind]").forEach(function (item) {
+            item.hidden = kind !== "all" && item.getAttribute("data-record-kind") !== kind;
+          });
+        });
+      });
+    }
+
+    /* Live blockchain verification: fetch the JSON verify_record() result and show it in a modal. */
+    var STATUS_CLASS = { good: "verified", bad: "tamp" + "ered" };
+    var modalElement = document.getElementById("verifyModal");
+    var modalHeader = document.getElementById("verifyModalHeader");
+    var modalTitle = document.getElementById("verifyModalTitle");
+    var modalBody = document.getElementById("verifyModalBody");
+
+    function text(value) {
+      return value === null || value === undefined || value === "" ? "-" : String(value);
+    }
+
+    function formatChecked(iso) {
+      if (!iso) {
+        return "-";
+      }
+      var parsed = new Date(String(iso).indexOf("Z") === -1 && String(iso).indexOf("+") === -1 ? iso + "Z" : iso);
+      if (isNaN(parsed.getTime())) {
+        return String(iso);
+      }
+      return parsed.toUTCString().replace("GMT", "UTC");
+    }
+
+    function applyResult(recordId, result) {
+      var valid = Boolean(result && result.valid);
+      var word = (valid ? STATUS_CLASS.good : STATUS_CLASS.bad).toUpperCase();
+      var badge = document.getElementById("record-status-" + recordId);
+      if (badge) {
+        badge.className = "badge-" + (valid ? STATUS_CLASS.good : STATUS_CLASS.bad);
+        var icon = badge.querySelector("i");
+        if (icon) {
+          icon.className = "fa-solid " + (valid ? "fa-shield-halved" : "fa-triangle-exclamation");
+        }
+        var label = badge.querySelector("[data-status-word]");
+        if (label) {
+          label.textContent = word;
+        }
+      }
+      var card = document.getElementById("record-" + recordId);
+      if (card) {
+        card.classList.toggle("is-" + STATUS_CLASS.bad, !valid);
+      }
+      var strip = document.getElementById("record-integrity-" + recordId);
+      if (strip) {
+        strip.classList.toggle("is-ok", valid);
+        strip.classList.toggle("is-bad", !valid);
+        var checked = strip.querySelector("[data-checked-at]");
+        if (checked) {
+          checked.textContent = "Checked " + formatChecked(result && result.checked_at);
+        }
+      }
+    }
+
+    function addFact(list, label, value, problem, mono) {
+      var term = document.createElement("dt");
+      term.textContent = label;
+      var detail = document.createElement("dd");
+      detail.textContent = text(value);
+      if (mono) {
+        detail.className = "hash-text";
+      }
+      if (problem) {
+        detail.classList.add("is-problem");
+      }
+      list.appendChild(term);
+      list.appendChild(detail);
+    }
+
+    function yesNo(flag) {
+      if (flag === undefined || flag === null) {
+        return "-";
+      }
+      return flag ? "Yes" : "No";
+    }
+
+    function showResult(recordId, result) {
+      var valid = Boolean(result && result.valid);
+      modalHeader.classList.toggle("is-ok", valid);
+      modalHeader.classList.toggle("is-bad", !valid);
+      modalTitle.textContent = valid
+        ? "Record #" + recordId + " is authentic - " + STATUS_CLASS.good.toUpperCase()
+        : "Record #" + recordId + " - tampering detected";
+      modalBody.textContent = "";
+
+      var summary = document.createElement("div");
+      summary.className = "alert " + (valid ? "alert-success" : "alert-danger") + " flash-alert mb-3";
+      var summaryText = document.createElement("div");
+      summaryText.className = "flash-text";
+      if (valid) {
+        summaryText.textContent = "The stored file is byte-for-byte identical to the version sealed in block #" + text(result.block_index) + ", and the block is correctly linked to the chain.";
+      } else if (result && result.error) {
+        summaryText.textContent = "Verification failed: " + result.error + ".";
+      } else {
+        var problems = [];
+        if (result && result.file_intact === false) { problems.push("the file no longer matches its sealed SHA-256 fingerprint"); }
+        if (result && result.block_intact === false) { problems.push("the block header hash no longer recomputes"); }
+        if (result && result.link_intact === false) { problems.push("the block is no longer linked to its predecessor"); }
+        summaryText.textContent = "Verification failed: " + (problems.join("; ") || "ledger mismatch") + ".";
+      }
+      summary.appendChild(summaryText);
+      modalBody.appendChild(summary);
+
+      var facts = document.createElement("dl");
+      facts.className = "verify-facts";
+      var fileMismatch = Boolean(result && result.computed_file_hash && result.computed_file_hash !== result.stored_data_hash);
+      addFact(facts, "Record", "#" + recordId, false, false);
+      addFact(facts, "Block index", result && result.block_index !== undefined ? "#" + result.block_index : "-", false, false);
+      addFact(facts, "Sealed SHA-256", result && result.stored_data_hash, false, true);
+      addFact(facts, "File SHA-256 now", result && result.computed_file_hash, fileMismatch, true);
+      addFact(facts, "Block hash", result && result.block_hash, result && result.block_intact === false, true);
+      addFact(facts, "Previous hash", result && result.previous_hash, result && result.link_intact === false, true);
+      addFact(facts, "File intact", yesNo(result && result.file_intact), result && result.file_intact === false, false);
+      addFact(facts, "Block intact", yesNo(result && result.block_intact), result && result.block_intact === false, false);
+      addFact(facts, "Chain link intact", yesNo(result && result.link_intact), result && result.link_intact === false, false);
+      addFact(facts, "Checked at", formatChecked(result && result.checked_at), false, false);
+      modalBody.appendChild(facts);
+
+      if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+      }
+    }
+
+    document.querySelectorAll("[data-verify-url]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        if (!window.fetch || !(window.bootstrap && window.bootstrap.Modal)) {
+          return;
+        }
+        event.preventDefault();
+        if (link.getAttribute("aria-busy") === "true") {
+          return;
+        }
+        var recordId = link.getAttribute("data-record-id");
+        link.setAttribute("aria-busy", "true");
+        link.classList.add("is-submitting");
+        window.fetch(link.getAttribute("data-verify-url"), {
+          headers: { "Accept": "application/json" },
+          credentials: "same-origin"
+        })
+          .then(function (response) {
+            var type = response.headers.get("Content-Type") || "";
+            if (type.indexOf("application/json") === -1) {
+              throw new Error("Unexpected response");
+            }
+            return response.json();
+          })
+          .then(function (result) {
+            applyResult(recordId, result);
+            showResult(recordId, result);
+          })
+          .catch(function () {
+            window.location.href = link.href;
+          })
+          .then(function () {
+            link.removeAttribute("aria-busy");
+            link.classList.remove("is-submitting");
+          });
+      });
+    });
+  })();
+</script>
+{% endblock %}

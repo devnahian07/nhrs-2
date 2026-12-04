@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env.local
+health_records.db
+health_records.db-journal
+uploads/
+patient_app/build/
+patient_app/.dart_tool/

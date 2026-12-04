@@ -1,0 +1,640 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile &amp; Chambers{% endblock %}
+
+{#- 7-day chamber editor (Saturday -> Friday), identical to the one on the registration page.
+    base.html greys out unticked rows and disables their [data-chamber-field] inputs. -#}
+{% macro chamber_editor() -%}
+  <div class="chamber-toolbar">
+    <span id="chamberCount" class="badge-soft" aria-live="polite">0 days selected</span>
+    <button type="button" class="btn btn-sm btn-soft" id="chamberCopy"
+            title="Copy the center, hours and room of the first ticked day to every other ticked day">
+      <i class="fa-solid fa-clone me-1" aria-hidden="true"></i>Copy first ticked day to other ticked days
+    </button>
+  </div>
+  <div id="chamberError" class="alert alert-danger flash-alert mb-3" role="alert" tabindex="-1" hidden>
+    <i class="fa-solid fa-circle-exclamation flash-icon" aria-hidden="true"></i>
+    <div class="flash-text">Select at least one available chamber day so patients know where and when to reach you.</div>
+  </div>
+  <div class="table-responsive chamber-wrap">
+    <table class="table chamber-table align-middle mb-0" id="chamberTable">
+      <caption class="visually-hidden">Weekly chamber schedule from Saturday to Friday</caption>
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Available</th>
+          <th scope="col">Medical / diagnostic center</th>
+          <th scope="col">Start</th>
+          <th scope="col">End</th>
+          <th scope="col">Room / floor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in weekdays %}
+          {% set ch = chamber_form.get(day) or {} %}
+          {% set day_on = ch.get('available') %}
+          {% set chosen_center = ch.get('center_id', '')|string %}
+          <tr class="chamber-row{% if not day_on %} is-off{% endif %}" data-day="{{ day }}">
+            <th scope="row" class="chamber-day">{{ day }}</th>
+            <td class="chamber-toggle">
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="chamber_{{ day }}_available"
+                       name="chamber_{{ day }}_available" value="1" data-chamber-toggle{% if day_on %} checked{% endif %}>
+                <label class="form-check-label small" for="chamber_{{ day }}_available">Available<span class="visually-hidden"> on {{ day }}</span></label>
+              </div>
+            </td>
+            <td class="chamber-center-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_center_id"><span class="visually-hidden">{{ day }} </span>Center</label>
+              <select class="form-select form-select-sm" id="chamber_{{ day }}_center_id" name="chamber_{{ day }}_center_id"
+                      data-chamber-field data-chamber-required>
+                <option value=""{% if not chosen_center %} selected{% endif %}>Select a center...</option>
+                {% for c in chamber_centers %}
+                  <option value="{{ c.id }}"{% if chosen_center == c.id|string %} selected{% endif %}>{{ c.name }} &middot; {{ c.center_type_label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td class="chamber-time-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_start"><span class="visually-hidden">{{ day }} </span>Start</label>
+              <input type="time" class="form-control form-control-sm" id="chamber_{{ day }}_start" name="chamber_{{ day }}_start"
+                     value="{{ ch.get('start', '') }}" data-chamber-field data-chamber-required data-chamber-start>
+            </td>
+            <td class="chamber-time-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_end"><span class="visually-hidden">{{ day }} </span>End</label>
+              <input type="time" class="form-control form-control-sm" id="chamber_{{ day }}_end" name="chamber_{{ day }}_end"
+                     value="{{ ch.get('end', '') }}" data-chamber-field data-chamber-required data-chamber-end>
+            </td>
+            <td class="chamber-room-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_room"><span class="visually-hidden">{{ day }} </span>Room / floor</label>
+              <input type="text" class="form-control form-control-sm" id="chamber_{{ day }}_room" name="chamber_{{ day }}_room"
+                     value="{{ ch.get('room', '') }}" maxlength="100" placeholder="e.g. Room 305, 3rd Floor" data-chamber-field>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{%- endmacro %}
+
+{% block head_extra %}
+<style>
+  .form-section .form-section-title {
+    float: none;
+    width: auto;
+    padding: 0;
+  }
+  .profile-card .profile-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-bottom: 1rem;
+  }
+  .profile-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--nhrs-navy), var(--nhrs-blue));
+    color: #fff;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0, 119, 182, 0.3);
+  }
+  .profile-name {
+    margin: 0;
+    color: var(--nhrs-navy);
+    font-size: 1.15rem;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+  }
+  .profile-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+  }
+  .profile-card .kv-list {
+    grid-template-columns: minmax(110px, max-content) 1fr;
+    font-size: 0.88rem;
+  }
+  .readonly-note {
+    margin-top: 1rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px dashed var(--nhrs-border-strong);
+    border-radius: var(--nhrs-radius-sm);
+    background: #f3f7fa;
+    color: var(--nhrs-muted);
+    font-size: 0.8rem;
+  }
+  .week-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+  }
+  .week-day {
+    padding: 0.45rem 0.2rem;
+    border: 1px solid var(--nhrs-border);
+    border-radius: var(--nhrs-radius-sm);
+    background: #f7f9fb;
+    color: #9aa8b5;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .week-day.is-on {
+    border-color: var(--nhrs-cyan);
+    background: var(--nhrs-ice);
+    color: var(--nhrs-navy);
+  }
+  .week-day .week-day-state {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .patient-view {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--nhrs-border);
+    border-radius: var(--nhrs-radius);
+    background: linear-gradient(135deg, #f4fbfe, #fff 60%);
+  }
+  .patient-view-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+  .patient-view-name {
+    margin: 0;
+    color: var(--nhrs-navy);
+    font-size: 1.02rem;
+    font-weight: 800;
+  }
+  .schedule-center small {
+    display: block;
+    color: var(--nhrs-muted);
+  }
+  .chamber-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .chamber-table > tbody > tr > th {
+    vertical-align: middle;
+  }
+  .chamber-table .chamber-center-cell {
+    min-width: 230px;
+  }
+  .chamber-table .chamber-time-cell {
+    min-width: 112px;
+  }
+  .chamber-table .chamber-room-cell {
+    min-width: 170px;
+  }
+  .chamber-field-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--nhrs-border);
+    background: #fbfdfe;
+    border-radius: 0 0 var(--nhrs-radius) var(--nhrs-radius);
+  }
+  @media (max-width: 767.98px) {
+    .week-strip {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .chamber-table > tbody > tr > th {
+      border: 0;
+      padding: 0;
+    }
+    .chamber-table .chamber-center-cell,
+    .chamber-table .chamber-room-cell {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    .chamber-table .chamber-time-cell {
+      min-width: 0;
+    }
+    .chamber-field-label {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0 0 0.2rem;
+      overflow: visible;
+      clip: auto;
+      white-space: normal;
+      display: block;
+      color: var(--nhrs-muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set saved_chambers = doctor.sorted_chambers %}
+{% set public_chambers = saved_chambers|selectattr('is_available')|selectattr('center')|selectattr('center.is_approved')|list %}
+{% set hidden_count = saved_chambers|length - public_chambers|length %}
+{% set active_days = public_chambers|map(attribute='day_of_week')|list %}
+{% set listed = doctor.is_approved and (doctor.center is none or doctor.center.is_approved) %}
+
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">
+      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Doctor profile
+      {%- if doctor.bmdc_number %} &middot; {{ doctor.bmdc_number }}{% endif %}
+    </span>
+    <h1 class="page-title">My Profile &amp; Chamber Schedule</h1>
+    <p class="page-subtitle">
+      Keep your specialty, qualification and weekly chambers accurate - patients use this schedule in the NHRS app to know where and when to reach you,
+      and assistants use your specialty to assign matching patients.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-soft u-press" href="{{ url_for('dashboard') }}">
+      <i class="fa-solid fa-gauge-high me-1" aria-hidden="true"></i>My queue
+    </a>
+  </div>
+</header>
+
+<div class="row g-4 mb-4">
+  {# ---------------------------------------------------------------- profile summary #}
+  <div class="col-xl-4">
+    <section class="section-card profile-card h-100 mb-0 u-rise-in" aria-labelledby="profile-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="profile-title"><i class="fa-solid fa-id-badge" aria-hidden="true"></i>Verified identity</h2>
+      </div>
+      <div class="section-card-body">
+        <div class="profile-identity">
+          <span class="profile-avatar" aria-hidden="true"><i class="fa-solid fa-user-doctor"></i></span>
+          <div>
+            <p class="profile-name">{{ doctor.full_name }}</p>
+            <div class="profile-tags">
+              {% if doctor.specialty %}<span class="badge-specialty"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i>{{ doctor.specialty }}</span>{% endif %}
+              {% if doctor.is_approved %}
+                <span class="badge-approved"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Approved</span>
+              {% else %}
+                <span class="badge-pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>Pending approval</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <dl class="kv-list">
+          <dt>BMDC reg. no.</dt>
+          <dd>
+            {% if doctor.bmdc_number %}
+              <span class="badge-bmdc">{{ doctor.bmdc_number }}</span>
+              <button type="button" class="copy-btn ms-1" data-copy="{{ doctor.bmdc_number }}" aria-label="Copy BMDC registration number">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>Copy
+              </button>
+            {% else %}
+              <span class="text-secondary">Not recorded</span>
+            {% endif %}
+          </dd>
+          <dt>Verification</dt>
+          <dd>
+            {% if doctor.is_approved %}
+              <span class="text-success fw-semibold"><i class="fa-solid fa-shield-halved me-1" aria-hidden="true"></i>BMDC verified by the administrator</span>
+            {% else %}
+              <span class="text-warning fw-semibold">Awaiting BMDC verification</span>
+            {% endif %}
+          </dd>
+          <dt>Qualification</dt>
+          <dd>{{ doctor.qualification or '-' }}</dd>
+          <dt>Username</dt>
+          <dd><span class="mono">{{ doctor.username }}</span></dd>
+          <dt>Primary center</dt>
+          <dd>
+            {% if doctor.center %}
+              {{ doctor.center.name }}
+              <span class="d-block small text-secondary">{{ doctor.center.center_type_label }}{% if doctor.center.address %} &middot; {{ doctor.center.address }}{% endif %}</span>
+            {% else %}
+              <span class="text-secondary">Not set</span>
+            {% endif %}
+          </dd>
+          <dt>Patient listing</dt>
+          <dd>
+            {% if listed and public_chambers %}
+              <span class="badge-verified"><i class="fa-solid fa-eye" aria-hidden="true"></i>Visible to patients</span>
+            {% elif listed %}
+              <span class="badge-pending"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i>Listed without chambers</span>
+            {% else %}
+              <span class="badge-revoked"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i>Not listed</span>
+            {% endif %}
+          </dd>
+          <dt>Member since</dt>
+          <dd>{{ doctor.created_at|date_only }}</dd>
+        </dl>
+
+        <div class="readonly-note">
+          <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>
+          Your BMDC registration number was verified by the NHRS administrator and cannot be changed here. Contact the administrator if it needs correcting.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  {# ---------------------------------------------------------------- patient-facing preview #}
+  <div class="col-xl-8">
+    <section class="section-card h-100 mb-0 u-rise-in" aria-labelledby="preview-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="preview-title"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>How patients see you</h2>
+        <span class="small text-secondary">Saved schedule as shown in the NHRS app (read-only)</span>
+      </div>
+      <div class="section-card-body">
+        <div class="patient-view">
+          <div class="patient-view-head">
+            <div>
+              <p class="patient-view-name">{{ doctor.full_name }}</p>
+              <div class="profile-tags">
+                {% if doctor.specialty %}<span class="badge-specialty">{{ doctor.specialty }}</span>{% endif %}
+                {% if doctor.bmdc_number %}<span class="badge-bmdc" title="BMDC registration number">{{ doctor.bmdc_number if doctor.bmdc_number[:4]|upper == 'BMDC' else 'BMDC ' ~ doctor.bmdc_number }}</span>{% endif %}
+                {% if doctor.qualification %}<span class="badge-soft">{{ doctor.qualification }}</span>{% endif %}
+              </div>
+            </div>
+            {% if doctor.center %}
+              <div class="small text-secondary text-md-end">
+                <i class="fa-solid fa-hospital me-1" aria-hidden="true"></i>{{ doctor.center.name }}
+                {% if doctor.center.phone %}<div><i class="fa-solid fa-phone me-1" aria-hidden="true"></i>{{ doctor.center.phone }}</div>{% endif %}
+              </div>
+            {% endif %}
+          </div>
+
+          <div class="week-strip" aria-label="Chamber days this week">
+            {% for day in weekdays %}
+              {% set day_on = day in active_days %}
+              <div class="week-day{% if day_on %} is-on{% endif %}">
+                {{ day[:3] }}
+                <span class="week-day-state">{{ 'Chamber' if day_on else 'Off' }}</span>
+              </div>
+            {% endfor %}
+          </div>
+
+          {% if public_chambers %}
+            <ul class="schedule-list u-stagger">
+              {% for c in public_chambers %}
+                <li class="schedule-item" style="--i:{{ loop.index0 }}">
+                  <span class="schedule-day">{{ c.day_of_week }}</span>
+                  <span class="schedule-hours">{{ c.hours_label }}</span>
+                  <span class="schedule-center">
+                    <strong>{{ c.center.name }}</strong> <span class="text-secondary">({{ c.center.center_type_label }})</span>
+                    {% if c.room_or_floor %}<small><i class="fa-solid fa-door-open me-1" aria-hidden="true"></i>{{ c.room_or_floor }}</small>{% endif %}
+                    {% if c.center.address %}<small><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ c.center.address }}</small>{% endif %}
+                    {% if c.center.phone %}<small><i class="fa-solid fa-phone me-1" aria-hidden="true"></i>{{ c.center.phone }}</small>{% endif %}
+                  </span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <div class="empty-state u-fade-in">
+              <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span>
+              <h3 class="h6 mb-1">No chambers are visible to patients</h3>
+              <p class="small mb-0">Tick at least one available day below, choose an approved center and save to publish your schedule.</p>
+            </div>
+          {% endif %}
+
+          {% if hidden_count > 0 %}
+            <div class="alert alert-warning flash-alert mt-3 mb-0" role="status">
+              <i class="fa-solid fa-triangle-exclamation flash-icon" aria-hidden="true"></i>
+              <div class="flash-text">
+                {{ hidden_count }} saved chamber{{ '' if hidden_count == 1 else 's' }} {{ 'is' if hidden_count == 1 else 'are' }} hidden from patients
+                because the center is no longer approved or the day is unavailable. Choose an approved center below and save.
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+{# ------------------------------------------------------------------ edit form #}
+<form method="post" action="{{ url_for('doctor_profile') }}" id="doctorForm" class="section-card" data-submit-once>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="section-card-header">
+    <h2 class="section-card-title"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Edit profile &amp; weekly chambers</h2>
+    <span class="small text-secondary"><span class="required-mark" aria-hidden="true">*</span> required field</span>
+  </div>
+
+  <div class="section-card-body">
+    <fieldset class="form-section">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">1</span>Professional details</legend>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="full_name" class="form-label">Full name<span class="required-mark" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="full_name" name="full_name" value="{{ form['full_name'] }}"
+                 minlength="3" maxlength="100" required autocomplete="name">
+        </div>
+        <div class="col-md-6">
+          <label for="bmdc_readonly" class="form-label">BMDC registration number</label>
+          <div class="input-group">
+            <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-lock"></i></span>
+            <input type="text" class="form-control mono" id="bmdc_readonly" value="{{ doctor.bmdc_number or 'Not recorded' }}"
+                   readonly aria-readonly="true" aria-describedby="bmdcReadonlyHelp">
+          </div>
+          <div id="bmdcReadonlyHelp" class="form-help mt-1">Verified by the administrator - read-only.</div>
+        </div>
+        <div class="col-md-6">
+          <label for="specialty" class="form-label">Medical specialty<span class="required-mark" aria-hidden="true">*</span></label>
+          <select class="form-select" id="specialty" name="specialty" required aria-describedby="specialtyHelp">
+            <option value="" disabled{% if form['specialty'] not in specialties %} selected{% endif %}>Select your specialty...</option>
+            {% for specialty in specialties %}
+              <option value="{{ specialty }}"{% if form['specialty'] == specialty %} selected{% endif %}>{{ specialty }}</option>
+            {% endfor %}
+          </select>
+          <div id="specialtyHelp" class="form-help mt-1">Symptom triage refers patients to doctors of the matching specialty.</div>
+        </div>
+        <div class="col-md-6">
+          <label for="qualification" class="form-label">Qualification<span class="required-mark" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="qualification" name="qualification" value="{{ form['qualification'] }}"
+                 minlength="2" maxlength="150" required placeholder="e.g. MBBS, FCPS (Medicine)">
+        </div>
+        <div class="col-12">
+          <label for="center_id" class="form-label">Primary medical / diagnostic center</label>
+          <select class="form-select" id="center_id" name="center_id" aria-describedby="centerHelp">
+            <option value=""{% if not form['center_id'] %} selected{% endif %}>Automatic - the center of my first available chamber day</option>
+            {% for c in chamber_centers %}
+              <option value="{{ c.id }}"{% if form['center_id'] == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.center_type_label }})</option>
+            {% endfor %}
+          </select>
+          <div id="centerHelp" class="form-help mt-1">Shown next to your name when assistants assign patients. Only approved centers are listed.</div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section mb-0">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">2</span>Daily chamber schedule (Saturday &ndash; Friday)</legend>
+      <p class="form-section-hint mb-3">
+        Tick each day you see patients and set the approved center, start and end time and room or floor. Saving replaces your
+        whole weekly schedule; unticked days are removed. At least one available day is required.
+      </p>
+      {% if not chamber_centers %}
+        <div class="alert alert-warning flash-alert mb-3" role="status">
+          <i class="fa-solid fa-triangle-exclamation flash-icon" aria-hidden="true"></i>
+          <div class="flash-text">No approved medical or diagnostic centers are available right now. Please contact the NHRS administrator.</div>
+        </div>
+      {% endif %}
+      {{ chamber_editor() }}
+    </fieldset>
+  </div>
+
+  <div class="form-actions">
+    <span class="small text-secondary">
+      <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>Changes are visible to patients in the NHRS app immediately after saving.
+    </span>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('doctor_profile') }}">Discard changes</a>
+      <button type="submit" class="btn btn-teal u-press">
+        <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save Profile &amp; Schedule
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+    var form = document.getElementById("doctorForm");
+    var table = document.getElementById("chamberTable");
+    if (!form || !table) {
+      return;
+    }
+    var counter = document.getElementById("chamberCount");
+    var errorBox = document.getElementById("chamberError");
+    var copyButton = document.getElementById("chamberCopy");
+    var rows = Array.prototype.slice.call(table.querySelectorAll(".chamber-row"));
+
+    function toggleOf(row) {
+      return row.querySelector("input[data-chamber-toggle]");
+    }
+
+    function isOn(row) {
+      var toggle = toggleOf(row);
+      return !!(toggle && toggle.checked);
+    }
+
+    function checkTimes(row) {
+      var start = row.querySelector("[data-chamber-start]");
+      var end = row.querySelector("[data-chamber-end]");
+      if (!start || !end) {
+        return;
+      }
+      var message = "";
+      if (isOn(row) && start.value && end.value && end.value <= start.value) {
+        message = "The end time must be later than the start time.";
+      }
+      end.setCustomValidity(message);
+    }
+
+    function syncRow(row) {
+      var on = isOn(row);
+      row.querySelectorAll("[data-chamber-required]").forEach(function (field) {
+        field.required = on;
+      });
+      checkTimes(row);
+    }
+
+    function countDays() {
+      var selected = rows.filter(isOn).length;
+      if (counter) {
+        counter.textContent = selected === 1 ? "1 day selected" : selected + " days selected";
+        counter.className = selected ? "badge-approved" : "badge-pending";
+      }
+      if (copyButton) {
+        copyButton.disabled = selected < 2;
+      }
+      if (selected && errorBox) {
+        errorBox.hidden = true;
+      }
+      return selected;
+    }
+
+    rows.forEach(function (row) {
+      var toggle = toggleOf(row);
+      if (toggle) {
+        toggle.addEventListener("change", function () {
+          syncRow(row);
+          countDays();
+        });
+      }
+      row.querySelectorAll("[data-chamber-start], [data-chamber-end]").forEach(function (input) {
+        input.addEventListener("input", function () {
+          checkTimes(row);
+        });
+        input.addEventListener("change", function () {
+          checkTimes(row);
+        });
+      });
+      syncRow(row);
+    });
+    countDays();
+
+    if (copyButton) {
+      copyButton.addEventListener("click", function () {
+        var ticked = rows.filter(isOn);
+        if (ticked.length < 2) {
+          return;
+        }
+        var source = ticked[0];
+        var fields = ["center_id", "start", "end", "room"];
+        ticked.slice(1).forEach(function (row) {
+          fields.forEach(function (suffix) {
+            var from = source.querySelector('[name$="_' + suffix + '"]');
+            var to = row.querySelector('[name$="_' + suffix + '"]');
+            if (from && to) {
+              to.value = from.value;
+            }
+          });
+          checkTimes(row);
+        });
+      });
+    }
+
+    /* Registered on the form itself, so stopPropagation() keeps base.html's data-submit-once
+       handler (on document) from locking the form when the submit is blocked here. */
+    form.addEventListener("submit", function (event) {
+      if (countDays() === 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (errorBox) {
+          errorBox.hidden = false;
+          errorBox.focus();
+        }
+        table.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  })();
+</script>
+{% endblock %}

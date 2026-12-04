@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+
+{% block title %}Register Patient{% endblock %}
+
+{% block head_extra %}
+<style>
+  .form-section .form-section-title {
+    float: none;
+    width: auto;
+    padding: 0;
+  }
+  .age-readout {
+    display: block;
+    min-height: 1.2rem;
+    margin-top: 0.3rem;
+    color: var(--nhrs-muted);
+    font-size: 0.8rem;
+  }
+  .age-readout.is-adult {
+    color: var(--nhrs-navy);
+    font-weight: 600;
+  }
+  .age-readout.is-minor {
+    color: var(--nhrs-pink);
+    font-weight: 600;
+  }
+  .age-readout.is-invalid-date {
+    color: var(--nhrs-tampered);
+    font-weight: 600;
+  }
+  .age-notice .notice-icon {
+    margin-top: 0.15rem;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+  }
+  .uid-preview {
+    font-family: var(--nhrs-mono);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rules-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    font-size: 0.88rem;
+  }
+  .rules-list .rule-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--nhrs-ice);
+    color: var(--nhrs-blue);
+    flex-shrink: 0;
+  }
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--nhrs-border);
+    background: #fbfdfe;
+    border-radius: 0 0 var(--nhrs-radius) var(--nhrs-radius);
+  }
+  @media (min-width: 992px) {
+    .aside-sticky {
+      position: sticky;
+      top: 88px;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set uid_example = 'UID-' ~ today_iso[:4] ~ '-XXXXXX' %}
+{% set age_known = age_preview is not none %}
+{% set preview_minor = age_known and age_preview < adult_age %}
+{% set preview_adult = age_known and age_preview >= adult_age %}
+
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow"><i class="fa-solid fa-id-card me-1" aria-hidden="true"></i>Patient registration desk</span>
+    <h1 class="page-title">Register a New Patient</h1>
+    <p class="page-subtitle">
+      Adults ({{ adult_age }}+) are registered with their National ID. Patients under {{ adult_age }} automatically receive a
+      Unique Health ID (<span class="uid-preview">{{ uid_example }}</span>). Either ID works for mobile-app sign-in, clinic intake and pharmacy lookup.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-soft u-press" href="{{ url_for('dashboard') }}">
+      <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to dashboard
+    </a>
+  </div>
+</header>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <form method="post" action="{{ url_for('register_patient') }}" id="registerPatientForm" class="section-card u-rise-in" data-submit-once
+          data-adult-age="{{ adult_age }}" data-today="{{ today_iso }}" data-uid-example="{{ uid_example }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="section-card-header">
+        <h2 class="section-card-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Patient details</h2>
+        <span class="small text-secondary"><span class="required-mark" aria-hidden="true">*</span> required field</span>
+      </div>
+
+      <div class="section-card-body">
+        {# ------------------------------------------------------------ 1. personal #}
+        <fieldset class="form-section">
+          <legend class="form-section-title"><span class="section-number" aria-hidden="true">1</span>Personal information</legend>
+          <div class="row g-3">
+            <div class="col-12">
+              <label for="full_name" class="form-label">Full name<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" class="form-control" id="full_name" name="full_name" value="{{ form['full_name'] }}"
+                     minlength="3" maxlength="100" required autocomplete="off" placeholder="As written on the NID or birth certificate">
+            </div>
+            <div class="col-md-6">
+              <label for="date_of_birth" class="form-label">Date of birth<span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="date" class="form-control" id="date_of_birth" name="date_of_birth" value="{{ form['date_of_birth'] }}"
+                     min="1900-01-01" max="{{ today_iso }}" required aria-describedby="ageReadout">
+              <span id="ageReadout" class="age-readout{% if preview_minor %} is-minor{% elif preview_adult %} is-adult{% endif %}" aria-live="polite">
+                {%- if age_known %}Age {{ age_preview }} year{{ '' if age_preview == 1 else 's' }}{% if preview_minor %} - minor{% endif %}{% else %}The age decides which health ID is used.{% endif -%}
+              </span>
+            </div>
+            <div class="col-md-6">
+              <label for="gender" class="form-label">Gender<span class="required-mark" aria-hidden="true">*</span></label>
+              <select class="form-select" id="gender" name="gender" required>
+                <option value="" disabled{% if form['gender']|lower not in genders|map('lower')|list %} selected{% endif %}>Select gender...</option>
+                {% for gender in genders %}
+                  <option value="{{ gender }}"{% if form['gender']|lower == gender|lower %} selected{% endif %}>{{ gender }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        {# ------------------------------------------------------------ 2. health ID #}
+        <fieldset class="form-section">
+          <legend class="form-section-title"><span class="section-number" aria-hidden="true">2</span>Health ID</legend>
+
+          <div id="ageNotice" class="age-notice{% if preview_minor %} is-minor{% elif preview_adult %} is-adult{% endif %}" role="status" aria-live="polite">
+            <i id="ageNoticeIcon" class="fa-solid notice-icon {% if preview_minor %}fa-child{% elif preview_adult %}fa-id-card{% else %}fa-circle-info{% endif %}" aria-hidden="true"></i>
+            <div id="ageNoticeText">
+              {% if preview_minor %}
+                <strong>Under {{ adult_age }} - a Unique Health ID (<span class="uid-preview">{{ uid_example }}</span>) will be generated automatically.</strong>
+                No National ID is needed; give the generated ID to the patient or guardian after saving.
+              {% elif preview_adult %}
+                <strong>Adult patient (age {{ age_preview }}) - the National ID (NID) is required.</strong>
+                It becomes the patient's health ID for sign-in, intake and pharmacy lookup.
+              {% else %}
+                <strong>Enter the date of birth first.</strong>
+                Patients aged {{ adult_age }} or older register with their National ID; younger patients receive an auto-generated Unique Health ID.
+              {% endif %}
+            </div>
+          </div>
+
+          <div id="nidGroup" class="mt-3"{% if preview_minor %} hidden{% endif %}>
+            <label for="national_id" class="form-label">
+              National ID (NID)<span class="required-mark" id="nidRequiredMark" aria-hidden="true"{% if not preview_adult %} hidden{% endif %}>*</span>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
+              <input type="text" class="form-control mono" id="national_id" name="national_id" value="{{ form['national_id'] }}"
+                     minlength="3" maxlength="50" pattern="(?![Uu][Ii][Dd]-)[A-Za-z0-9][A-Za-z0-9\-]{2,49}"
+                     title="3-50 letters, digits or hyphens; must not start with UID-"
+                     autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="nidHelp"
+                     {%- if preview_adult %} required{% endif %}{% if preview_minor %} disabled{% endif %}>
+            </div>
+            <div id="nidHelp" class="form-help mt-1">
+              3-50 letters, digits or hyphens, stored in upper case. IDs starting with <span class="mono">UID-</span> are reserved for system-generated Unique IDs.
+            </div>
+          </div>
+        </fieldset>
+
+        {# ------------------------------------------------------------ 3. contact #}
+        <fieldset class="form-section">
+          <legend class="form-section-title"><span class="section-number" aria-hidden="true">3</span>Contact &amp; report delivery</legend>
+          <div class="row g-3">
+            <div class="col-md-7">
+              <label for="email" class="form-label">E-mail address<span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <span class="input-group-text" aria-hidden="true"><i class="fa-regular fa-envelope"></i></span>
+                <input type="email" class="form-control" id="email" name="email" value="{{ form['email'] }}"
+                       maxlength="120" required autocomplete="off" spellcheck="false" placeholder="patient@example.com"
+                       aria-describedby="emailHelp">
+              </div>
+              <div id="emailHelp" class="form-help mt-1">
+                Required: lab reports, scans and diagnostic images are e-mailed here as soon as a diagnostic center uploads them.
+              </div>
+            </div>
+            <div class="col-md-5">
+              <label for="phone" class="form-label">Phone <span class="text-secondary fw-normal">(optional)</span></label>
+              <div class="input-group">
+                <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-phone"></i></span>
+                <input type="tel" class="form-control" id="phone" name="phone" value="{{ form['phone'] }}"
+                       maxlength="30" pattern="\+?[0-9 \(\)\-]{6,30}" title="Digits, spaces, +, -, ( and ) only (6-30 characters)"
+                       autocomplete="off" placeholder="+8801XXXXXXXXX">
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        {# ------------------------------------------------------------ 4. app access #}
+        <fieldset class="form-section mb-0">
+          <legend class="form-section-title"><span class="section-number" aria-hidden="true">4</span>NHRS mobile app sign-in</legend>
+          <p class="form-section-hint mb-3">
+            The patient signs in to the NHRS app with their health ID and this password to see records, symptom triage and prescriptions.
+          </p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="password" class="form-label">Password<span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <input type="password" class="form-control" id="password" name="password" minlength="{{ min_password_length }}"
+                       maxlength="256" required autocomplete="new-password" aria-describedby="passwordHelp">
+                <button type="button" class="btn btn-outline-secondary" data-password-toggle="password"
+                        aria-label="Show password" aria-controls="password" aria-pressed="false">
+                  <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div id="passwordHelp" class="form-help mt-1">At least {{ min_password_length }} characters.</div>
+            </div>
+            <div class="col-md-6">
+              <label for="confirm_password" class="form-label">Confirm password<span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <input type="password" class="form-control" id="confirm_password" name="confirm_password" minlength="{{ min_password_length }}"
+                       maxlength="256" required autocomplete="new-password">
+                <button type="button" class="btn btn-outline-secondary" data-password-toggle="confirm_password"
+                        aria-label="Show password confirmation" aria-controls="confirm_password" aria-pressed="false">
+                  <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="form-actions">
+        <span class="small text-secondary">
+          <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Passwords are stored only as salted PBKDF2-SHA256 hashes.
+        </span>
+        <div class="d-flex gap-2">
+          <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Cancel</a>
+          <button type="submit" class="btn btn-teal u-press">
+            <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <aside class="col-lg-4" aria-label="Registration guidance">
+    <div class="aside-sticky">
+      <section class="section-card u-rise-in">
+        <div class="section-card-header">
+          <h2 class="section-card-title"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>How health IDs work</h2>
+        </div>
+        <div class="section-card-body">
+          <ul class="rules-list">
+            <li>
+              <span class="rule-icon" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
+              <span><span class="badge-nid">NID</span> <strong>{{ adult_age }} or older:</strong> the patient's National ID is their health ID.</span>
+            </li>
+            <li>
+              <span class="rule-icon" aria-hidden="true"><i class="fa-solid fa-child"></i></span>
+              <span><span class="badge-uid">UID</span> <span class="badge-minor">Minor</span> <strong>Under {{ adult_age }}:</strong> a Unique Health ID such as <span class="uid-preview">{{ uid_example }}</span> is generated and shown after saving.</span>
+            </li>
+            <li>
+              <span class="rule-icon" aria-hidden="true"><i class="fa-solid fa-mobile-screen-button"></i></span>
+              <span>Both IDs work for <strong>mobile-app sign-in</strong>, <strong>clinic intake</strong> and <strong>pharmacy lookup</strong>.</span>
+            </li>
+            <li>
+              <span class="rule-icon" aria-hidden="true"><i class="fa-solid fa-envelope-open-text"></i></span>
+              <span>Diagnostic reports are delivered to the patient's <strong>e-mail</strong> and sealed on the <strong>blockchain ledger</strong>.</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="section-card u-rise-in">
+        <div class="section-card-body">
+          <h2 class="subsection-title">After registration</h2>
+          <p class="small mb-0 text-secondary">
+            You are taken straight to the new patient's chart, where you can record symptoms, order tests or upload reports.
+            NID, Unique ID and e-mail must be unique across all patients.
+          </p>
+        </div>
+      </section>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+    var form = document.getElementById("registerPatientForm");
+    var dob = document.getElementById("date_of_birth");
+    var readout = document.getElementById("ageReadout");
+    var notice = document.getElementById("ageNotice");
+    var noticeIcon = document.getElementById("ageNoticeIcon");
+    var noticeText = document.getElementById("ageNoticeText");
+    var nidGroup = document.getElementById("nidGroup");
+    var nid = document.getElementById("national_id");
+    var nidMark = document.getElementById("nidRequiredMark");
+    if (!form || !dob || !notice || !nid) {
+      return;
+    }
+
+    var adultAge = parseInt(form.getAttribute("data-adult-age"), 10) || 18;
+    var uidExample = form.getAttribute("data-uid-example") || "UID-YYYY-XXXXXX";
+
+    function parseIsoDate(text) {
+      var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text || "");
+      if (!match) {
+        return null;
+      }
+      var parts = { y: parseInt(match[1], 10), m: parseInt(match[2], 10), d: parseInt(match[3], 10) };
+      var probe = new Date(Date.UTC(parts.y, parts.m - 1, parts.d));
+      if (probe.getUTCFullYear() !== parts.y || probe.getUTCMonth() !== parts.m - 1 || probe.getUTCDate() !== parts.d) {
+        return null;
+      }
+      return parts;
+    }
+
+    function localToday() {
+      var now = new Date();
+      return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+    }
+
+    /* The server computes ages against today's UTC date; use the same reference date. */
+    var today = parseIsoDate(form.getAttribute("data-today")) || localToday();
+
+    function compareDates(a, b) {
+      if (a.y !== b.y) {
+        return a.y - b.y;
+      }
+      if (a.m !== b.m) {
+        return a.m - b.m;
+      }
+      return a.d - b.d;
+    }
+
+    function ageOn(born, reference) {
+      var age = reference.y - born.y;
+      if (reference.m < born.m || (reference.m === born.m && reference.d < born.d)) {
+        age -= 1;
+      }
+      return age;
+    }
+
+    function setNotice(state, strongText, detailText, iconClass) {
+      notice.classList.remove("is-minor", "is-adult");
+      if (state === "minor" || state === "adult") {
+        notice.classList.add("is-" + state);
+      }
+      noticeIcon.className = "fa-solid notice-icon " + iconClass;
+      while (noticeText.firstChild) {
+        noticeText.removeChild(noticeText.firstChild);
+      }
+      var strong = document.createElement("strong");
+      strong.textContent = strongText;
+      noticeText.appendChild(strong);
+      noticeText.appendChild(document.createTextNode(" " + detailText));
+    }
+
+    function setReadout(state, text) {
+      readout.classList.remove("is-minor", "is-adult", "is-invalid-date");
+      if (state) {
+        readout.classList.add(state);
+      }
+      readout.textContent = text;
+    }
+
+    function showNid(show, required) {
+      nidGroup.hidden = !show;
+      nid.disabled = !show;
+      nid.required = !!required;
+      if (nidMark) {
+        nidMark.hidden = !required;
+      }
+    }
+
+    function update() {
+      var born = parseIsoDate(dob.value);
+      dob.setCustomValidity("");
+      if (!born) {
+        setReadout("", dob.value ? "Enter a valid date of birth." : "The age decides which health ID is used.");
+        setNotice("unknown", "Enter the date of birth first.",
+          "Patients aged " + adultAge + " or older register with their National ID; younger patients receive an auto-generated Unique Health ID.",
+          "fa-circle-info");
+        showNid(true, false);
+        return;
+      }
+      if (compareDates(born, today) > 0) {
+        dob.setCustomValidity("The date of birth cannot be in the future.");
+        setReadout("is-invalid-date", "The date of birth cannot be in the future.");
+        setNotice("unknown", "Check the date of birth.", "It must be today or earlier.", "fa-triangle-exclamation");
+        showNid(true, false);
+        return;
+      }
+      if (born.y < 1900) {
+        dob.setCustomValidity("The date of birth must be on or after 1900-01-01.");
+        setReadout("is-invalid-date", "The date of birth must be on or after 1900-01-01.");
+        setNotice("unknown", "Check the date of birth.", "It must be on or after 1900-01-01.", "fa-triangle-exclamation");
+        showNid(true, false);
+        return;
+      }
+      var age = ageOn(born, today);
+      if (age >= adultAge) {
+        setReadout("is-adult", "Age " + age + " years");
+        setNotice("adult", "Adult patient (age " + age + ") - the National ID (NID) is required.",
+          "It becomes the patient's health ID for sign-in, intake and pharmacy lookup.", "fa-id-card");
+        showNid(true, true);
+      } else {
+        setReadout("is-minor", "Age " + age + (age === 1 ? " year" : " years") + " - minor");
+        setNotice("minor", "Under " + adultAge + " - a Unique Health ID (" + uidExample + ") will be generated automatically.",
+          "No National ID is needed; give the generated ID to the patient or guardian after saving.", "fa-child");
+        showNid(false, false);
+      }
+    }
+
+    dob.addEventListener("input", update);
+    dob.addEventListener("change", update);
+    update();
+
+    nid.addEventListener("blur", function () {
+      nid.value = nid.value.trim().toUpperCase();
+    });
+
+    var password = document.getElementById("password");
+    var confirmPassword = document.getElementById("confirm_password");
+    function checkPasswords() {
+      if (!password || !confirmPassword) {
+        return;
+      }
+      var mismatch = confirmPassword.value && password.value !== confirmPassword.value;
+      confirmPassword.setCustomValidity(mismatch ? "The passwords do not match." : "");
+    }
+    if (password && confirmPassword) {
+      password.addEventListener("input", checkPasswords);
+      confirmPassword.addEventListener("input", checkPasswords);
+    }
+
+    document.querySelectorAll("[data-password-toggle]").forEach(function (button) {
+      var input = document.getElementById(button.getAttribute("data-password-toggle"));
+      if (!input) {
+        return;
+      }
+      var baseLabel = button.getAttribute("aria-label") || "Show password";
+      button.addEventListener("click", function () {
+        var reveal = input.type === "password";
+        input.type = reveal ? "text" : "password";
+        button.setAttribute("aria-pressed", reveal ? "true" : "false");
+        button.setAttribute("aria-label", reveal ? baseLabel.replace("Show", "Hide") : baseLabel);
+        var icon = button.querySelector("i");
+        if (icon) {
+          icon.className = reveal ? "fa-solid fa-eye-slash" : "fa-solid fa-eye";
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

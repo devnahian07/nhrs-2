@@ -1,0 +1,578 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Diagnostic Report - {{ patient.full_name }}{% endblock %}
+
+{% block head_extra %}
+<style>
+  .min-w-0 { min-width: 0; }
+  .patient-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--nhrs-border);
+    border-left: 6px solid var(--nhrs-blue);
+    border-radius: var(--nhrs-radius);
+    background: #fff;
+    box-shadow: var(--nhrs-shadow);
+  }
+  .patient-banner.is-minor { border-left-color: var(--nhrs-pink); }
+  .patient-banner-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--nhrs-navy), var(--nhrs-blue));
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .patient-banner.is-minor .patient-banner-avatar { background: linear-gradient(135deg, var(--nhrs-pink), #d81b60); }
+  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 800; }
+  .patient-banner-facts { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.35rem; color: var(--nhrs-muted); font-size: 0.86rem; }
+  .patient-banner-facts strong { color: var(--nhrs-text); font-weight: 600; }
+  .type-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; }
+  .type-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    height: 100%;
+    margin: 0;
+    padding: 0.8rem 0.9rem;
+    border: 2px solid var(--nhrs-border);
+    border-radius: var(--nhrs-radius-sm);
+    background: #fff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .type-option:hover { border-color: var(--nhrs-sky); }
+  .type-option-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--nhrs-ice);
+    color: var(--nhrs-blue);
+    flex-shrink: 0;
+  }
+  .type-option-title { display: block; color: var(--nhrs-navy); font-weight: 700; }
+  .type-option-hint { display: block; color: var(--nhrs-muted); font-size: 0.78rem; line-height: 1.35; }
+  .btn-check:checked + .type-option { border-color: var(--nhrs-blue); background: #eefaff; box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.18); }
+  .btn-check:focus-visible + .type-option { outline: 3px solid rgba(0, 180, 216, 0.55); outline-offset: 2px; }
+  .dz-label { display: block; margin: 0; cursor: pointer; }
+  .dropzone .form-control { max-width: 460px; margin: 0.9rem auto 0; cursor: pointer; }
+  .dropzone-preview .dz-file-icon { font-size: 2rem; color: var(--nhrs-blue); }
+  .dropzone-preview .dz-file-name { font-weight: 600; color: var(--nhrs-navy); overflow-wrap: anywhere; }
+  .file-status-ok { color: var(--nhrs-verified); font-weight: 600; }
+  .file-status-bad { color: var(--nhrs-tampered); font-weight: 600; }
+  .order-note { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-left: 3px solid var(--nhrs-indigo); border-radius: 0 var(--nhrs-radius-sm) var(--nhrs-radius-sm) 0; background: var(--nhrs-indigo-bg); font-size: 0.86rem; }
+  .email-box { padding: 0.9rem 1rem; border: 1px solid var(--nhrs-sky); border-radius: var(--nhrs-radius-sm); background: #f4fbfe; }
+  .email-box.is-unavailable { border-color: var(--nhrs-border); background: #f7f9fb; }
+  .email-box .form-check-input { width: 2.6em; height: 1.35em; cursor: pointer; }
+  .pipeline { display: flex; flex-direction: column; gap: 0.85rem; margin: 0; padding: 0; list-style: none; }
+  .pipeline li { display: flex; gap: 0.75rem; font-size: 0.86rem; }
+  .pipeline-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--nhrs-ice);
+    color: var(--nhrs-blue);
+    flex-shrink: 0;
+  }
+  .pipeline strong { display: block; color: var(--nhrs-navy); }
+  .pending-order { padding: 0.7rem 0.85rem; border: 1px solid var(--nhrs-border); border-left: 4px solid var(--nhrs-indigo); border-radius: var(--nhrs-radius-sm); background: #fff; }
+  .pending-order + .pending-order { margin-top: 0.6rem; }
+  .form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.6rem; }
+  @media (max-width: 575.98px) {
+    .form-actions .btn { flex: 1 1 100%; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set chart_url = url_for('patient_detail', health_id=patient.health_id) %}
+{% set name_words = (patient.full_name or '').split() %}
+{% set initials = ((name_words[0][:1] if name_words else '') ~ (name_words[1][:1] if name_words|length > 1 else ''))|upper %}
+{% set type_hints = {
+  'lab_report': 'Blood, urine and pathology results',
+  'scan': 'X-ray, CT, MRI or ultrasound reports',
+  'diagnostic_image': 'Clinical photos and imaging stills',
+} %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small mb-3">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="{{ chart_url }}">{{ patient.full_name }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Upload diagnostic report</li>
+  </ol>
+</nav>
+
+<div class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow">Diagnostic center</span>
+    <h1 class="page-title">Upload Diagnostic Report</h1>
+    <p class="page-subtitle">
+      Lab reports, scans and diagnostic images are verified by their file signature, sealed with SHA-256 on the blockchain
+      and delivered to the patient.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-outline-secondary u-press" href="{{ chart_url }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to chart</a>
+  </div>
+</div>
+
+<section class="patient-banner u-rise-in{% if patient.is_minor %} is-minor{% endif %}" aria-labelledby="upload-patient-name">
+  <span class="patient-banner-avatar" aria-hidden="true">{% if initials %}{{ initials }}{% else %}<i class="fa-solid fa-user"></i>{% endif %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h2 class="patient-banner-name" id="upload-patient-name">{{ patient.full_name }}</h2>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+      <span class="{{ 'badge-nid' if patient.id_label == 'NID' else 'badge-uid' }}"><i class="fa-solid fa-id-card" aria-hidden="true"></i>{{ patient.id_label }}</span>
+      <span class="id-chip">{{ patient.health_id }}</span>
+      {% if patient.is_minor %}<span class="badge-minor"><i class="fa-solid fa-child" aria-hidden="true"></i>Minor</span>{% endif %}
+    </div>
+    <div class="patient-banner-facts">
+      <span><strong>{{ patient.age }}</strong> years</span>
+      <span>{{ patient.gender or 'Gender not recorded' }}</span>
+      <span>Born {{ patient.date_of_birth|date_only }}</span>
+    </div>
+  </div>
+  <div class="small">
+    <span class="d-block text-secondary">Report e-mail</span>
+    {% if patient_email %}
+      <strong class="text-navy"><i class="fa-regular fa-envelope me-1" aria-hidden="true"></i>{{ patient_email }}</strong>
+    {% else %}
+      <strong class="text-secondary"><i class="fa-solid fa-envelope-circle-check me-1" aria-hidden="true"></i>No e-mail on file</strong>
+    {% endif %}
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('upload_image', health_id=patient.health_id) }}"
+          class="section-card u-rise-in" id="upload-form" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="section-card-body">
+        <div class="alert alert-danger flash-alert mb-3" id="upload-client-errors" role="alert" tabindex="-1" hidden>
+          <i class="fa-solid fa-circle-exclamation flash-icon" aria-hidden="true"></i>
+          <div class="flash-text">
+            <strong>Please fix the following before uploading:</strong>
+            <ul class="mb-0 mt-1" id="upload-client-error-list"></ul>
+          </div>
+        </div>
+
+        <fieldset class="mb-4">
+          <legend class="form-label mb-2">Record type<span class="required-mark" aria-hidden="true">*</span></legend>
+          <div class="type-options">
+            {% for key, label in record_types.items() %}
+              <div>
+                <input type="radio" class="btn-check" name="record_type" id="record-type-{{ key }}" value="{{ key }}" autocomplete="off"
+                       {% if form.record_type == key %}checked{% endif %}{% if loop.first %} required{% endif %}>
+                <label class="type-option" for="record-type-{{ key }}">
+                  <span class="type-option-icon" aria-hidden="true"><i class="fa-solid {{ record_type_icons.get(key, 'fa-file-medical') }}"></i></span>
+                  <span>
+                    <span class="type-option-title">{{ label }}</span>
+                    <span class="type-option-hint">{{ type_hints.get(key, '') }}</span>
+                  </span>
+                </label>
+              </div>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="mb-4">
+          {% if pending_orders %}
+            <label class="form-label" for="diagnostic_order_id">Diagnostic order this report fulfils</label>
+            <select class="form-select" id="diagnostic_order_id" name="diagnostic_order_id" aria-describedby="order-help">
+              <option value="" data-test="" data-instructions="" data-doctor="">No order - this is a standalone report</option>
+              {% for o in pending_orders %}
+                <option value="{{ o.id }}" data-test="{{ o.test_name }}" data-instructions="{{ o.instructions or '' }}"
+                        data-doctor="{{ o.doctor.full_name if o.doctor else '' }}"{% if form.diagnostic_order_id == o.id|string %} selected{% endif %}>Fulfil order: {{ o.test_name }} ordered by {{ o.doctor.full_name if o.doctor else 'a doctor' }} on {{ o.created_at|date_only }} (#{{ o.id }})</option>
+              {% endfor %}
+            </select>
+            <div class="form-help mt-1" id="order-help">
+              The chosen order is marked completed in the same blockchain transaction as this upload, and the ordering doctor sees the result in the chart.
+            </div>
+            <div class="order-note" id="order-note" hidden>
+              <strong id="order-note-title"></strong>
+              <div id="order-note-text"></div>
+            </div>
+          {% else %}
+            <span class="form-label d-block">Diagnostic order this report fulfils</span>
+            <input type="hidden" name="diagnostic_order_id" value="">
+            <p class="form-help mb-0">
+              <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>There are no pending diagnostic orders for this patient, so this upload is stored as a standalone report.
+            </p>
+          {% endif %}
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label" for="description">Clinical description<span class="required-mark" aria-hidden="true">*</span></label>
+          <textarea class="form-control" id="description" name="description" rows="3" maxlength="500" aria-describedby="description-help"
+                    placeholder="e.g. Complete Blood Count - haemoglobin 13.2 g/dL, WBC within normal range">{{ form.description }}</textarea>
+          <div class="form-help mt-1" id="description-help">
+            Required for a standalone report. When you choose a diagnostic order it may be left empty and defaults to "&lt;test name&gt; report".
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <span class="form-label d-block" id="file-label">Report file<span class="required-mark" aria-hidden="true">*</span></span>
+          <div class="dropzone" id="dropzone">
+            <label class="dz-label" for="file">
+              <span class="dz-icon" aria-hidden="true"><i class="fa-solid fa-cloud-arrow-up"></i></span>
+              <span class="d-block fw-semibold text-navy">Drag &amp; drop the report here, or click to choose a file</span>
+              <span class="d-block small">JPG, PNG or PDF &middot; maximum {{ max_upload_mb }} MB</span>
+            </label>
+            <input type="file" class="form-control" id="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required
+                   aria-labelledby="file-label" aria-describedby="file-help file-status">
+          </div>
+          <div class="dropzone-preview" id="file-preview" hidden></div>
+          <div class="small mt-2" id="file-status" aria-live="polite"></div>
+          <div class="form-help mt-1" id="file-help">
+            The file type is decided by its magic bytes (%PDF-, JPEG FF D8 FF or PNG 89 50 4E 47), never by its name or extension.
+            Files larger than {{ max_upload_mb }} MB are rejected.
+          </div>
+        </div>
+
+        <div class="email-box mb-4{% if not patient_email %} is-unavailable{% endif %}">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="send_email" name="send_email" value="1"{% if form.send_email and patient_email %} checked{% endif %}{% if not patient_email %} disabled{% endif %} aria-describedby="email-help">
+            <label class="form-check-label fw-semibold text-navy" for="send_email">Send report & image to patient's email</label>
+          </div>
+          <div class="form-help mt-1" id="email-help">
+            {% if patient_email %}
+              The file is attached together with its blockchain block number and SHA-256 fingerprint and sent to <strong>{{ patient_email }}</strong>.
+              {% if email_transport == 'smtp' %}
+                Delivery uses the configured SMTP server.
+              {% else %}
+                SMTP is not configured on this server, so the message is written as an .eml file to the e-mail outbox (uploads/_email_outbox).
+              {% endif %}
+            {% else %}
+              {{ patient.full_name }} has no e-mail address on file, so the report cannot be e-mailed. It stays available in the patient's chart and the NHRS app.
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <a class="btn btn-outline-secondary" href="{{ chart_url }}">Cancel</a>
+          <button type="submit" class="btn btn-teal btn-lg u-press">
+            <i class="fa-solid fa-link me-2" aria-hidden="true"></i>Upload &amp; Anchor on Blockchain
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <aside class="col-lg-4" aria-label="Upload information">
+    <section class="section-card u-rise-in" aria-labelledby="pipeline-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="pipeline-title"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>How the report is protected</h2>
+      </div>
+      <div class="section-card-body">
+        <ol class="pipeline">
+          <li>
+            <span class="pipeline-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+            <span><strong>Magic-byte verification</strong>The server reads the first bytes of the file. A text file renamed to .png or .pdf is refused.</span>
+          </li>
+          <li>
+            <span class="pipeline-icon" aria-hidden="true"><i class="fa-solid fa-fingerprint"></i></span>
+            <span><strong>SHA-256 fingerprint</strong>The exact bytes are hashed; changing a single byte later changes the fingerprint completely.</span>
+          </li>
+          <li>
+            <span class="pipeline-icon" aria-hidden="true"><i class="fa-solid fa-cubes"></i></span>
+            <span><strong>Blockchain anchoring</strong>A new block stores the fingerprint and the previous block's hash. The record, block and completed order are committed together.</span>
+          </li>
+          <li>
+            <span class="pipeline-icon" aria-hidden="true"><i class="fa-solid fa-envelope-open-text"></i></span>
+            <span><strong>Patient delivery</strong>The patient receives the report by e-mail and can re-verify it in the NHRS app at any time.</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section-card u-rise-in" aria-labelledby="pending-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="pending-title"><i class="fa-solid fa-vial" aria-hidden="true"></i>Pending diagnostic orders</h2>
+        <span class="badge-ordered">{{ pending_orders|length }}</span>
+      </div>
+      <div class="section-card-body">
+        {% if pending_orders %}
+          {% for o in pending_orders %}
+            <div class="pending-order u-hover-lift" style="--i:{{ loop.index0 }}">
+              <div class="fw-semibold text-navy">{{ o.test_name }}</div>
+              <div class="small text-secondary">
+                Order #{{ o.id }} &middot; {{ o.doctor.full_name if o.doctor else 'Unknown doctor' }} &middot; {{ o.created_at|dt }}
+              </div>
+              {% if o.instructions %}<div class="small mt-1">{{ o.instructions }}</div>{% endif %}
+              <a class="btn btn-sm btn-soft mt-2 u-press" href="{{ url_for('upload_image', health_id=patient.health_id, diagnostic_order_id=o.id) }}" data-select-order="{{ o.id }}">
+                <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload result for this order
+              </a>
+            </div>
+          {% endfor %}
+        {% else %}
+          <p class="small text-secondary mb-0"><i class="fa-regular fa-circle-check me-1" aria-hidden="true"></i>No tests are waiting for a result.</p>
+        {% endif %}
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+
+    var form = document.getElementById("upload-form");
+    if (!form) {
+      return;
+    }
+    var MAX_BYTES = {{ max_upload_mb|int }} * 1024 * 1024;
+    var input = document.getElementById("file");
+    var dropzone = document.getElementById("dropzone");
+    var preview = document.getElementById("file-preview");
+    var status = document.getElementById("file-status");
+    var description = document.getElementById("description");
+    var orderSelect = document.querySelector('select[name="diagnostic_order_id"]');
+    var defaultPlaceholder = description ? description.getAttribute("placeholder") : "";
+    var objectUrl = null;
+
+    function formatSize(bytes) {
+      return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function setStatus(message, good) {
+      status.textContent = "";
+      if (!message) {
+        return;
+      }
+      var line = document.createElement("span");
+      line.className = good ? "file-status-ok" : "file-status-bad";
+      var icon = document.createElement("i");
+      icon.className = "fa-solid " + (good ? "fa-circle-check" : "fa-circle-xmark") + " me-1";
+      icon.setAttribute("aria-hidden", "true");
+      line.appendChild(icon);
+      line.appendChild(document.createTextNode(message));
+      status.appendChild(line);
+    }
+
+    function clearPreview() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      preview.textContent = "";
+      preview.hidden = true;
+    }
+
+    function showPreview(file, kind) {
+      clearPreview();
+      if (kind === "image" && window.URL && URL.createObjectURL) {
+        objectUrl = URL.createObjectURL(file);
+        var image = document.createElement("img");
+        image.src = objectUrl;
+        image.alt = "Preview of " + file.name;
+        preview.appendChild(image);
+      } else {
+        var icon = document.createElement("i");
+        icon.className = "fa-solid fa-file-pdf dz-file-icon";
+        icon.setAttribute("aria-hidden", "true");
+        preview.appendChild(icon);
+      }
+      var details = document.createElement("div");
+      var name = document.createElement("div");
+      name.className = "dz-file-name";
+      name.textContent = file.name;
+      var meta = document.createElement("div");
+      meta.className = "small text-secondary";
+      meta.textContent = formatSize(file.size) + " - ready to be sealed on the blockchain";
+      details.appendChild(name);
+      details.appendChild(meta);
+      preview.appendChild(details);
+      preview.hidden = false;
+    }
+
+    function detectSignature(bytes) {
+      if (bytes.length >= 5 && String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) === "%PDF-") {
+        return { kind: "pdf", label: "PDF document" };
+      }
+      if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+        return { kind: "image", label: "JPEG image" };
+      }
+      var png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+      if (bytes.length >= 8 && png.every(function (value, index) { return bytes[index] === value; })) {
+        return { kind: "image", label: "PNG image" };
+      }
+      return null;
+    }
+
+    function readSignature(file, callback) {
+      var slice = file.slice(0, 8);
+      if (slice.arrayBuffer) {
+        slice.arrayBuffer().then(function (buffer) {
+          callback(new Uint8Array(buffer));
+        }, function () {
+          callback(null);
+        });
+        return;
+      }
+      if (window.FileReader) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          callback(new Uint8Array(reader.result));
+        };
+        reader.onerror = function () {
+          callback(null);
+        };
+        reader.readAsArrayBuffer(slice);
+        return;
+      }
+      callback(null);
+    }
+
+    function rejectFile(message) {
+      input.value = "";
+      clearPreview();
+      setStatus(message, false);
+    }
+
+    function handleFile() {
+      setStatus("", true);
+      var file = input.files && input.files[0];
+      if (!file) {
+        clearPreview();
+        return;
+      }
+      if (file.size === 0) {
+        rejectFile(file.name + " is empty.");
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        rejectFile(file.name + " is " + formatSize(file.size) + "; the maximum upload size is {{ max_upload_mb|int }} MB.");
+        return;
+      }
+      readSignature(file, function (bytes) {
+        if (bytes === null) {
+          showPreview(file, /\.pdf$/i.test(file.name) ? "pdf" : "image");
+          setStatus("File selected; the server verifies its signature on upload.", true);
+          return;
+        }
+        var detected = detectSignature(bytes);
+        if (!detected) {
+          rejectFile(file.name + " is not a genuine JPG, PNG or PDF file (unrecognised file signature).");
+          return;
+        }
+        showPreview(file, detected.kind);
+        setStatus("Signature check passed: " + detected.label + " (" + formatSize(file.size) + ").", true);
+      });
+    }
+
+    input.addEventListener("change", handleFile);
+
+    ["dragenter", "dragover"].forEach(function (name) {
+      dropzone.addEventListener(name, function (event) {
+        event.preventDefault();
+        dropzone.classList.add("is-dragover");
+      });
+    });
+    ["dragleave", "dragend", "drop"].forEach(function (name) {
+      dropzone.addEventListener(name, function (event) {
+        event.preventDefault();
+        dropzone.classList.remove("is-dragover");
+      });
+    });
+    dropzone.addEventListener("drop", function (event) {
+      var files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) {
+        return;
+      }
+      try {
+        var transfer = new DataTransfer();
+        transfer.items.add(files[0]);
+        input.files = transfer.files;
+      } catch (error) {
+        input.files = files;
+      }
+      handleFile();
+    });
+
+    /* Diagnostic order hints: default description and the doctor's instructions. */
+    var orderNote = document.getElementById("order-note");
+    var orderNoteTitle = document.getElementById("order-note-title");
+    var orderNoteText = document.getElementById("order-note-text");
+
+    function syncOrder() {
+      if (!orderSelect || !description) {
+        return;
+      }
+      var option = orderSelect.options[orderSelect.selectedIndex];
+      var test = option ? option.getAttribute("data-test") || "" : "";
+      var instructions = option ? option.getAttribute("data-instructions") || "" : "";
+      var doctor = option ? option.getAttribute("data-doctor") || "" : "";
+      description.setAttribute("placeholder", test ? "Leave empty to use \"" + test + " report\"" : defaultPlaceholder);
+      if (orderNote) {
+        orderNote.hidden = !test;
+        orderNoteTitle.textContent = test ? test + (doctor ? " - ordered by " + doctor : "") : "";
+        orderNoteText.textContent = instructions ? "Instructions: " + instructions : "No special instructions from the doctor.";
+      }
+    }
+
+    if (orderSelect) {
+      orderSelect.addEventListener("change", syncOrder);
+      syncOrder();
+    }
+
+    document.querySelectorAll("[data-select-order]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        if (!orderSelect) {
+          return;
+        }
+        event.preventDefault();
+        orderSelect.value = link.getAttribute("data-select-order");
+        syncOrder();
+        orderSelect.scrollIntoView({ behavior: "smooth", block: "center" });
+        orderSelect.focus({ preventScroll: true });
+      });
+    });
+
+    /* Client-side checks mirroring the server rules. */
+    var errorBox = document.getElementById("upload-client-errors");
+    var errorList = document.getElementById("upload-client-error-list");
+    form.addEventListener("submit", function (event) {
+      var errors = [];
+      description.classList.remove("is-invalid");
+      if (!input.files || !input.files.length) {
+        errors.push("Choose a JPG, PNG or PDF file to upload.");
+      }
+      var hasOrder = Boolean(orderSelect && orderSelect.value);
+      if (!description.value.trim() && !hasOrder) {
+        description.classList.add("is-invalid");
+        errors.push("A clinical description is required (or choose the diagnostic order this report fulfils).");
+      }
+      if (errors.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        errorList.textContent = "";
+        errors.forEach(function (message) {
+          var item = document.createElement("li");
+          item.textContent = message;
+          errorList.appendChild(item);
+        });
+        errorBox.hidden = false;
+        errorBox.focus();
+      } else {
+        errorBox.hidden = true;
+      }
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,542 @@
+{% extends "base.html" %}
+
+{% block title %}Appointments &amp; Symptom Intake{% endblock %}
+
+{#- Health ID badge group: NID / UID type badge, the ID itself and a Minor badge for patients under 18. -#}
+{% macro health_id_badges(patient) -%}
+  {%- if patient -%}
+    <span class="{{ 'badge-nid' if patient.national_id else 'badge-uid' }}" title="{{ patient.id_type }}">{{ patient.id_label }}</span>
+    <span class="id-chip">{{ patient.health_id or '-' }}</span>
+    {%- if patient.is_minor %}
+    <span class="badge-minor" title="Under 18 - identified by a Unique Health ID"><i class="fa-solid fa-child" aria-hidden="true"></i>Minor</span>
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{#- Doctor <select> of an assign / reassign form: triage-recommended specialists first.
+    Pre-selects the currently assigned doctor, else the best triage match. -#}
+{% macro doctor_select(select_id, rec_ids, current_id) -%}
+  {%- set recommended = assignable_doctors|selectattr('id', 'in', rec_ids)|list -%}
+  {%- set others = assignable_doctors|rejectattr('id', 'in', rec_ids)|list -%}
+  {%- set listed_ids = assignable_doctors|map(attribute='id')|list -%}
+  {%- set ns = namespace(selected=none) -%}
+  {%- if current_id is not none and current_id in listed_ids -%}
+    {%- set ns.selected = current_id -%}
+  {%- elif recommended -%}
+    {%- set ns.selected = recommended[0].id -%}
+  {%- endif -%}
+  <select class="form-select form-select-sm" id="{{ select_id }}" name="doctor_id" required{% if not assignable_doctors %} disabled{% endif %}>
+    <option value="" disabled{% if ns.selected is none %} selected{% endif %}>{{ 'Choose a doctor...' if assignable_doctors else 'No approved doctors available' }}</option>
+    {%- if recommended %}
+    <optgroup label="Recommended by symptom triage">
+      {%- for d in recommended %}
+      <option value="{{ d.id }}" data-recommended="1"{% if d.id == ns.selected %} selected{% endif %}>{{ doctor_label(d) }}</option>
+      {%- endfor %}
+    </optgroup>
+    {%- endif %}
+    {%- if others %}
+    <optgroup label="{{ 'Other approved doctors' if recommended else 'Approved doctors' }}">
+      {%- for d in others %}
+      <option value="{{ d.id }}"{% if d.id == ns.selected %} selected{% endif %}>{{ doctor_label(d) }}</option>
+      {%- endfor %}
+    </optgroup>
+    {%- endif %}
+  </select>
+{%- endmacro %}
+
+{% block head_extra %}
+<style>
+  .patient-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .status-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.5rem 0.38rem 0.85rem;
+    border: 1px solid var(--nhrs-border-strong);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--nhrs-navy);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .status-pill:hover,
+  .status-pill:focus-visible {
+    border-color: var(--nhrs-cyan);
+    background: #effafd;
+    color: var(--nhrs-navy);
+  }
+  .status-pill.is-active {
+    border-color: var(--nhrs-blue);
+    background: linear-gradient(135deg, var(--nhrs-blue), var(--nhrs-cyan));
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(0, 119, 182, 0.22);
+  }
+  .status-pill .pill-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: var(--nhrs-ice);
+    color: var(--nhrs-navy);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+  .status-pill.is-active .pill-count {
+    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
+  }
+  .appt-search .input-group-text {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .appt-card.is-completed {
+    border-left-color: var(--nhrs-teal);
+    background: #fbfdfd;
+  }
+  .appt-id {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: var(--nhrs-ice);
+    color: var(--nhrs-navy);
+    font-family: var(--nhrs-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .appt-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+  }
+  .appt-title a {
+    color: var(--nhrs-navy);
+    text-decoration: none;
+  }
+  .appt-title a:hover,
+  .appt-title a:focus-visible {
+    text-decoration: underline;
+  }
+  .chips-label {
+    align-self: center;
+    margin-right: 0.15rem;
+    color: var(--nhrs-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .appt-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.6rem 1.25rem;
+    margin: 0.85rem 0 0;
+    font-size: 0.85rem;
+  }
+  .appt-facts dt {
+    color: var(--nhrs-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .appt-facts dd {
+    margin: 0.1rem 0 0;
+    overflow-wrap: anywhere;
+  }
+  .appt-assign {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px dashed var(--nhrs-border-strong);
+  }
+  .appt-assign .assign-label {
+    color: var(--nhrs-navy);
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .appt-closed {
+    margin-top: 0.85rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: var(--nhrs-radius-sm);
+    background: var(--nhrs-teal-bg);
+    color: var(--nhrs-teal);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .intake-card .form-help {
+    margin-top: 0.3rem;
+  }
+  .symptom-counter {
+    color: var(--nhrs-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .symptom-counter.is-near-limit {
+    color: var(--nhrs-amber);
+    font-weight: 700;
+  }
+  .list-summary {
+    color: var(--nhrs-muted);
+    font-size: 0.84rem;
+  }
+  #intake {
+    scroll-margin-top: 90px;
+  }
+  @media (min-width: 1200px) {
+    .intake-sticky {
+      position: sticky;
+      top: 88px;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set list_url = url_for('appointments', status=status_filter or none, q=query or none) %}
+{% set shown = appointments|length %}
+
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow"><i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Center intake &amp; doctor assignment</span>
+    <h1 class="page-title">Appointments &amp; Symptom Intake</h1>
+    <p class="page-subtitle">
+      Look up a patient by National ID or Unique ID, record walk-in symptoms and appoint the patient to the right specialist.
+      {% if my_center %}
+        You are working at <strong>{{ my_center.name }}</strong> ({{ my_center.center_type_label }}).
+      {% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-outline-teal u-press" href="{{ url_for('register_patient') }}">
+      <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+    </a>
+    <a class="btn btn-soft u-press" href="{{ url_for('dashboard') }}">
+      <i class="fa-solid fa-gauge-high me-1" aria-hidden="true"></i>Dashboard
+    </a>
+  </div>
+</header>
+
+<div class="row g-4">
+  {# ---------------------------------------------------------------- walk-in intake #}
+  <div class="col-xl-4">
+    <div class="intake-sticky">
+      <section class="section-card intake-card u-rise-in" id="intake" aria-labelledby="intake-title">
+        <div class="section-card-header">
+          <h2 class="section-card-title" id="intake-title">
+            <i class="fa-solid fa-notes-medical" aria-hidden="true"></i>Walk-in Symptom Intake
+          </h2>
+        </div>
+        <div class="section-card-body">
+          <form method="post" action="{{ url_for('create_appointment') }}" id="intakeForm" data-submit-once>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ form['next'] }}">
+
+            <div class="mb-3">
+              <label for="intake_health_id" class="form-label">Patient NID or Unique ID<span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-id-card"></i></span>
+                <input type="text" class="form-control mono" id="intake_health_id" name="health_id" value="{{ form['health_id'] }}"
+                       maxlength="50" required autocomplete="off" spellcheck="false" autocapitalize="characters"
+                       placeholder="NID-... or UID-YYYY-XXXXXX" aria-describedby="healthIdHelp">
+              </div>
+              <div id="healthIdHelp" class="form-help">
+                Adults: National ID. Under 18: Unique Health ID.
+                Not registered yet? <a href="{{ url_for('register_patient') }}">Register the patient</a>.
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <div class="d-flex justify-content-between align-items-end">
+                <label for="intake_symptoms" class="form-label">Reported symptoms<span class="required-mark" aria-hidden="true">*</span></label>
+                <span class="symptom-counter" id="symptomCounter" aria-live="polite">{{ form['symptoms']|length }} / 2000</span>
+              </div>
+              <textarea class="form-control" id="intake_symptoms" name="symptoms" rows="5" minlength="3" maxlength="2000" required
+                        placeholder="e.g. Chest pain and palpitations for two days, worse on climbing stairs"
+                        aria-describedby="symptomsHelp">{{ form['symptoms'] }}</textarea>
+              <div id="symptomsHelp" class="form-help">
+                Specialties are suggested automatically from the symptoms and the patient's age (Pediatrician for under-18s).
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label for="intake_center" class="form-label">Medical / diagnostic center</label>
+              <select class="form-select" id="intake_center" name="center_id" aria-describedby="centerHelp">
+                <option value=""{% if not form['center_id'] %} selected{% endif %}>Automatic (your facility or the doctor's center)</option>
+                {% for c in intake_centers %}
+                  <option value="{{ c.id }}"{% if form['center_id'] == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.center_type_label }})</option>
+                {% endfor %}
+              </select>
+              <div id="centerHelp" class="form-help">
+                {% if my_center %}Defaults to your facility, {{ my_center.name }}.{% else %}Optional - only approved medical and diagnostic centers are listed.{% endif %}
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label for="intake_doctor" class="form-label">Assign to doctor <span class="text-secondary fw-normal">(optional)</span></label>
+              <select class="form-select" id="intake_doctor" name="doctor_id" aria-describedby="doctorHelp">
+                <option value=""{% if not form['doctor_id'] %} selected{% endif %}>Leave pending - assign a doctor later</option>
+                {% for d in assignable_doctors %}
+                  <option value="{{ d.id }}"{% if form['doctor_id'] == d.id|string %} selected{% endif %}>{{ doctor_label(d) }}</option>
+                {% endfor %}
+              </select>
+              <div id="doctorHelp" class="form-help">
+                {% if assignable_doctors %}Choosing a doctor assigns the patient immediately; otherwise the intake waits in the pending queue.{% else %}No approved doctors yet - the intake will wait in the pending queue.{% endif %}
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-teal w-100 u-press" id="intakeSubmit">
+              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><span id="intakeSubmitLabel">{{ 'Record & Assign' if form['doctor_id'] else 'Record Intake' }}</span>
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  {# ---------------------------------------------------------------- appointment list #}
+  <div class="col-xl-8">
+    <section class="section-card u-rise-in" aria-labelledby="list-title">
+      <div class="section-card-header">
+        <h2 class="section-card-title" id="list-title">
+          <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>All Appointments
+        </h2>
+        <span class="list-summary">
+          {{ status_counts['active'] }} active &middot; {{ status_counts['completed'] }} completed &middot; {{ status_counts['all'] }} total
+        </span>
+      </div>
+      <div class="section-card-body">
+        <nav class="status-filter mb-3" aria-label="Filter appointments by status">
+          {% set filter_options = [('', 'All', 'fa-layer-group', status_counts['all']), ('active', 'Active', 'fa-bolt', status_counts['active'])] %}
+          {% for key, label, icon, count in filter_options %}
+            <a class="status-pill{% if status_filter == key %} is-active{% endif %}"
+               href="{{ url_for('appointments', status=key or none, q=query or none) }}"{% if status_filter == key %} aria-current="true"{% endif %}>
+              <i class="fa-solid {{ icon }}" aria-hidden="true"></i>{{ label }}<span class="pill-count">{{ count }}</span>
+            </a>
+          {% endfor %}
+          {% for key, label in status_labels.items() %}
+            <a class="status-pill{% if status_filter == key %} is-active{% endif %}"
+               href="{{ url_for('appointments', status=key, q=query or none) }}"{% if status_filter == key %} aria-current="true"{% endif %}>
+              {{ label }}<span class="pill-count">{{ status_counts[key] }}</span>
+            </a>
+          {% endfor %}
+        </nav>
+
+        <form method="get" action="{{ url_for('appointments') }}" class="appt-search" role="search">
+          {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+          <label class="visually-hidden" for="apptSearch">Search appointments by NID, Unique ID or patient name</label>
+          <div class="input-group">
+            <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+            <input type="search" class="form-control" id="apptSearch" name="q" value="{{ query }}" maxlength="100"
+                   placeholder="Search by NID, Unique ID or patient name" autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn btn-teal">Search</button>
+          </div>
+        </form>
+
+        <p class="list-summary mt-3 mb-0" aria-live="polite">
+          {% if shown %}
+            Showing {{ shown }} appointment{{ '' if shown == 1 else 's' }}, newest first
+            {%- if status_filter %} &middot; status: <strong>{{ 'Active (not completed)' if status_filter == 'active' else status_labels.get(status_filter, status_filter) }}</strong>{% endif %}
+            {%- if query %} &middot; matching &ldquo;<strong>{{ query }}</strong>&rdquo;{% endif %}
+            {%- if shown >= list_limit %} (limited to the {{ list_limit }} most recent){% endif %}.
+          {% endif %}
+          {% if status_filter or query %}
+            <a href="{{ url_for('appointments') }}" class="ms-1">Clear filters</a>
+          {% endif %}
+        </p>
+      </div>
+    </section>
+
+    {% if appointments %}
+      <div class="queue-list u-stagger">
+        {% for a in appointments %}
+          {% set rec_ids = recommended_doctor_ids.get(a.id, []) %}
+          {% set card_state = {'pending_assignment': 'is-pending', 'in_consultation': 'is-consultation', 'completed': 'is-completed'}.get(a.status, '') %}
+          <article class="queue-card appt-card u-hover-lift {{ card_state }}" id="appointment-{{ a.id }}" aria-labelledby="appt-{{ a.id }}-title" style="--i:{{ loop.index0 }}">
+            <div class="queue-card-header">
+              <div class="queue-patient">
+                <h3 class="appt-title" id="appt-{{ a.id }}-title">
+                  <span class="appt-id">#{{ a.id }}</span>
+                  {% if a.patient.health_id %}
+                    <a href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">{{ a.patient.full_name }}</a>
+                  {% else %}
+                    <span>{{ a.patient.full_name }}</span>
+                  {% endif %}
+                </h3>
+                <div class="patient-badges">
+                  {{ health_id_badges(a.patient) }}
+                  <span class="badge-soft">Age {{ a.patient.age }}</span>
+                  <span class="badge-soft">{{ a.patient.gender }}</span>
+                </div>
+              </div>
+              <span class="{{ status_badge_class(a.status) }}">{{ a.status_label }}</span>
+            </div>
+
+            <p class="symptom-text">{{ a.symptoms }}</p>
+
+            {% if a.suggested_specialty_list %}
+              <div class="specialty-chips" aria-label="Specialties suggested by symptom triage">
+                <span class="chips-label">Triage</span>
+                {% for specialty in a.suggested_specialty_list %}
+                  <span class="specialty-chip{% if loop.first %} is-recommended{% endif %}"{% if loop.first %} title="Best match"{% endif %}>
+                    {%- if loop.first %}<i class="fa-solid fa-star" aria-hidden="true"></i>{% endif %}{{ specialty }}
+                  </span>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <dl class="appt-facts">
+              <div>
+                <dt>Reported</dt>
+                <dd>{{ a.created_at|dt }}</dd>
+              </div>
+              <div>
+                <dt>Center</dt>
+                <dd>
+                  {% if a.center %}
+                    {{ a.center.name }} <span class="text-secondary small">({{ a.center.center_type_label }})</span>
+                  {% else %}
+                    <span class="text-secondary">Not set (submitted from the app)</span>
+                  {% endif %}
+                </dd>
+              </div>
+              <div>
+                <dt>Doctor</dt>
+                <dd>
+                  {% if a.doctor %}
+                    <span class="fw-semibold">{{ a.doctor.full_name }}</span>
+                    {% if a.doctor.specialty %}<span class="badge-specialty ms-1">{{ a.doctor.specialty }}</span>{% endif %}
+                    <div class="small text-secondary">
+                      {%- if a.doctor.center %}<i class="fa-solid fa-hospital me-1" aria-hidden="true"></i>{{ a.doctor.center.name }}{% else %}No primary center{% endif -%}
+                    </div>
+                  {% else %}
+                    <span class="text-secondary">Not assigned yet</span>
+                  {% endif %}
+                </dd>
+              </div>
+              {% if a.assigned_at %}
+                <div>
+                  <dt>Assigned</dt>
+                  <dd>{{ a.assigned_at|dt }}{% if a.assigned_by %}<div class="small text-secondary">by {{ a.assigned_by.full_name }}</div>{% endif %}</dd>
+                </div>
+              {% endif %}
+              {% if a.completed_at %}
+                <div>
+                  <dt>Completed</dt>
+                  <dd>{{ a.completed_at|dt }}</dd>
+                </div>
+              {% endif %}
+            </dl>
+
+            {% if a.status != 'completed' %}
+              <form method="post" action="{{ url_for('assign_appointment', appointment_id=a.id) }}" class="assign-form appt-assign" data-submit-once>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ list_url }}#appointment-{{ a.id }}">
+                <label class="assign-label" for="assign-doctor-{{ a.id }}">
+                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Reassign to' if a.doctor_id else 'Assign to' }}
+                </label>
+                {{ doctor_select('assign-doctor-' ~ a.id, rec_ids, a.doctor_id) }}
+                <label class="visually-hidden" for="assign-center-{{ a.id }}">Center for appointment #{{ a.id }}</label>
+                <select class="form-select form-select-sm" id="assign-center-{{ a.id }}" name="center_id">
+                  <option value="" selected>{% if a.center %}Keep center: {{ a.center.name }}{% else %}Automatic center{% endif %}</option>
+                  {% for c in intake_centers %}
+                    {% if not a.center or c.id != a.center.id %}
+                      <option value="{{ c.id }}">{{ c.name }} ({{ c.center_type_label }})</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-teal"{% if not assignable_doctors %} disabled{% endif %}>
+                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>{{ 'Reassign' if a.doctor_id else 'Assign to Doctor' }}
+                </button>
+              </form>
+            {% else %}
+              <div class="appt-closed">
+                <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Consultation completed - this appointment can no longer be reassigned.
+              </div>
+            {% endif %}
+
+            <div class="queue-actions">
+              {% if a.patient.health_id %}
+                <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">
+                  <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open Chart
+                </a>
+              {% endif %}
+              {% if rec_ids and a.status != 'completed' %}
+                <span class="small text-secondary align-self-center">
+                  <i class="fa-solid fa-wand-magic-sparkles me-1" aria-hidden="true"></i>{{ rec_ids|length }} matching specialist{{ '' if rec_ids|length == 1 else 's' }} listed first
+                </span>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state u-fade-in">
+        <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span>
+        {% if status_filter or query %}
+          <h3 class="h6 mb-1">No appointments match these filters</h3>
+          <p class="small mb-3">Try another status or search term.</p>
+          <a class="btn btn-sm btn-outline-teal" href="{{ url_for('appointments') }}">Show all appointments</a>
+        {% else %}
+          <h3 class="h6 mb-1">No appointments yet</h3>
+          <p class="small mb-0">Symptoms submitted from the NHRS patient app and walk-in intakes recorded here will appear in this list.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+    var symptoms = document.getElementById("intake_symptoms");
+    var counter = document.getElementById("symptomCounter");
+    if (symptoms && counter) {
+      var limit = parseInt(symptoms.getAttribute("maxlength"), 10) || 2000;
+      var updateCounter = function () {
+        var used = symptoms.value.length;
+        counter.textContent = used + " / " + limit;
+        counter.classList.toggle("is-near-limit", used > limit * 0.9);
+      };
+      symptoms.addEventListener("input", updateCounter);
+      updateCounter();
+    }
+
+    var doctor = document.getElementById("intake_doctor");
+    var submitLabel = document.getElementById("intakeSubmitLabel");
+    if (doctor && submitLabel) {
+      var updateLabel = function () {
+        submitLabel.textContent = doctor.value ? "Record & Assign" : "Record Intake";
+      };
+      doctor.addEventListener("change", updateLabel);
+      updateLabel();
+    }
+
+    var healthId = document.getElementById("intake_health_id");
+    if (healthId && symptoms && window.location.hash === "#intake") {
+      (healthId.value ? symptoms : healthId).focus();
+    }
+  })();
+</script>
+{% endblock %}

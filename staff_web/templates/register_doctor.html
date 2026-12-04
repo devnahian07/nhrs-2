@@ -1,0 +1,571 @@
+{% extends "base.html" %}
+
+{% block title %}Doctor Registration (BMDC){% endblock %}
+
+{#- 7-day chamber editor (Saturday -> Friday). base.html greys out unticked rows and disables their
+    [data-chamber-field] inputs; the page script below adds the per-row required rules. -#}
+{% macro chamber_editor() -%}
+  <div class="chamber-toolbar">
+    <span id="chamberCount" class="badge-soft" aria-live="polite">0 days selected</span>
+    <button type="button" class="btn btn-sm btn-soft" id="chamberCopy"
+            title="Copy the center, hours and room of the first ticked day to every other ticked day">
+      <i class="fa-solid fa-clone me-1" aria-hidden="true"></i>Copy first ticked day to other ticked days
+    </button>
+  </div>
+  <div id="chamberError" class="alert alert-danger flash-alert mb-3" role="alert" tabindex="-1" hidden>
+    <i class="fa-solid fa-circle-exclamation flash-icon" aria-hidden="true"></i>
+    <div class="flash-text">Select at least one available chamber day so patients know where and when to reach you.</div>
+  </div>
+  <div class="table-responsive chamber-wrap">
+    <table class="table chamber-table align-middle mb-0" id="chamberTable">
+      <caption class="visually-hidden">Weekly chamber schedule from Saturday to Friday</caption>
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Available</th>
+          <th scope="col">Medical / diagnostic center</th>
+          <th scope="col">Start</th>
+          <th scope="col">End</th>
+          <th scope="col">Room / floor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in weekdays %}
+          {% set ch = chamber_form.get(day) or {} %}
+          {% set day_on = ch.get('available') %}
+          {% set chosen_center = ch.get('center_id', '')|string %}
+          <tr class="chamber-row{% if not day_on %} is-off{% endif %}" data-day="{{ day }}">
+            <th scope="row" class="chamber-day">{{ day }}</th>
+            <td class="chamber-toggle">
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="chamber_{{ day }}_available"
+                       name="chamber_{{ day }}_available" value="1" data-chamber-toggle{% if day_on %} checked{% endif %}>
+                <label class="form-check-label small" for="chamber_{{ day }}_available">Available<span class="visually-hidden"> on {{ day }}</span></label>
+              </div>
+            </td>
+            <td class="chamber-center-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_center_id"><span class="visually-hidden">{{ day }} </span>Center</label>
+              <select class="form-select form-select-sm" id="chamber_{{ day }}_center_id" name="chamber_{{ day }}_center_id"
+                      data-chamber-field data-chamber-required>
+                <option value=""{% if not chosen_center %} selected{% endif %}>Select a center...</option>
+                {% for c in chamber_centers %}
+                  <option value="{{ c.id }}"{% if chosen_center == c.id|string %} selected{% endif %}>{{ c.name }} &middot; {{ c.center_type_label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td class="chamber-time-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_start"><span class="visually-hidden">{{ day }} </span>Start</label>
+              <input type="time" class="form-control form-control-sm" id="chamber_{{ day }}_start" name="chamber_{{ day }}_start"
+                     value="{{ ch.get('start', '') }}" data-chamber-field data-chamber-required data-chamber-start>
+            </td>
+            <td class="chamber-time-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_end"><span class="visually-hidden">{{ day }} </span>End</label>
+              <input type="time" class="form-control form-control-sm" id="chamber_{{ day }}_end" name="chamber_{{ day }}_end"
+                     value="{{ ch.get('end', '') }}" data-chamber-field data-chamber-required data-chamber-end>
+            </td>
+            <td class="chamber-room-cell">
+              <label class="chamber-field-label" for="chamber_{{ day }}_room"><span class="visually-hidden">{{ day }} </span>Room / floor</label>
+              <input type="text" class="form-control form-control-sm" id="chamber_{{ day }}_room" name="chamber_{{ day }}_room"
+                     value="{{ ch.get('room', '') }}" maxlength="100" placeholder="e.g. Room 305, 3rd Floor" data-chamber-field>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{%- endmacro %}
+
+{% block head_extra %}
+<style>
+  .form-section .form-section-title {
+    float: none;
+    width: auto;
+    padding: 0;
+  }
+  .reg-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+    margin: 0 0 1.5rem;
+    padding: 0;
+    list-style: none;
+  }
+  .reg-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--nhrs-border);
+    border-radius: var(--nhrs-radius);
+    background: #fff;
+    box-shadow: var(--nhrs-shadow);
+    font-size: 0.86rem;
+  }
+  .reg-step strong {
+    display: block;
+    color: var(--nhrs-navy);
+    font-size: 0.92rem;
+  }
+  .reg-step .section-number {
+    margin-top: 0.1rem;
+  }
+  .reg-step.is-current .section-number {
+    background: linear-gradient(135deg, var(--nhrs-blue), var(--nhrs-cyan));
+  }
+  .bmdc-preview {
+    display: block;
+    min-height: 1.2rem;
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+  }
+  .bmdc-preview.is-valid {
+    color: var(--nhrs-verified);
+    font-weight: 600;
+  }
+  .bmdc-preview.is-invalid {
+    color: var(--nhrs-tampered);
+    font-weight: 600;
+  }
+  .chamber-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .chamber-table > tbody > tr > th {
+    vertical-align: middle;
+  }
+  .chamber-table .chamber-center-cell {
+    min-width: 230px;
+  }
+  .chamber-table .chamber-time-cell {
+    min-width: 112px;
+  }
+  .chamber-table .chamber-room-cell {
+    min-width: 170px;
+  }
+  .chamber-field-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--nhrs-border);
+    background: #fbfdfe;
+    border-radius: 0 0 var(--nhrs-radius) var(--nhrs-radius);
+  }
+  .pending-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    max-width: 620px;
+    color: var(--nhrs-muted);
+    font-size: 0.84rem;
+  }
+  .pending-note i {
+    margin-top: 0.2rem;
+    color: var(--nhrs-amber);
+  }
+  @media (max-width: 767.98px) {
+    .chamber-table > tbody > tr > th {
+      border: 0;
+      padding: 0;
+    }
+    .chamber-table .chamber-center-cell,
+    .chamber-table .chamber-room-cell {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    .chamber-table .chamber-time-cell {
+      min-width: 0;
+    }
+    .chamber-field-label {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0 0 0.2rem;
+      overflow: visible;
+      clip: auto;
+      white-space: normal;
+      display: block;
+      color: var(--nhrs-muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="page-header u-rise-in">
+  <div>
+    <span class="page-eyebrow"><i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Public registration &middot; Bangladesh Medical and Dental Council</span>
+    <h1 class="page-title">Doctor Registration (BMDC)</h1>
+    <p class="page-subtitle">
+      Register with your BMDC registration number, specialty and weekly chamber schedule. Your account stays
+      <strong>pending</strong> until an NHRS administrator verifies your BMDC registration; after approval you can sign in and
+      patients see your chambers in the NHRS app.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-outline-teal u-press" href="{{ url_for('login') }}">
+      <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Back to Staff Sign In
+    </a>
+  </div>
+</header>
+
+<ol class="reg-steps u-stagger" aria-label="Registration process">
+  <li class="reg-step is-current" style="--i:0">
+    <span class="section-number" aria-hidden="true">1</span>
+    <span><strong>Submit your details</strong>Account, BMDC number, specialty and the days you see patients.</span>
+  </li>
+  <li class="reg-step" style="--i:1">
+    <span class="section-number" aria-hidden="true">2</span>
+    <span><strong>Administrator verifies your BMDC</strong>Your registration is checked against the BMDC register before approval.</span>
+  </li>
+  <li class="reg-step" style="--i:2">
+    <span class="section-number" aria-hidden="true">3</span>
+    <span><strong>Sign in &amp; receive patients</strong>Assistants can assign patients to you and the app lists your chambers.</span>
+  </li>
+</ol>
+
+{% if not chamber_centers %}
+  <div class="alert alert-warning flash-alert mb-4" role="status">
+    <i class="fa-solid fa-triangle-exclamation flash-icon" aria-hidden="true"></i>
+    <div class="flash-text">
+      No approved medical or diagnostic centers are available yet, so chambers cannot be scheduled. Please contact the NHRS administrator.
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" action="{{ url_for('register_doctor') }}" id="doctorForm" class="section-card u-rise-in" data-submit-once>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="section-card-header">
+    <h2 class="section-card-title"><i class="fa-solid fa-id-badge" aria-hidden="true"></i>Registration form</h2>
+    <span class="small text-secondary"><span class="required-mark" aria-hidden="true">*</span> required field</span>
+  </div>
+
+  <div class="section-card-body">
+    {# -------------------------------------------------------------- 1. account #}
+    <fieldset class="form-section">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">1</span>Account</legend>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="full_name" class="form-label">Full name<span class="required-mark" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="full_name" name="full_name" value="{{ form['full_name'] }}"
+                 minlength="3" maxlength="100" required autocomplete="name" placeholder="e.g. Dr. Farhana Akter">
+        </div>
+        <div class="col-md-6">
+          <label for="username" class="form-label">Username<span class="required-mark" aria-hidden="true">*</span></label>
+          <div class="input-group">
+            <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-at"></i></span>
+            <input type="text" class="form-control" id="username" name="username" value="{{ form['username'] }}"
+                   minlength="3" maxlength="50" pattern="[A-Za-z0-9_.\-]{3,50}" required autocomplete="username"
+                   autocapitalize="none" spellcheck="false" placeholder="e.g. dr_farhana"
+                   title="3-50 characters: letters, digits, dot, underscore or hyphen" aria-describedby="usernameHelp">
+          </div>
+          <div id="usernameHelp" class="form-help mt-1">3-50 characters: letters, digits, dot, underscore or hyphen.</div>
+        </div>
+        <div class="col-md-6">
+          <label for="password" class="form-label">Password<span class="required-mark" aria-hidden="true">*</span></label>
+          <div class="input-group">
+            <input type="password" class="form-control" id="password" name="password" minlength="{{ min_password_length }}"
+                   maxlength="256" required autocomplete="new-password" aria-describedby="passwordHelp">
+            <button type="button" class="btn btn-outline-secondary" data-password-toggle="password"
+                    aria-label="Show password" aria-controls="password" aria-pressed="false">
+              <i class="fa-solid fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div id="passwordHelp" class="form-help mt-1">At least {{ min_password_length }} characters.</div>
+        </div>
+        <div class="col-md-6">
+          <label for="confirm_password" class="form-label">Confirm password<span class="required-mark" aria-hidden="true">*</span></label>
+          <div class="input-group">
+            <input type="password" class="form-control" id="confirm_password" name="confirm_password" minlength="{{ min_password_length }}"
+                   maxlength="256" required autocomplete="new-password">
+            <button type="button" class="btn btn-outline-secondary" data-password-toggle="confirm_password"
+                    aria-label="Show password confirmation" aria-controls="confirm_password" aria-pressed="false">
+              <i class="fa-solid fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    {# -------------------------------------------------------------- 2. credentials #}
+    <fieldset class="form-section">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">2</span>Professional credentials</legend>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label for="bmdc_number" class="form-label">BMDC registration number<span class="required-mark" aria-hidden="true">*</span></label>
+          <div class="input-group">
+            <span class="input-group-text" aria-hidden="true"><i class="fa-solid fa-certificate"></i></span>
+            <input type="text" class="form-control mono" id="bmdc_number" name="bmdc_number" value="{{ form['bmdc_number'] }}"
+                   maxlength="50" required autocomplete="off" spellcheck="false" autocapitalize="characters"
+                   pattern="\s*(?:[Bb]\s*[Mm]\s*[Dd]\s*[Cc]\s*-\s*)?[AaDd]\s*-\s*[0-9](?:\s*[0-9]){3,5}\s*"
+                   title="BMDC format: A-12345, D-12345 or BMDC-A-12345" placeholder="A-12345"
+                   aria-describedby="bmdcHelp bmdcPreview">
+          </div>
+          <div id="bmdcHelp" class="form-help mt-1">Format: A-12345, D-12345 or BMDC-A-12345 (A = medical, D = dental; 4-6 digits).</div>
+          <span id="bmdcPreview" class="bmdc-preview" aria-live="polite"></span>
+        </div>
+        <div class="col-md-4">
+          <label for="specialty" class="form-label">Medical specialty<span class="required-mark" aria-hidden="true">*</span></label>
+          <select class="form-select" id="specialty" name="specialty" required aria-describedby="specialtyHelp">
+            <option value="" disabled{% if form['specialty'] not in specialties %} selected{% endif %}>Select your specialty...</option>
+            {% for specialty in specialties %}
+              <option value="{{ specialty }}"{% if form['specialty'] == specialty %} selected{% endif %}>{{ specialty }}</option>
+            {% endfor %}
+          </select>
+          <div id="specialtyHelp" class="form-help mt-1">Used by symptom triage to refer matching patients to you.</div>
+        </div>
+        <div class="col-md-4">
+          <label for="qualification" class="form-label">Qualification<span class="required-mark" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="qualification" name="qualification" value="{{ form['qualification'] }}"
+                 minlength="2" maxlength="150" required placeholder="e.g. MBBS, FCPS (Medicine)">
+          <div class="form-help mt-1">Degrees and fellowships, 2-150 characters.</div>
+        </div>
+      </div>
+    </fieldset>
+
+    {# -------------------------------------------------------------- 3. primary center #}
+    <fieldset class="form-section">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">3</span>Primary center</legend>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-8">
+          <label for="center_id" class="form-label">Primary medical / diagnostic center</label>
+          <select class="form-select" id="center_id" name="center_id" aria-describedby="centerHelp">
+            <option value=""{% if not form['center_id'] %} selected{% endif %}>Automatic - the center of my first available chamber day</option>
+            {% for c in chamber_centers %}
+              <option value="{{ c.id }}"{% if form['center_id'] == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.center_type_label }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <div id="centerHelp" class="form-help">Shown next to your name when assistants assign patients. Only approved centers are listed.</div>
+        </div>
+      </div>
+    </fieldset>
+
+    {# -------------------------------------------------------------- 4. chambers #}
+    <fieldset class="form-section mb-0">
+      <legend class="form-section-title"><span class="section-number" aria-hidden="true">4</span>Daily chamber schedule (Saturday &ndash; Friday)</legend>
+      <p class="form-section-hint mb-3">
+        Tick every day you see patients and choose the approved center, your start and end time and the room or floor.
+        At least one available day is required. Patients see this schedule in the NHRS app once you are approved.
+      </p>
+      {{ chamber_editor() }}
+    </fieldset>
+  </div>
+
+  <div class="form-actions">
+    <div class="pending-note">
+      <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+      <span>After you submit, the account stays <strong>pending administrator approval</strong> until your BMDC registration is verified. You cannot sign in before that.</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('login') }}">Cancel</a>
+      <button type="submit" class="btn btn-teal u-press">
+        <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Submit for BMDC Verification
+      </button>
+    </div>
+  </div>
+</form>
+
+<p class="text-center small text-secondary">
+  Already registered and approved? <a href="{{ url_for('login') }}">Sign in to the staff portal</a>.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    "use strict";
+    var form = document.getElementById("doctorForm");
+    var table = document.getElementById("chamberTable");
+    if (!form || !table) {
+      return;
+    }
+    var counter = document.getElementById("chamberCount");
+    var errorBox = document.getElementById("chamberError");
+    var copyButton = document.getElementById("chamberCopy");
+    var rows = Array.prototype.slice.call(table.querySelectorAll(".chamber-row"));
+
+    function toggleOf(row) {
+      return row.querySelector("input[data-chamber-toggle]");
+    }
+
+    function isOn(row) {
+      var toggle = toggleOf(row);
+      return !!(toggle && toggle.checked);
+    }
+
+    function checkTimes(row) {
+      var start = row.querySelector("[data-chamber-start]");
+      var end = row.querySelector("[data-chamber-end]");
+      if (!start || !end) {
+        return;
+      }
+      var message = "";
+      if (isOn(row) && start.value && end.value && end.value <= start.value) {
+        message = "The end time must be later than the start time.";
+      }
+      end.setCustomValidity(message);
+    }
+
+    function syncRow(row) {
+      var on = isOn(row);
+      row.querySelectorAll("[data-chamber-required]").forEach(function (field) {
+        field.required = on;
+      });
+      checkTimes(row);
+    }
+
+    function countDays() {
+      var selected = rows.filter(isOn).length;
+      if (counter) {
+        counter.textContent = selected === 1 ? "1 day selected" : selected + " days selected";
+        counter.className = selected ? "badge-approved" : "badge-pending";
+      }
+      if (copyButton) {
+        copyButton.disabled = selected < 2;
+      }
+      if (selected && errorBox) {
+        errorBox.hidden = true;
+      }
+      return selected;
+    }
+
+    rows.forEach(function (row) {
+      var toggle = toggleOf(row);
+      if (toggle) {
+        toggle.addEventListener("change", function () {
+          syncRow(row);
+          countDays();
+        });
+      }
+      row.querySelectorAll("[data-chamber-start], [data-chamber-end]").forEach(function (input) {
+        input.addEventListener("input", function () {
+          checkTimes(row);
+        });
+        input.addEventListener("change", function () {
+          checkTimes(row);
+        });
+      });
+      syncRow(row);
+    });
+    countDays();
+
+    if (copyButton) {
+      copyButton.addEventListener("click", function () {
+        var ticked = rows.filter(isOn);
+        if (ticked.length < 2) {
+          return;
+        }
+        var source = ticked[0];
+        var fields = ["center_id", "start", "end", "room"];
+        ticked.slice(1).forEach(function (row) {
+          fields.forEach(function (suffix) {
+            var from = source.querySelector('[name$="_' + suffix + '"]');
+            var to = row.querySelector('[name$="_' + suffix + '"]');
+            if (from && to) {
+              to.value = from.value;
+            }
+          });
+          checkTimes(row);
+        });
+      });
+    }
+
+    /* Registered on the form itself, so stopPropagation() keeps base.html's data-submit-once
+       handler (on document) from locking the form when the submit is blocked here. */
+    form.addEventListener("submit", function (event) {
+      if (countDays() === 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (errorBox) {
+          errorBox.hidden = false;
+          errorBox.focus();
+        }
+        table.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    var bmdc = document.getElementById("bmdc_number");
+    var bmdcPreview = document.getElementById("bmdcPreview");
+    function canonicalBmdc(raw) {
+      var value = (raw || "").replace(/\s+/g, "").toUpperCase();
+      if (!/^(?:BMDC-)?[AD]-[0-9]{4,6}$/.test(value)) {
+        return null;
+      }
+      return value.indexOf("BMDC-") === 0 ? value : "BMDC-" + value;
+    }
+    function updateBmdc() {
+      if (!bmdc || !bmdcPreview) {
+        return;
+      }
+      var canonical = canonicalBmdc(bmdc.value);
+      bmdcPreview.classList.remove("is-valid", "is-invalid");
+      if (!bmdc.value.trim()) {
+        bmdcPreview.textContent = "";
+      } else if (canonical) {
+        bmdcPreview.classList.add("is-valid");
+        bmdcPreview.textContent = "Will be registered as " + canonical;
+      } else {
+        bmdcPreview.classList.add("is-invalid");
+        bmdcPreview.textContent = "Not a valid BMDC number yet (A-12345, D-12345 or BMDC-A-12345).";
+      }
+    }
+    if (bmdc) {
+      bmdc.addEventListener("input", updateBmdc);
+      updateBmdc();
+    }
+
+    var password = document.getElementById("password");
+    var confirmPassword = document.getElementById("confirm_password");
+    function checkPasswords() {
+      var mismatch = confirmPassword.value && password.value !== confirmPassword.value;
+      confirmPassword.setCustomValidity(mismatch ? "The passwords do not match." : "");
+    }
+    if (password && confirmPassword) {
+      password.addEventListener("input", checkPasswords);
+      confirmPassword.addEventListener("input", checkPasswords);
+    }
+
+    document.querySelectorAll("[data-password-toggle]").forEach(function (button) {
+      var input = document.getElementById(button.getAttribute("data-password-toggle"));
+      if (!input) {
+        return;
+      }
+      var baseLabel = button.getAttribute("aria-label") || "Show password";
+      button.addEventListener("click", function () {
+        var reveal = input.type === "password";
+        input.type = reveal ? "text" : "password";
+        button.setAttribute("aria-pressed", reveal ? "true" : "false");
+        button.setAttribute("aria-label", reveal ? baseLabel.replace("Show", "Hide") : baseLabel);
+        var icon = button.querySelector("i");
+        if (icon) {
+          icon.className = reveal ? "fa-solid fa-eye-slash" : "fa-solid fa-eye";
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}
