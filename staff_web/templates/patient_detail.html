@@ -356,6 +356,7 @@
             </div>
 
             <div class="subsection-title mb-1">Reported symptoms</div>
+            {% with symptoms=a.symptoms %}{% include "_red_flag.html" %}{% endwith %}
             <p class="symptom-text">{{ a.symptoms }}</p>
 
             {% if suggested %}

@@ -383,6 +383,9 @@ def submit_symptoms(
         suggested_specialties=[SpecialtySuggestion.model_validate(entry) for entry in suggestions],
         doctors=[DoctorSuggestion.model_validate(doctor) for doctor in triage["doctors"]],
         fallback_used=fallback_used,
+        emergency=bool(triage["emergency"]),
+        red_flags=list(triage["red_flags"]),
+        emergency_message=triage["emergency_message"],
         message=_triage_message(current_patient, appointment, center, suggestions, fallback_used),
     )
 

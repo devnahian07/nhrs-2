@@ -408,6 +408,10 @@ class _FakeBackend {
             ],
             'doctors': <Object?>[_doctor],
             'fallback_used': false,
+            'emergency': true,
+            'red_flags': <String>['chest pain'],
+            'emergency_message': 'Some of your symptoms (chest pain) can be signs of a medical emergency. '
+                'Call 999 or go to the nearest hospital emergency department now.',
             'message': 'Your symptoms were recorded. Choose the doctor you want to see from the list below.',
           },
           201,
@@ -670,7 +674,11 @@ void main() {
       final symptomsCall = backend.requests.lastWhere((request) => request.url.path == '/api/patients/me/symptoms');
       expect((jsonDecode(symptomsCall.body) as Map<String, dynamic>)['symptoms'], 'Chest pain and palpitations');
       expect(find.text('Request #8 saved'), findsOneWidget);
-      await _scrollTo(tester, find.text('chest pain'));
+      // Red-flag symptoms: an emergency banner with a Call 999 button above the suggestions.
+      expect(find.byKey(const Key('emergency-banner')), findsOneWidget);
+      expect(find.text('This may be an emergency'), findsOneWidget);
+      expect(find.text('Call 999'), findsOneWidget);
+      await _scrollTo(tester, find.text('chest pain').last); // the specialty's matched keyword (the first is the red-flag chip)
       await _scrollTo(tester, find.text('BMDC-A-10421'));
       expect(find.text('BMDC Reg. No.'), findsOneWidget);
       await _scrollTo(tester, find.text('Saturday  ·  4:00 PM - 8:00 PM'));
@@ -1370,6 +1378,9 @@ void main() {
       expect(triage.suggestedSpecialties.single.matchedKeywords, isEmpty);
       expect(triage.appointment.progressStep, 0);
       expect(triage.fallbackUsed, isFalse);
+      expect(triage.emergency, isFalse);
+      expect(triage.redFlags, isEmpty);
+      expect(triage.emergencyMessage, isNull);
       expect(triage.doctors.single.initials, 'JD');
     });
 

@@ -273,6 +273,9 @@ class SymptomTriageResponse(BaseModel):
     suggested_specialties: List[SpecialtySuggestion]
     doctors: List[DoctorSuggestion]
     fallback_used: bool = False
+    emergency: bool = False
+    red_flags: List[str] = Field(default_factory=list)
+    emergency_message: Optional[str] = None
     message: str
 
 

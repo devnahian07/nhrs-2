@@ -389,6 +389,7 @@
               <span class="{{ status_badge_class(a.status) }}">{{ a.status_label }}</span>
             </div>
 
+            {% with symptoms=a.symptoms %}{% include "_red_flag.html" %}{% endwith %}
             <p class="symptom-text">{{ a.symptoms }}</p>
 
             {% if a.suggested_specialty_list %}

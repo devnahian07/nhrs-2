@@ -384,6 +384,7 @@
                 </span>
               </div>
 
+              {% with symptoms=a.symptoms %}{% include "_red_flag.html" %}{% endwith %}
               <p class="symptom-text">{{ a.symptoms }}</p>
 
               {% if a.suggested_specialty_list %}
@@ -470,6 +471,7 @@
                 <span class="queue-meta-item small text-secondary"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ a.created_at|dt('%d %b, %H:%M') }}</span>
               </div>
 
+              {% with symptoms=a.symptoms %}{% include "_red_flag.html" %}{% endwith %}
               <p class="symptom-text">{{ a.symptoms }}</p>
 
               {% if a.suggested_specialty_list %}

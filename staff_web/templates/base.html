@@ -179,8 +179,8 @@
         {% if messages %}
           <div class="flash-stack" role="status" aria-live="polite">
             {% for category, message in messages %}
-              {% set level = category if category in ('success', 'danger', 'warning', 'info') else 'info' %}
-              <div class="alert alert-{{ level }} flash-alert alert-dismissible fade show" role="alert">
+              {% set level = 'danger' if category == 'emergency' else (category if category in ('success', 'danger', 'warning', 'info') else 'info') %}
+              <div class="alert alert-{{ level }} flash-alert alert-dismissible fade show{% if category == 'emergency' %} flash-persist flash-emergency{% endif %}" role="alert">
                 <i class="fa-solid {% if level == 'success' %}fa-circle-check{% elif level == 'danger' %}fa-circle-exclamation{% elif level == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %} flash-icon" aria-hidden="true"></i>
                 <div class="flash-text">{{ message }}</div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>

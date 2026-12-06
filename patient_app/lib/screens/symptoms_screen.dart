@@ -449,6 +449,10 @@ class _TriageResults extends StatelessWidget {
     final centerName = appointment.centerName;
     final children = <Widget>[
       const SizedBox(height: 16),
+      if (triage.emergency) ...[
+        _EmergencyBanner(triage: triage),
+        const SizedBox(height: 12),
+      ],
       Card(
         color: Palette.verifiedContainer,
         child: Padding(
@@ -542,6 +546,82 @@ class _TriageResults extends StatelessWidget {
       children: [
         for (var i = 0; i < children.length; i++) FadeSlideIn.staggered(index: i, child: children[i]),
       ],
+    );
+  }
+}
+
+/// Red warning shown above the triage results when the symptoms contain emergency red flags.
+/// The patient can still book a doctor, but is told not to wait and can call 999 directly.
+class _EmergencyBanner extends StatelessWidget {
+  static const String emergencyNumber = '999';
+
+  final SymptomTriageResponse triage;
+
+  const _EmergencyBanner({required this.triage});
+
+  @override
+  Widget build(BuildContext context) {
+    final message = triage.emergencyMessage ??
+        'Some of your symptoms can be signs of a medical emergency. Call $emergencyNumber or go to the '
+            'nearest hospital emergency department now. Do not wait for an appointment.';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Card(
+        key: const Key('emergency-banner'),
+        color: Palette.tamperedContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Palette.tampered, width: 1.5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.emergency_outlined, color: Palette.tampered),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'This may be an emergency',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Palette.tampered),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(message, style: const TextStyle(color: Palette.text, height: 1.4)),
+              if (triage.redFlags.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final flag in triage.redFlags)
+                      Chip(
+                        label: Text(flag),
+                        labelStyle: const TextStyle(color: Palette.tampered, fontWeight: FontWeight.w600),
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Palette.tampered),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                key: const Key('call-emergency'),
+                style: FilledButton.styleFrom(backgroundColor: Palette.tampered, foregroundColor: Colors.white),
+                onPressed: () => launchPhoneCall(context, emergencyNumber),
+                icon: const Icon(Icons.call),
+                label: const Text('Call $emergencyNumber'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

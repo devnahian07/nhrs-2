@@ -207,6 +207,8 @@ from shared.pdf_generator import (  # noqa: E402
 from shared.symptom_triage import (  # noqa: E402
     SPECIALTIES,
     analyze_symptoms,
+    EMERGENCY_NUMBER,
+    detect_red_flags,
     doctor_visit_center,
     is_doctor_listable,
 )
@@ -610,6 +612,12 @@ def short_hash(value, length: int = 16) -> str:
     if len(text) <= length + 6:
         return text
     return f"{text[:length]}...{text[-6:]}"
+
+
+@app.template_filter("red_flags")
+def red_flags_filter(symptoms) -> list:
+    """Emergency red-flag terms in a symptom description (shared.symptom_triage)."""
+    return detect_red_flags(symptoms)
 
 
 # --------------------------------------------------------------------------- CSRF
@@ -1930,6 +1938,14 @@ def _handle_create_appointment():
     if doctor is not None:
         message += f" Booked with {doctor.full_name} ({doctor.specialty or 'Doctor'})."
     flash(message, "success")
+    flags = detect_red_flags(form["symptoms"])
+    if flags:
+        # Stays on screen until closed (see base.html / nhrs.js).
+        flash(
+            f"Possible emergency for {patient.full_name}: reported {', '.join(flags)}. Send the patient to the "
+            f"emergency department or call {EMERGENCY_NUMBER} now; do not wait for the appointment.",
+            "emergency",
+        )
     return redirect(_safe_redirect_target(form["next"], allow_absolute=False) or url_for("appointments"))
 
 

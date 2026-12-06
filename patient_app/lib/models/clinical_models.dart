@@ -287,12 +287,20 @@ class SymptomTriageResponse {
   final bool fallbackUsed;
   final String message;
 
+  /// True when the symptoms contain emergency red flags (chest pain, stroke signs, ...).
+  final bool emergency;
+  final List<String> redFlags;
+  final String? emergencyMessage;
+
   const SymptomTriageResponse({
     required this.appointment,
     required this.suggestedSpecialties,
     required this.doctors,
     required this.fallbackUsed,
     required this.message,
+    this.emergency = false,
+    this.redFlags = const <String>[],
+    this.emergencyMessage,
   });
 
   factory SymptomTriageResponse.fromJson(Map<String, dynamic> json) {
@@ -301,8 +309,10 @@ class SymptomTriageResponse {
       suggestedSpecialties: json.readObjectList('suggested_specialties', SpecialtySuggestion.fromJson),
       doctors: json.readObjectList('doctors', DoctorSuggestion.fromJson),
       fallbackUsed: json.readBool('fallback_used'),
-      message: json.readNonEmptyString('message') ??
-          'Your symptoms were recorded. Choose the doctor you want to see.',
+      message: json.readNonEmptyString('message') ?? 'Your symptoms were recorded. Choose the doctor you want to see.',
+      emergency: json.readBool('emergency'),
+      redFlags: json.readStringList('red_flags'),
+      emergencyMessage: json.readNonEmptyString('emergency_message'),
     );
   }
 }

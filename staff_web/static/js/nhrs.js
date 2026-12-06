@@ -185,7 +185,9 @@
         dismiss();
       });
     }
-    autoTimer = window.setTimeout(dismiss, alert.classList.contains("alert-danger") ? 9000 : 5000);
+    if (!alert.classList.contains("flash-persist")) {  // emergency warnings stay until closed
+      autoTimer = window.setTimeout(dismiss, alert.classList.contains("alert-danger") ? 9000 : 5000);
+    }
   }
 
   function initRegion(root) {

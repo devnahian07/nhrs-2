@@ -1,0 +1,9 @@
+{#- Emergency red-flag marker for a symptom description. Include with `symptoms` set:
+    {% with symptoms=a.symptoms %}{% include "_red_flag.html" %}{% endwith %} -#}
+{% set flags = symptoms|red_flags %}
+{% if flags %}
+  <div class="red-flag-note d-flex flex-wrap align-items-center gap-2 mb-1" role="note">
+    <span class="badge-emergency" title="These symptoms can be signs of a medical emergency"><i class="fa-solid fa-truck-medical" aria-hidden="true"></i>Possible emergency</span>
+    <span class="small text-danger fw-semibold">{{ flags|join(', ') }}</span>
+  </div>
+{% endif %}

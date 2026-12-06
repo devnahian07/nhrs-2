@@ -121,6 +121,73 @@ SPECIALTY_KEYWORDS: Dict[str, Dict[str, int]] = {
 MAX_SUGGESTIONS = 3
 PEDIATRIC_AGE_LIMIT = 18
 
+# --------------------------------------------------------------------------- emergency red flags
+#
+# Symptoms that can mean a life-threatening condition (heart attack, stroke, severe breathing
+# trouble, major bleeding, poisoning, ...). They do not change the specialty ranking; they add an
+# emergency warning telling the patient not to wait for an appointment. Matching uses the same
+# normalisation and whole-word rule as the triage; a term directly preceded by "no", "not",
+# "without" or "denies" (e.g. "no chest pain") is ignored.
+
+EMERGENCY_NUMBER = "999"  # Bangladesh National Emergency Service
+
+RED_FLAG_TERMS: Tuple[str, ...] = (
+    # heart
+    "chest pain", "chest tightness", "chest pressure", "heart attack",
+    # breathing
+    "difficulty breathing", "breathing difficulty", "shortness of breath", "cannot breathe",
+    "can't breathe", "unable to breathe", "struggling to breathe", "choking",
+    # bleeding
+    "coughing blood", "cough with blood", "vomiting blood", "blood in vomit", "black stool",
+    "severe bleeding", "heavy bleeding", "bleeding heavily",
+    # brain and consciousness
+    "stroke", "paralysis", "slurred speech", "facial droop", "one sided weakness", "sudden weakness",
+    "seizure", "seizures", "convulsion", "convulsions", "loss of consciousness", "unconscious",
+    "fainted", "fainting", "passed out", "collapsed", "severe headache", "worst headache",
+    # allergy, poisoning, injury, self-harm
+    "anaphylaxis", "swollen tongue", "throat swelling", "poisoning", "poisoned", "overdose",
+    "snake bite", "snakebite", "electric shock", "severe burn", "suicidal", "suicide",
+    "kill myself", "self harm",
+)
+
+# Phrases that contain a red-flag term but describe a non-urgent pattern.
+_NOT_RED_FLAG: Tuple[str, ...] = ("shortness of breath on exertion",)
+
+# (display term, normalised term, pattern). The text is normalised before matching, so an
+# apostrophe in a display term ("can't") is matched as a space.
+_RED_FLAG_PATTERNS: List[Tuple[str, str, "re.Pattern[str]"]] = [
+    (term, term.replace("'", " "), re.compile(r"\b" + re.escape(term.replace("'", " ")) + r"\b"))
+    for term in sorted(RED_FLAG_TERMS, key=lambda term: (-len(term), term))
+]
+_NEGATED_TERM = r"\b(?:no|not|without|denies)\s+{term}\b"
+
+
+def detect_red_flags(symptoms_text: Optional[str]) -> List[str]:
+    """Emergency red-flag terms found in a symptom description, in RED_FLAG_TERMS order."""
+    working = f" {normalize_symptoms(symptoms_text)} "
+    for phrase in _NOT_RED_FLAG:
+        working = working.replace(f" {phrase} ", " ")
+    found = set()
+    for term, normalized_term, pattern in _RED_FLAG_PATTERNS:
+        negated = re.compile(_NEGATED_TERM.format(term=re.escape(normalized_term)))
+        working = negated.sub(lambda m: " " * len(m.group(0)), working)
+        if pattern.search(working):
+            found.add(term)
+            # Blank out the phrase so shorter terms inside it are not reported twice.
+            working = pattern.sub(lambda m: " " * len(m.group(0)), working)
+    return [term for term in RED_FLAG_TERMS if term in found]
+
+
+def emergency_advice(red_flags: Sequence[str]) -> Optional[str]:
+    """The warning shown to the patient when red flags were found, else None."""
+    if not red_flags:
+        return None
+    return (
+        f"Some of your symptoms ({', '.join(red_flags)}) can be signs of a medical emergency. "
+        f"Call {EMERGENCY_NUMBER} or go to the nearest hospital emergency department now. "
+        "Do not wait for an appointment."
+    )
+
 # Pre-compiled whole-word patterns, longest phrase first within each specialty.
 _COMPILED: Dict[str, List[Tuple[str, int, "re.Pattern[str]"]]] = {
     specialty: [
@@ -318,9 +385,13 @@ def suggest_doctors(db: Session, symptoms_text: str, patient_age: Optional[int] 
         "suggested_specialties": [ {specialty, score, matched_keywords, reason}, ... ],
         "doctors": [ doctor_public_dict(...), ... ]   # ordered by specialty rank, then name
         "fallback_used": bool  # True when no doctor matched and all approved doctors are listed
+        "emergency": bool,     # True when emergency red flags were found
+        "red_flags": [str, ...],
+        "emergency_message": Optional[str],
     }
     """
     suggestions = analyze_symptoms(symptoms_text, patient_age)
+    red_flags = detect_red_flags(symptoms_text)
     rank = {entry["specialty"].lower(): position for position, entry in enumerate(suggestions)}
     approved = _approved_doctors(db)
 
@@ -344,6 +415,9 @@ def suggest_doctors(db: Session, symptoms_text: str, patient_age: Optional[int] 
         "suggested_specialties": suggestions,
         "doctors": [doctor_public_dict(doctor) for doctor in matching],
         "fallback_used": fallback_used,
+        "emergency": bool(red_flags),
+        "red_flags": red_flags,
+        "emergency_message": emergency_advice(red_flags),
     }
 
 
