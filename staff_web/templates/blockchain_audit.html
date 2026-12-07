@@ -1,30 +1,31 @@
 {% extends "base.html" %}
 
-{% block title %}Blockchain Audit{% endblock %}
+{% block title %}Blockchain audit{% endblock %}
+{% block body_class %}is-refined{% endblock %}
 
 {% block head_extra %}
 <style>
   .min-w-0 { min-width: 0; }
   .chain-banner-text { flex: 1 1 340px; min-width: 0; }
-  .chain-verdict { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.02em; }
+  .chain-verdict { font-size: 1.35rem; font-weight: 500; letter-spacing: 0.02em; }
   .chain-banner-text p { margin: 0.2rem 0 0; font-weight: 500; }
   .chain-errors { margin: 0.6rem 0 0; padding-left: 1.2rem; font-weight: 500; }
   .chain-banner-facts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .chain-banner-fact { padding: 0.4rem 0.8rem; border-radius: var(--nhrs-radius-sm); background: rgba(255, 255, 255, 0.75); color: var(--nhrs-navy); font-size: 0.82rem; font-weight: 600; }
-  .summary-label { display: block; color: var(--nhrs-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .summary-value { display: block; margin-top: 0.15rem; color: var(--nhrs-navy); font-size: 1.3rem; font-weight: 800; line-height: 1.2; }
+  .summary-label { display: block; color: var(--nhrs-muted); font-size: 0.72rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .summary-value { display: block; margin-top: 0.15rem; color: var(--nhrs-navy); font-size: 1.3rem; font-weight: 500; line-height: 1.2; }
   .summary-value.is-ok { color: var(--nhrs-verified); }
   .summary-value.is-bad { color: var(--nhrs-tampered); }
   .summary-sub { display: block; margin-top: 0.15rem; color: var(--nhrs-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
   .audit-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
-  .audit-toolbar h2 { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 800; }
+  .audit-toolbar h2 { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 500; }
   .chain-timeline { margin-bottom: 1.5rem; padding: 0; list-style: none; }
   .block-item { display: flex; flex-direction: column; }
   .chain-timeline.is-filtered .chain-link { display: none; }
   .chain-timeline.is-filtered .block-item { margin-bottom: 1rem; }
   .block-card[id] { scroll-margin-top: 90px; }
   .block-card.genesis.block-status-broken { border-color: #ef9a9a; border-left-color: var(--nhrs-tampered); background: linear-gradient(90deg, #fff4f3, #fff 55%); }
-  .block-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 800; }
+  .block-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 500; }
   .block-time { color: var(--nhrs-muted); font-size: 0.8rem; }
   .block-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
   .check-pill {
@@ -35,8 +36,8 @@
     border: 1px solid transparent;
     border-radius: 999px;
     font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    font-weight: 500;
+    letter-spacing: 0;
     white-space: nowrap;
   }
   .check-pill.is-ok { background: var(--nhrs-verified-bg); border-color: #a5d6a7; color: var(--nhrs-verified); }
@@ -49,8 +50,8 @@
   .block-problems { margin: 0.65rem 0 0; padding: 0.55rem 0.8rem 0.55rem 1.9rem; border-radius: var(--nhrs-radius-sm); background: var(--nhrs-tampered-bg); color: #b71c1c; font-size: 0.82rem; font-weight: 600; }
   .genesis-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.35rem 1rem; margin: 0 0 0.75rem; padding: 0; list-style: none; font-size: 0.84rem; }
   .genesis-checks .is-ok { color: var(--nhrs-verified); }
-  .genesis-checks .is-bad { color: var(--nhrs-tampered); font-weight: 700; }
-  .genesis-verdict { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 0.65rem; font-size: 0.86rem; font-weight: 700; }
+  .genesis-checks .is-bad { color: var(--nhrs-tampered); font-weight: 500; }
+  .genesis-verdict { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 0.65rem; font-size: 0.86rem; font-weight: 500; }
   .genesis-verdict.is-ok { color: var(--nhrs-verified); }
   .genesis-verdict.is-bad { color: var(--nhrs-tampered); }
   .formula { display: block; margin: 0.35rem 0 0.75rem; padding: 0.55rem 0.75rem; border-radius: var(--nhrs-radius-sm); background: #f3f7fa; color: var(--nhrs-navy); font-family: var(--nhrs-mono); font-size: 0.78rem; overflow-wrap: anywhere; }
@@ -78,20 +79,20 @@
 <div class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow">Tamper detection</span>
-    <h1 class="page-title">Blockchain Audit</h1>
+    <h1 class="page-title">Blockchain audit</h1>
     <p class="page-subtitle">
       Every block header is re-hashed, every link to the previous block is re-checked and every anchored document is re-fingerprinted each time this page loads.
     </p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-teal u-press" href="{{ url_for('blockchain_audit') }}"><i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Re-run audit</a>
+    <a class="btn btn-teal u-press" href="{{ url_for('blockchain_audit') }}">Re-run audit</a>
   </div>
 </div>
 
 <div class="chain-banner {{ 'intact' if chain_valid else 'compromised' }}" role="{{ 'status' if chain_valid else 'alert' }}">
   <i class="fa-solid {{ 'fa-shield-halved' if chain_valid else 'fa-link-slash' }}" aria-hidden="true"></i>
   <div class="chain-banner-text">
-    <div class="chain-verdict">Blockchain {% if chain_valid %}VALID{% else %}BROKEN{% endif %}</div>
+    <div class="chain-verdict">Blockchain {% if chain_valid %}valid{% else %}broken{% endif %}</div>
     {% if chain_valid %}
       <p>Every header hash recomputes and every block is linked to its predecessor, back to a canonical Genesis Block #0.</p>
     {% else %}
@@ -212,7 +213,7 @@
   <div class="col-12 col-xl-8 order-xl-1">
     {% if report %}
       <div class="audit-toolbar">
-        <h2 id="timeline-title"><i class="fa-solid fa-cubes me-2 text-teal" aria-hidden="true"></i>Block explorer <span class="text-secondary fw-normal fs-6">genesis first</span></h2>
+        <h2 id="timeline-title">Block explorer <span class="toolbar-meta">Genesis first</span></h2>
         {% if problem_rows %}
           <button type="button" class="btn btn-sm btn-outline-danger u-press" id="problems-only" aria-pressed="false" aria-controls="chain-timeline" hidden>
             <i class="fa-solid fa-filter me-1" aria-hidden="true"></i><span>Show problem blocks only</span>
@@ -246,14 +247,14 @@
                 <div class="block-checks">
                   {% if row.is_genesis %}<span class="badge-genesis"><i class="fa-solid fa-seedling" aria-hidden="true"></i>Genesis</span>{% endif %}
                   <span class="check-pill {{ 'is-ok' if row.hash_ok else 'is-bad' }}">
-                    <i class="fa-solid {{ 'fa-check' if row.hash_ok else 'fa-xmark' }}" aria-hidden="true"></i>{% if row.hash_ok %}HASH OK{% else %}HASH MISMATCH{% endif %}
+                    <i class="fa-solid {{ 'fa-check' if row.hash_ok else 'fa-xmark' }}" aria-hidden="true"></i>{% if row.hash_ok %}Hash ok{% else %}Hash mismatch{% endif %}
                   </span>
                   <span class="check-pill {{ 'is-ok' if row.link_ok else 'is-bad' }}">
-                    <i class="fa-solid {{ 'fa-link' if row.link_ok else 'fa-link-slash' }}" aria-hidden="true"></i>{% if row.link_ok %}LINK OK{% else %}LINK BROKEN{% endif %}
+                    <i class="fa-solid {{ 'fa-link' if row.link_ok else 'fa-link-slash' }}" aria-hidden="true"></i>{% if row.link_ok %}Link ok{% else %}Link broken{% endif %}
                   </span>
                   {% if check is not none %}
                     <span class="{{ 'badge-verified' if check.get('valid') else 'badge-tampered' }}" title="Live verification of the anchored document">
-                      <i class="fa-solid {{ 'fa-shield-halved' if check.get('valid') else 'fa-triangle-exclamation' }}" aria-hidden="true"></i>{% if check.get('valid') %}VERIFIED{% else %}TAMPERED{% endif %}
+                      <i class="fa-solid {{ 'fa-shield-halved' if check.get('valid') else 'fa-triangle-exclamation' }}" aria-hidden="true"></i>{% if check.get('valid') %}Verified{% else %}Tampered{% endif %}
                     </span>
                   {% endif %}
                 </div>

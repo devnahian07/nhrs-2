@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'medical_record.dart';
 
-/// An important update for the signed-in patient (NotificationResponse).
-///
-/// [target] says where the update lives in the app: `appointments`, `orders`, `records/{id}` or
-/// `bills/{id}`.
 class AppNotification {
   final int id;
   final String kind;
@@ -74,7 +70,6 @@ class AppNotification {
   }
 }
 
-/// Response of GET /api/patients/me/notifications.
 class NotificationFeed {
   final int unreadCount;
   final List<AppNotification> notifications;

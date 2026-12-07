@@ -1,15 +1,3 @@
-"""Password hashing (PBKDF2-SHA256), HS256 JWT helpers and the patient registration / lookup
-logic shared by the Flask staff portal and the FastAPI patient API.
-
-Keeping registration and lookup here guarantees that a patient registered at a clinic desk
-and a patient who self-registers in the mobile app go through exactly the same rules:
-
-* age >= 18  -> a National ID (NID) is mandatory;
-* age <  18  -> any NID is ignored and a system Unique ID (UID-<year>-<6 digits>) is issued;
-* NID, Unique ID and e-mail are unique across all patients (case-insensitive);
-* either identifier works for login, clinic intake and pharmacy lookup.
-"""
-
 import os
 import re
 import secrets
@@ -21,7 +9,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-import shared.database  # noqa: F401  (loads .env before the settings below are read)
+import shared.database
 from shared.database import utcnow
 from shared.models import GENDERS, Patient, Staff, calculate_age
 
@@ -41,17 +29,11 @@ NID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{2,49}$")
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 PHONE_PATTERN = re.compile(r"^\+?[0-9 ()-]{6,30}$")
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,50}$")
-# Bangladesh Medical and Dental Council registration: A-12345 (medical) / D-12345 (dental),
-# optionally written with the BMDC- prefix.
 BMDC_PATTERN = re.compile(r"^(?:BMDC-)?[AD]-\d{4,6}$", re.IGNORECASE)
 UNIQUE_ID_PREFIX = "UID"
 
-# Used to spend the same hashing time when a login names an unknown user,
-# so response timing does not reveal which IDs exist.
 _DUMMY_HASH = generate_password_hash("nhrs-timing-equaliser", method=PASSWORD_HASH_METHOD)
 
-
-# --------------------------------------------------------------------------- passwords & JWT
 
 
 def hash_password(plain_password: str) -> str:
@@ -59,7 +41,6 @@ def hash_password(plain_password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: Optional[str]) -> bool:
-    """Constant-work password check; a missing hash still runs one full PBKDF2 computation."""
     if not hashed_password:
         check_password_hash(_DUMMY_HASH, plain_password or "")
         return False
@@ -79,7 +60,6 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 
 def decode_access_token(token: str) -> Optional[dict]:
-    """Return the verified claims, or None for an invalid, forged or expired token."""
     try:
         return jwt.decode(
             token,
@@ -93,15 +73,9 @@ def decode_access_token(token: str) -> Optional[dict]:
         return None
 
 
-# --------------------------------------------------------------------------- BMDC registration numbers
-
 
 def normalize_bmdc_number(raw_value: Optional[str]) -> Optional[str]:
-    """Validate a BMDC registration number and return its canonical form, e.g. 'BMDC-A-12345'.
 
-    Accepts 'A-12345', 'D-1234', 'BMDC-A-123456' in any letter case (surrounding spaces ignored).
-    Returns None when the value does not match ^(?:BMDC-)?[AD]-\\d{4,6}$.
-    """
     value = re.sub(r"\s+", "", str(raw_value or "")).upper()
     if not BMDC_PATTERN.fullmatch(value):
         return None
@@ -111,7 +85,6 @@ def normalize_bmdc_number(raw_value: Optional[str]) -> Optional[str]:
 
 
 def bmdc_number_taken(db: Session, canonical_bmdc: str, exclude_staff_id: Optional[int] = None) -> bool:
-    """True when another staff account already holds this BMDC number (with or without prefix)."""
     short_form = canonical_bmdc[len("BMDC-"):] if canonical_bmdc.startswith("BMDC-") else canonical_bmdc
     query = db.query(Staff.id).filter(
         or_(func.upper(Staff.bmdc_number) == canonical_bmdc, func.upper(Staff.bmdc_number) == short_form)
@@ -121,11 +94,8 @@ def bmdc_number_taken(db: Session, canonical_bmdc: str, exclude_staff_id: Option
     return query.first() is not None
 
 
-# --------------------------------------------------------------------------- patient identity helpers
-
 
 def generate_unique_patient_id(db: Session, year: Optional[int] = None) -> str:
-    """Allocate a fresh 'UID-<year>-<6 digits>' that collides with no NID or Unique ID."""
     year = year or utcnow().year
     for _attempt in range(1000):
         candidate = f"{UNIQUE_ID_PREFIX}-{year}-{secrets.randbelow(900000) + 100000}"
@@ -140,7 +110,6 @@ def generate_unique_patient_id(db: Session, year: Optional[int] = None) -> str:
 
 
 def lookup_patient_by_health_id(db: Session, identifier: Optional[str]) -> Optional[Patient]:
-    """Find a patient by National ID or Unique ID (exact match first, then case-insensitive)."""
     value = (identifier or "").strip()
     if not value:
         return None
@@ -157,7 +126,6 @@ def lookup_patient_by_health_id(db: Session, identifier: Optional[str]) -> Optio
 
 
 class PatientRegistrationError(ValueError):
-    """Raised by register_patient(); ``errors`` lists every problem, ``conflict`` marks duplicates."""
 
     def __init__(self, errors: List[str], conflict: bool = False):
         super().__init__("; ".join(errors))
@@ -177,11 +145,7 @@ def register_patient(
     phone: Optional[str] = None,
     confirm_password: Optional[str] = None,
 ) -> Patient:
-    """Validate and create a patient. Adds and flushes the row; the caller commits.
 
-    Adults (>= 18) must provide a National ID; minors (< 18) get an auto-generated Unique ID and
-    any National ID supplied for them is ignored. Raises PatientRegistrationError on failure.
-    """
     errors: List[str] = []
 
     full_name = (full_name or "").strip()
@@ -232,7 +196,7 @@ def register_patient(
             elif national_id.startswith(f"{UNIQUE_ID_PREFIX}-"):
                 errors.append("National ID cannot start with 'UID-' (reserved for system-generated Unique IDs).")
         else:
-            national_id = None  # minors are identified by a system-generated Unique ID
+            national_id = None
 
     if errors:
         raise PatientRegistrationError(errors)

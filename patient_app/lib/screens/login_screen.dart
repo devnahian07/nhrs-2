@@ -6,11 +6,9 @@ import '../widgets/fade_slide_in.dart';
 import 'home_shell.dart';
 import 'register_screen.dart';
 
-/// Demo credentials seeded by seed.py (password = ID).
 const String kDemoAdultId = 'NID-0001-DEMO';
 const String kDemoMinorId = 'UID-2026-0001';
 
-/// Sign in with a National ID (adults) or a Unique ID (patients under 18).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -85,36 +83,31 @@ class _LoginScreenState extends State<LoginScreen> {
                   FadeSlideIn(
                     child: Column(
                       children: [
-                        TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 0.85, end: 1),
-                          duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 420),
-                          curve: Curves.easeOutBack,
-                          builder: (context, value, child) => Transform.scale(scale: value, child: child),
-                          child: Image.asset(
-                            'assets/branding/logo.png',
-                            width: 96,
-                            height: 96,
-                            filterQuality: FilterQuality.medium,
-                            semanticLabel: 'NHRS logo',
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              width: 84,
-                              height: 84,
-                              decoration: const BoxDecoration(shape: BoxShape.circle, color: Palette.ice),
-                              child: const Icon(Icons.local_hospital_rounded, size: 44, color: Palette.blue),
+                        Image.asset(
+                          'assets/branding/logo.png',
+                          width: 72,
+                          height: 72,
+                          filterQuality: FilterQuality.medium,
+                          semanticLabel: 'NHRS logo',
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              color: Palette.surfaceMuted,
+                              borderRadius: BorderRadius.circular(16),
                             ),
+                            child: const Icon(Icons.local_hospital_outlined, size: 32, color: Palette.textMuted),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         Text(
                           'National Digital Health Record System',
                           textAlign: TextAlign.center,
-                          style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: Palette.navy),
+                          style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w500, color: Palette.text),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Your medical records, secured by blockchain tamper detection',
+                          'Your medical records, each checked against a tamper-evident ledger',
                           textAlign: TextAlign.center,
                           style: textTheme.bodyMedium?.copyWith(color: Palette.textMuted),
                         ),
@@ -133,8 +126,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const Text(
-                                'Patient Sign In',
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: Palette.text),
+                                'Patient sign in',
+                                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 18, color: Palette.text),
                               ),
                               const SizedBox(height: 4),
                               const Text(
@@ -214,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           key: ValueKey<String>('loading'),
                                           height: 22,
                                           width: 22,
-                                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                                          child: CircularProgressIndicator(strokeWidth: 2),
                                         )
                                       : const Text('Sign In', key: ValueKey<String>('label')),
                                 ),
@@ -230,21 +223,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     delay: const Duration(milliseconds: 150),
                     child: Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.bolt_rounded, color: Palette.blue, size: 20),
-                                SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Demo Quick Fill',
-                                    style: TextStyle(fontWeight: FontWeight.w700, color: Palette.text),
-                                  ),
-                                ),
-                              ],
+                            const Text(
+                              'Demo accounts',
+                              style: TextStyle(fontWeight: FontWeight.w500, color: Palette.text),
                             ),
                             const SizedBox(height: 4),
                             const Text(
@@ -263,7 +248,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     onPressed: _loading ? null : () => _fillDemo(kDemoAdultId),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: _DemoButton(
                                     key: const Key('demo-minor'),
@@ -307,7 +292,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Flexible(
                           child: Text(
                             'Server: ${apiService.baseUrl}',
-                            style: const TextStyle(color: Palette.textFaint, fontSize: 12),
+                            style: const TextStyle(color: Palette.textFaint, fontSize: 12, fontFamily: Palette.mono),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -344,7 +329,7 @@ class _DemoButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           minimumSize: const Size(0, 64),
         ),
         child: Column(
@@ -353,20 +338,20 @@ class _DemoButton extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 18),
+                Icon(icon, size: 18, color: Palette.textMuted),
                 const SizedBox(width: 6),
                 Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
               ],
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               identifier,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: Palette.textMuted,
+                fontFamily: Palette.mono,
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: Palette.textFaint,
               ),
             ),
           ],
@@ -376,7 +361,6 @@ class _DemoButton extends StatelessWidget {
   }
 }
 
-/// Gives any tappable child a subtle press-in scale without intercepting its gesture.
 class _PressableScale extends StatefulWidget {
   const _PressableScale({required this.child});
 

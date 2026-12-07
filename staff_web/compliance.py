@@ -1,23 +1,3 @@
-"""Model Pharmacy licensing requirements: sign-up fields, document storage and the admin review.
-
-A pharmacy is approved only when all six requirements are met and verified by an administrator
-(PHARMACY_REQUIREMENTS in shared/models.py):
-
-1. Air conditioning            4. DGDA drug licence (valid, not expired)
-2. Cold chain management       5. Business & tax documents (trade licence, e-TIN, optional BIN)
-3. Grade-A pharmacist           6. Pharmacist contract
-   (full-time, B.Pharm, registered with the Pharmacy Council of Bangladesh: 'A' register)
-
-The owner submits the facts and four supporting documents (PDF / JPG / PNG, checked by their file
-signature) when registering on the pharmacy site. The administrator opens the review page
-(/admin/pharmacies/<id>/compliance), checks each document, ticks each requirement as verified and
-approves. Staff.approval_block_reason re-checks the requirements at every request, so un-verifying
-a requirement or an expired DGDA licence suspends the pharmacy immediately.
-
-Documents are stored in uploads/_pharmacy_documents/<pharmacy id>/ (outside every patient folder)
-and are served only to administrators and to the pharmacy's own owner.
-"""
-
 import re
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -62,7 +42,6 @@ BOOL_FIELDS = ("has_air_conditioning", "has_cold_chain", "pharmacist_full_time")
 
 
 def normalize_pcb_number(raw: str) -> Optional[str]:
-    """'a 12345', 'PCB-A-12345', 'A-12345' -> 'A-12345'; B / C register numbers -> None."""
     match = PCB_PATTERN.match(str(raw or "").strip())
     return f"A-{match.group(1)}" if match else None
 
@@ -92,13 +71,7 @@ def _parse_date(raw: str) -> Optional[date]:
 
 
 def parse_compliance_form(core, signup: bool) -> Tuple[dict, Dict[str, Tuple[bytes, str, str]], List[str]]:
-    """Read and validate the compliance fields of the current request.
 
-    signup=True (owner registration): every requirement must be declared and every document
-    attached, the DGDA licence must be valid today. signup=False (administrator review): fields are
-    format-checked when filled in; documents are optional (a new upload replaces the old one).
-    Returns (form values, documents {kind: (bytes, extension, original name)}, errors).
-    """
     form = {name: core._form_value(name) for name in TEXT_FIELDS}
     for name in BOOL_FIELDS:
         form[name] = core._is_checked(request.form.get(name))
@@ -114,7 +87,6 @@ def parse_compliance_form(core, signup: bool) -> Tuple[dict, Dict[str, Tuple[byt
         if signup and not form[flag]:
             errors.append(f"{label} is required for a Model Pharmacy: confirm that your pharmacy has it.")
 
-    # Grade-A pharmacist
     if form["pharmacist_name"] and not 3 <= len(form["pharmacist_name"]) <= 100:
         errors.append("Pharmacist's name must be 3-100 characters.")
     elif signup and not form["pharmacist_name"]:
@@ -139,7 +111,6 @@ def parse_compliance_form(core, signup: bool) -> Tuple[dict, Dict[str, Tuple[byt
     if signup and not form["pharmacist_full_time"]:
         errors.append("The Grade-A pharmacist must be employed full-time.")
 
-    # DGDA drug licence
     if form["dgda_license_number"] and not LICENSE_PATTERN.match(form["dgda_license_number"]):
         errors.append("DGDA drug licence number: 3-60 letters, digits, spaces, '.', '/' or '-'.")
     elif signup and not form["dgda_license_number"]:
@@ -152,7 +123,6 @@ def parse_compliance_form(core, signup: bool) -> Tuple[dict, Dict[str, Tuple[byt
     elif signup and expiry is not None and expiry <= today:
         errors.append("Your DGDA drug licence has expired. Renew it before registering.")
 
-    # Business & tax documents
     if form["trade_license_number"] and not LICENSE_PATTERN.match(form["trade_license_number"]):
         errors.append("Trade licence number: 3-60 letters, digits, spaces, '.', '/' or '-'.")
     elif signup and not form["trade_license_number"]:
@@ -164,7 +134,6 @@ def parse_compliance_form(core, signup: bool) -> Tuple[dict, Dict[str, Tuple[byt
     if form["bin_number"] and not BIN_PATTERN.match(form["bin_number"]):
         errors.append("VAT BIN must be 9 or 13 digits (or leave it empty).")
 
-    # Pharmacist contract
     start = _parse_date(form["contract_start_date"])
     if form["contract_start_date"] and start is None:
         errors.append("Contract start date must be a valid date.")
@@ -197,8 +166,6 @@ def apply_compliance_form(compliance: PharmacyCompliance, form: dict) -> None:
 
 
 def store_documents(compliance: PharmacyCompliance, center_id: int, documents: Dict[str, Tuple[bytes, str, str]]) -> List:
-    """Write the uploaded documents to uploads/_pharmacy_documents/<id>/ and record their paths.
-    Returns the written paths (so the caller can remove them if the commit fails)."""
     written = []
     if not documents:
         return written
@@ -248,7 +215,6 @@ def _send_document(compliance: Optional[PharmacyCompliance], kind: str):
 
 
 def register_compliance_routes(app, core, pharmacy_login_required) -> None:
-    """Add the admin review routes and the owner's compliance page (called by register_pharmacy_site)."""
     get_db = core.get_db
 
     def _pharmacy_or_404(center_id: int) -> MedicalCenter:
@@ -286,16 +252,7 @@ def register_compliance_routes(app, core, pharmacy_login_required) -> None:
     @core.login_required
     @core.role_required("admin")
     def admin_pharmacy_compliance(center_id):
-        """Review a pharmacy's licensing requirements (admin_pharmacy_compliance.html).
 
-        Context: center (MedicalCenter), compliance (PharmacyCompliance | None), rows
-        (requirement_rows()), form (dict of the fields), owners (list[Staff]), degrees, documents
-        (PHARMACY_DOCUMENTS), complete (bool).
-        POST form: csrf_token, the compliance fields, optional doc_<kind> uploads, verify_<key>
-        ('1' = the administrator checked this requirement), review_note, action ('save' |
-        'approve'). 'approve' saves and then approves the pharmacy and its pending owner accounts,
-        only when every requirement is verified. Validation errors -> 400.
-        """
         db = get_db()
         center = _pharmacy_or_404(center_id)
         if request.method == "GET":
@@ -372,17 +329,12 @@ def register_compliance_routes(app, core, pharmacy_login_required) -> None:
     @core.login_required
     @core.role_required("admin")
     def admin_pharmacy_document(center_id, kind):
-        """Open a supporting document of a pharmacy (inline PDF / image)."""
         return _send_document(_pharmacy_or_404(center_id).compliance, kind)
 
     @app.route("/pharmacy/compliance")
     @pharmacy_login_required
     def pharmacy_compliance():
-        """The owner's own licensing status (pharmacy_compliance.html).
 
-        Context: pharmacy (MedicalCenter), compliance (PharmacyCompliance), rows
-        (requirement_rows()), documents (PHARMACY_DOCUMENTS), dgda_days_left (int | None).
-        """
         compliance = g.pharmacy.compliance
         expiry = compliance.dgda_expiry_date if compliance is not None else None
         return render_template(

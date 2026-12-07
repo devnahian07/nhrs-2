@@ -10,10 +10,6 @@ import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'notifications_screen.dart';
 
-/// Symptoms tab: describe symptoms -> suggested specialties and approved doctors with their
-/// BMDC number and daily chamber schedule. The PATIENT chooses whom to see (any approved doctor;
-/// the triage list is only a suggestion) and can change the choice until the consultation starts.
-/// Status: awaiting doctor choice -> doctor booked -> in consultation -> completed.
 class SymptomsScreen extends StatefulWidget {
   const SymptomsScreen({super.key});
 
@@ -64,12 +60,9 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
 
   Future<void> _refresh() => Future.wait<void>([_loadAppointments(), _loadCenters()]);
 
-  /// Live update: only the patient's own appointments change; the center directory does not.
   @override
   Future<void> reloadSilently() => _loadAppointments(silent: true);
 
-  /// Loads the appointment requests. A [silent] reload keeps the current list on screen and
-  /// ignores errors.
   Future<void> _loadAppointments({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -105,9 +98,7 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
         _centersVersion++;
         if (!visitable.any((center) => center.id == _selectedCenterId)) _selectedCenterId = null;
       });
-    } on ApiException {
-      // The preferred-center picker is optional; without the directory it is simply hidden.
-    }
+    } on ApiException catch (_) {}
   }
 
   Future<void> _submit() async {
@@ -147,7 +138,6 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
     }
   }
 
-  /// Books [doctor] for [appointment] (the patient's own choice).
   Future<void> _book(AppointmentModel appointment, DoctorSuggestion doctor) async {
     if (_bookingAppointmentId != null) return;
     setState(() => _bookingAppointmentId = appointment.id);
@@ -176,7 +166,6 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
     }
   }
 
-  /// Lets the patient pick any approved doctor for [appointment] from the directory.
   Future<void> _chooseDoctor(AppointmentModel appointment) async {
     final suggested = appointment.suggestedSpecialties;
     final doctor = await Navigator.of(context).push<DoctorSuggestion>(
@@ -256,7 +245,7 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
               ),
             const SizedBox(height: 20),
             const SectionHeader(
-              title: 'My Appointment Requests',
+              title: 'Appointment requests',
               subtitle: 'Status of the symptoms you have submitted',
               icon: Icons.event_note_outlined,
             ),
@@ -270,31 +259,23 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
   Widget _buildInputCard() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.healing_outlined, color: Palette.blue),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'How are you feeling?',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: Palette.text),
-                    ),
-                  ),
-                ],
+              const Text(
+                'How are you feeling?',
+                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               const Text(
                 'Describe your symptoms in your own words. NHRS suggests the right specialists and shows '
                 'where and when approved doctors hold their chambers.',
                 style: TextStyle(color: Palette.textMuted, fontSize: 13, height: 1.4),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TextFormField(
                 key: const Key('symptoms-input'),
                 controller: _symptomsController,
@@ -317,7 +298,7 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
                 },
               ),
               const SizedBox(height: 4),
-              const Text('Try an example:', style: TextStyle(color: Palette.textMuted, fontSize: 12.5)),
+              const Text('Examples', style: TextStyle(color: Palette.textFaint, fontSize: 12)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -335,8 +316,6 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
                     ),
                 ],
               ),
-              // Reveal the optional preferred-center picker with a smooth height expansion
-              // once the center directory has loaded, instead of popping in abruptly.
               AnimatedSize(
                 duration: Motion.medium,
                 curve: Motion.emphasized,
@@ -373,9 +352,9 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
                   key: const Key('symptoms-submit'),
                   onPressed: _submitting ? null : _submit,
                   icon: _submitting
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : const Icon(Icons.manage_search_rounded),
-                  label: Text(_submitting ? 'Analysing symptoms...' : 'Find the Right Specialist'),
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.manage_search_rounded, size: 18),
+                  label: Text(_submitting ? 'Analysing symptoms…' : 'Find the right specialist'),
                 ),
               ),
             ],
@@ -423,14 +402,9 @@ class _SymptomsScreenState extends State<SymptomsScreen> with LiveRefreshMixin<S
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Triage results
-// ---------------------------------------------------------------------------------------------
-
 class _TriageResults extends StatelessWidget {
   final SymptomTriageResponse triage;
 
-  /// The request as it is now (it changes when the patient books a doctor).
   final AppointmentModel appointment;
   final bool booking;
   final ValueChanged<DoctorSuggestion> onBook;
@@ -454,7 +428,6 @@ class _TriageResults extends StatelessWidget {
         const SizedBox(height: 12),
       ],
       Card(
-        color: Palette.verifiedContainer,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -462,12 +435,12 @@ class _TriageResults extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.check_circle_outline, color: Palette.verified),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.check_circle_outline, size: 20, color: Palette.verified),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       appointment.id > 0 ? 'Request #${appointment.id} saved' : 'Request saved',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.verified),
+                      style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
                     ),
                   ),
                   Flexible(child: StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status))),
@@ -476,7 +449,7 @@ class _TriageResults extends StatelessWidget {
               const SizedBox(height: 8),
               Text(triage.message, style: const TextStyle(color: Palette.text, height: 1.4)),
               if (centerName != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text('Preferred center: $centerName', style: const TextStyle(color: Palette.textMuted)),
               ],
             ],
@@ -485,26 +458,26 @@ class _TriageResults extends StatelessWidget {
       ),
       const SizedBox(height: 16),
       const SectionHeader(
-        title: 'Suggested Specialties',
+        title: 'Suggested specialties',
         subtitle: 'Ranked by how closely your symptoms match',
-        icon: Icons.auto_awesome_outlined,
+        icon: Icons.format_list_numbered_outlined,
       ),
       for (var i = 0; i < triage.suggestedSpecialties.length; i++)
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: 8),
           child: _SpecialtyCard(rank: i + 1, suggestion: triage.suggestedSpecialties[i]),
         ),
       const SizedBox(height: 8),
       SectionHeader(
-        title: 'Choose Your Doctor',
+        title: 'Choose your doctor',
         subtitle: triage.doctors.isEmpty
             ? 'Approved, BMDC-verified doctors'
-            : 'Suggested for you - or pick anyone from the directory',
+            : 'Suggested for you, or pick anyone from the directory',
         icon: Icons.medical_services_outlined,
       ),
       if (triage.fallbackUsed)
         const Padding(
-          padding: EdgeInsets.only(bottom: 10),
+          padding: EdgeInsets.only(bottom: 8),
           child: MessageBanner(
             tone: BannerTone.warning,
             message: 'No approved doctor of the suggested specialties is available right now, so all approved '
@@ -535,7 +508,7 @@ class _TriageResults extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           onPressed: onStartOver,
-          icon: const Icon(Icons.edit_note_outlined),
+          icon: const Icon(Icons.edit_note_outlined, size: 18),
           label: const Text('Check other symptoms'),
         ),
       ),
@@ -550,8 +523,6 @@ class _TriageResults extends StatelessWidget {
   }
 }
 
-/// Red warning shown above the triage results when the symptoms contain emergency red flags.
-/// The patient can still book a doctor, but is told not to wait and can call 999 directly.
 class _EmergencyBanner extends StatelessWidget {
   static const String emergencyNumber = '999';
 
@@ -571,7 +542,7 @@ class _EmergencyBanner extends StatelessWidget {
         key: const Key('emergency-banner'),
         color: Palette.tamperedContainer,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: Palette.tampered, width: 1.5),
         ),
         child: Padding(
@@ -581,12 +552,12 @@ class _EmergencyBanner extends StatelessWidget {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.emergency_outlined, color: Palette.tampered),
-                  SizedBox(width: 10),
+                  Icon(Icons.emergency_outlined, size: 20, color: Palette.tampered),
+                  SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'This may be an emergency',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Palette.tampered),
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17, color: Palette.tampered),
                     ),
                   ),
                 ],
@@ -594,15 +565,15 @@ class _EmergencyBanner extends StatelessWidget {
               const SizedBox(height: 8),
               Text(message, style: const TextStyle(color: Palette.text, height: 1.4)),
               if (triage.redFlags.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final flag in triage.redFlags)
                       Chip(
                         label: Text(flag),
-                        labelStyle: const TextStyle(color: Palette.tampered, fontWeight: FontWeight.w600),
+                        labelStyle: const TextStyle(color: Palette.tampered, fontWeight: FontWeight.w500),
                         backgroundColor: Colors.white,
                         side: const BorderSide(color: Palette.tampered),
                         visualDensity: VisualDensity.compact,
@@ -615,7 +586,7 @@ class _EmergencyBanner extends StatelessWidget {
                 key: const Key('call-emergency'),
                 style: FilledButton.styleFrom(backgroundColor: Palette.tampered, foregroundColor: Colors.white),
                 onPressed: () => launchPhoneCall(context, emergencyNumber),
-                icon: const Icon(Icons.call),
+                icon: const Icon(Icons.call_outlined, size: 20),
                 label: const Text('Call $emergencyNumber'),
               ),
             ],
@@ -642,44 +613,40 @@ class _SpecialtyCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: rank == 1 ? Palette.blue : Palette.ice, shape: BoxShape.circle),
+                SizedBox(
+                  width: 24,
                   child: Text(
                     '$rank',
-                    style: TextStyle(
-                      color: rank == 1 ? Colors.white : Palette.navy,
-                      fontWeight: FontWeight.w800,
+                    style: const TextStyle(
+                      color: Palette.textFaint,
+                      fontSize: 16,
+                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     suggestion.specialty,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.text),
+                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
                   ),
                 ),
                 if (suggestion.score > 0)
                   StatusBadge(label: 'Match ${suggestion.score}', tone: StatusTone.info, showIcon: false),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(suggestion.reason, style: const TextStyle(color: Palette.textMuted, height: 1.4)),
             if (suggestion.matchedKeywords.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final keyword in suggestion.matchedKeywords)
                     Chip(
                       visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.check_rounded, size: 14, color: Palette.blue),
                       label: Text(keyword),
-                      backgroundColor: Palette.ice,
                     ),
                 ],
               ),
@@ -691,14 +658,9 @@ class _SpecialtyCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Doctors & chambers
-// ---------------------------------------------------------------------------------------------
-
 class _DoctorCard extends StatelessWidget {
   final DoctorSuggestion doctor;
 
-  /// Optional button under the card (Book / Choose).
   final Widget? action;
 
   const _DoctorCard({required this.doctor, this.action});
@@ -719,10 +681,10 @@ class _DoctorCard extends StatelessWidget {
             Row(
               children: [
                 CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Palette.ice,
-                  foregroundColor: Palette.navy,
-                  child: Text(doctor.initials, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  radius: 20,
+                  backgroundColor: Palette.surfaceMuted,
+                  foregroundColor: Palette.textMuted,
+                  child: Text(doctor.initials, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -731,12 +693,13 @@ class _DoctorCard extends StatelessWidget {
                     children: [
                       Text(
                         doctor.fullName,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.text),
+                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
                       ),
                       const SizedBox(height: 4),
                       StatusBadge(
                         label: specialty ?? 'Specialty not listed',
-                        tone: const StatusTone(Palette.ice, Palette.blue, Icons.medical_services_outlined),
+                        tone: StatusTone.neutral,
+                        showIcon: false,
                       ),
                     ],
                   ),
@@ -776,26 +739,26 @@ class _DoctorCard extends StatelessWidget {
             const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider()),
             const Row(
               children: [
-                Icon(Icons.calendar_month_outlined, size: 18, color: Palette.blue),
+                Icon(Icons.calendar_month_outlined, size: 18, color: Palette.textFaint),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Daily Chamber Availability',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Palette.text),
+                    'Chamber hours',
+                    style: TextStyle(fontWeight: FontWeight.w500, color: Palette.text),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (doctor.chambers.isEmpty)
               const Text(
-                'No chamber schedule has been published yet.',
+                'No chamber schedule has been published yet',
                 style: TextStyle(color: Palette.textMuted),
               )
             else
               for (final chamber in doctor.chambers)
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: _ChamberTile(chamber: chamber)),
-            if (action != null) ...[const SizedBox(height: 6), action!],
+            if (action != null) ...[const SizedBox(height: 8), action!],
           ],
         ),
       ),
@@ -803,7 +766,6 @@ class _DoctorCard extends StatelessWidget {
   }
 }
 
-/// "Book this doctor" (or "Booked" once chosen) under a doctor card.
 class _BookButton extends StatelessWidget {
   final bool booked;
   final bool busy;
@@ -825,8 +787,8 @@ class _BookButton extends StatelessWidget {
       child: FilledButton.icon(
         onPressed: busy ? null : onPressed,
         icon: busy
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2))
-            : const Icon(Icons.event_available_outlined),
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.event_available_outlined, size: 18),
         label: Text(label),
       ),
     );
@@ -847,21 +809,25 @@ class _ChamberTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Palette.background,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Palette.divider),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 56,
+            width: 48,
             padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: Palette.ice, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(
+              color: Palette.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Palette.divider),
+            ),
             child: Column(
               children: [
                 Text(
-                  chamber.dayShort.toUpperCase(),
-                  style: const TextStyle(color: Palette.navy, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                  chamber.dayShort,
+                  style: const TextStyle(color: Palette.textMuted, fontWeight: FontWeight.w500, fontSize: 13),
                 ),
               ],
             ),
@@ -873,17 +839,17 @@ class _ChamberTile extends StatelessWidget {
               children: [
                 Text(
                   '${chamber.dayOfWeek}  ·  ${chamber.hoursLabel}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: Palette.text),
+                  style: const TextStyle(fontWeight: FontWeight.w500, color: Palette.text),
                 ),
                 const SizedBox(height: 4),
                 Wrap(
-                  spacing: 6,
+                  spacing: 8,
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       chamber.centerName ?? 'Center not listed',
-                      style: const TextStyle(color: Palette.navy, fontWeight: FontWeight.w600),
+                      style: const TextStyle(color: Palette.textMuted),
                     ),
                     StatusBadge(label: chamber.centerTypeLabel, tone: StatusTone.neutral, showIcon: false),
                   ],
@@ -917,17 +883,13 @@ class _IconText extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 15, color: Palette.textFaint)),
-        const SizedBox(width: 6),
+        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 16, color: Palette.textFaint)),
+        const SizedBox(width: 8),
         Expanded(child: Text(text, style: const TextStyle(color: Palette.textMuted, fontSize: 13))),
       ],
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Appointment status
-// ---------------------------------------------------------------------------------------------
 
 class _AppointmentCard extends StatelessWidget {
   final AppointmentModel appointment;
@@ -954,7 +916,7 @@ class _AppointmentCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Request #${appointment.id}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
+                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: Palette.text),
                   ),
                 ),
                 Flexible(child: StatusBadge(label: appointment.statusLabel, tone: StatusTone.appointment(appointment.status))),
@@ -978,7 +940,7 @@ class _AppointmentCard extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             _ProgressTracker(step: appointment.progressStep, completed: appointment.isCompleted),
             const SizedBox(height: 12),
             if (doctorName != null)
@@ -994,20 +956,20 @@ class _AppointmentCard extends StatelessWidget {
             if (completedAt != null)
               DetailRow(icon: Icons.task_alt, label: 'Completed', value: formatDateTimeLabel(completedAt)),
             if (appointment.canChooseDoctor) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: appointment.hasDoctor
                     ? OutlinedButton.icon(
                         key: Key('change-doctor-${appointment.id}'),
                         onPressed: booking ? null : onChooseDoctor,
-                        icon: const Icon(Icons.swap_horiz_rounded),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
                         label: const Text('Change doctor'),
                       )
                     : FilledButton.icon(
                         key: Key('choose-doctor-${appointment.id}'),
                         onPressed: booking ? null : onChooseDoctor,
-                        icon: const Icon(Icons.person_search_outlined),
+                        icon: const Icon(Icons.person_search_outlined, size: 18),
                         label: const Text('Choose a doctor'),
                       ),
               ),
@@ -1029,7 +991,7 @@ class _ProgressTracker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = completed ? Palette.verified : Palette.blue;
+    final activeColor = completed ? Palette.verified : Palette.textMuted;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1074,8 +1036,8 @@ class _ProgressTracker extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: i == step ? FontWeight.w700 : FontWeight.w500,
-                    color: i <= step ? Palette.navy : Palette.textFaint,
+                    fontWeight: i == step ? FontWeight.w500 : FontWeight.w400,
+                    color: i <= step ? Palette.text : Palette.textFaint,
                   ),
                 ),
               ],
@@ -1086,12 +1048,7 @@ class _ProgressTracker extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Doctor directory (GET /api/doctors?specialty=)
-// ---------------------------------------------------------------------------------------------
-
 class _DoctorDirectoryScreen extends StatefulWidget {
-  /// When set, every doctor gets a "Choose" button that returns the doctor to the caller.
   final AppointmentModel? pickFor;
   final String? initialSpecialty;
 
@@ -1147,7 +1104,7 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.pickFor == null ? 'Doctor Directory' : 'Choose a Doctor'),
+        title: Text(widget.pickFor == null ? 'Doctor directory' : 'Choose a doctor'),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1166,7 +1123,7 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
                         label: Text(option ?? 'All specialties'),
                         selected: option == _specialty,
                         onSelected: (_) => _selectSpecialty(option),
-                        selectedColor: Palette.ice,
+                        selectedColor: Palette.accentTint,
                         showCheckmark: false,
                       ),
                     ),
@@ -1240,13 +1197,6 @@ class _DoctorDirectoryScreenState extends State<_DoctorDirectoryScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion helpers: a tactile press-scale and shimmer skeletons for loading states.
-// All of them degrade to no-motion when the platform asks to reduce motion.
-// ---------------------------------------------------------------------------------------------
-
-/// Subtle scale-down while pressed. Uses a [Listener] (not a gesture recogniser) so it only
-/// observes pointers and never competes with the child button's own tap handling.
 class _PressScale extends StatefulWidget {
   final Widget child;
 
@@ -1280,59 +1230,15 @@ class _PressScaleState extends State<_PressScale> {
   }
 }
 
-/// Slides a gradient horizontally so the shimmer highlight sweeps across the skeleton.
-class _SlideGradient extends GradientTransform {
-  final double slide;
-
-  const _SlideGradient(this.slide);
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) =>
-      Matrix4.translationValues(bounds.width * slide, 0, 0);
-}
-
-/// Sweeps a soft highlight across its (opaque) skeleton child. Static when motion is reduced.
-class _Shimmer extends StatefulWidget {
+class _Shimmer extends StatelessWidget {
   final Widget child;
 
   const _Shimmer({required this.child});
 
   @override
-  State<_Shimmer> createState() => _ShimmerState();
+  Widget build(BuildContext context) => child;
 }
 
-class _ShimmerState extends State<_Shimmer> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1250))..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return widget.child;
-    return AnimatedBuilder(
-      animation: _controller,
-      child: widget.child,
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (bounds) => LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: const [Palette.surfaceMuted, Color(0xFFF8FBFD), Palette.surfaceMuted],
-          stops: const [0.35, 0.5, 0.65],
-          transform: _SlideGradient(_controller.value * 2 - 1),
-        ).createShader(bounds),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// A single rounded placeholder bar.
 class _SkeletonBox extends StatelessWidget {
   final double? width;
   final double height;
@@ -1350,7 +1256,6 @@ class _SkeletonBox extends StatelessWidget {
   }
 }
 
-/// Appointment-card-shaped skeleton shown while the request list loads.
 class _AppointmentSkeleton extends StatelessWidget {
   const _AppointmentSkeleton();
 
@@ -1367,7 +1272,7 @@ class _AppointmentSkeleton extends StatelessWidget {
                 children: [
                   Expanded(child: _SkeletonBox(width: 120, height: 14)),
                   SizedBox(width: 12),
-                  _SkeletonBox(width: 90, height: 22, radius: 20),
+                  _SkeletonBox(width: 90, height: 22, radius: 6),
                 ],
               ),
               SizedBox(height: 14),
@@ -1388,7 +1293,6 @@ class _AppointmentSkeleton extends StatelessWidget {
   }
 }
 
-/// Doctor-card-shaped skeleton shown while the directory loads.
 class _DoctorSkeleton extends StatelessWidget {
   const _DoctorSkeleton();
 
@@ -1403,7 +1307,7 @@ class _DoctorSkeleton extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _SkeletonBox(width: 48, height: 48, radius: 24),
+                  _SkeletonBox(width: 40, height: 40, radius: 20),
                   SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1411,7 +1315,7 @@ class _DoctorSkeleton extends StatelessWidget {
                       children: [
                         _SkeletonBox(width: 150, height: 15),
                         SizedBox(height: 8),
-                        _SkeletonBox(width: 100, height: 20, radius: 20),
+                        _SkeletonBox(width: 100, height: 20, radius: 6),
                       ],
                     ),
                   ),
@@ -1431,8 +1335,6 @@ class _DoctorSkeleton extends StatelessWidget {
   }
 }
 
-/// Loading placeholder for the doctor directory, cross-faded into the list by its
-/// [AnimatedSwitcher].
 class _DirectorySkeleton extends StatelessWidget {
   final String message;
 

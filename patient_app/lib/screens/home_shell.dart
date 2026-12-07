@@ -15,23 +15,6 @@ import 'record_detail_screen.dart';
 import 'records_list_screen.dart';
 import 'symptoms_screen.dart';
 
-/// Signed-in home: bottom NavigationBar with Records, Symptoms, Care & Orders, Bills and Profile.
-///
-/// The shell owns the live-update lifecycle: it starts [liveSync] when the patient arrives
-/// signed in and stops it when it is disposed (sign-out or an expired session). Every screen
-/// reloads itself silently when [liveSync] reports a change; the shell additionally refreshes
-/// [notificationCenter], announces newly arrived notifications (doctor booked, report delivered,
-/// pharmacy bill, ...) with a SnackBar whose View action opens the right tab, and badges the
-/// Bills tab with the number of unpaid bills.
-///
-/// Tabs are built the first time they are opened and then kept alive, so switching
-/// tabs never reloads data or loses scroll position. The switch itself is a gentle
-/// Material "fade-through" (the leaving tab fades out while the arriving tab fades in
-/// and settles up a few pixels); offstage tabs have their animations paused with
-/// [TickerMode]. Every tab is wrapped in the same fixed set of widgets in every
-/// state, so a tab's Element — and its loaded data and scroll offset — is preserved
-/// across switches. The transition collapses to an instant swap when the platform
-/// requests reduced motion.
 class HomeShell extends StatefulWidget {
   final int initialIndex;
 
@@ -43,7 +26,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell>
     with SingleTickerProviderStateMixin, LiveRefreshMixin<HomeShell> {
-  /// Index of the Bills tab.
   static const int billsIndex = 3;
   static const int recordsIndex = 0;
   static const int symptomsIndex = 1;
@@ -77,8 +59,6 @@ class _HomeShellState extends State<HomeShell>
     ),
   ];
 
-  // Constant, shared "no motion" animations for settled / hidden tabs, so swapping
-  // them in never rebuilds a tab's subtree.
   static const Animation<double> _shown = AlwaysStoppedAnimation<double>(1);
   static const Animation<double> _hidden = AlwaysStoppedAnimation<double>(0);
   static const Animation<Offset> _noSlide = AlwaysStoppedAnimation<Offset>(Offset.zero);
@@ -120,13 +100,12 @@ class _HomeShellState extends State<HomeShell>
     notificationCenter.openTarget = _openTarget;
     unawaited(liveSync.start());
     unawaited(_checkBills());
-    unawaited(notificationCenter.refresh()); // baseline: never announced
+    unawaited(notificationCenter.refresh());
   }
 
   @override
   Future<void> reloadSilently() => Future.wait<void>(<Future<void>>[_checkBills(), _checkNotifications()]);
 
-  /// Fetches the bills and updates the unpaid badge of the Bills tab.
   Future<void> _checkBills() async {
     final List<PharmacyBill> bills;
     try {
@@ -138,11 +117,10 @@ class _HomeShellState extends State<HomeShell>
     setState(() => _unpaidBills = bills.where((bill) => !bill.isPaid).length);
   }
 
-  /// Refreshes the notifications and announces the ones that just arrived.
   Future<void> _checkNotifications() async {
     final arrived = await notificationCenter.refresh();
     if (!mounted || arrived.isEmpty) return;
-    final AppNotification newest = arrived.first; // the server lists newest first
+    final AppNotification newest = arrived.first;
     final message = arrived.length == 1 ? newest.title : '${newest.title} (+${arrived.length - 1} more)';
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
@@ -151,7 +129,7 @@ class _HomeShellState extends State<HomeShell>
         key: const Key('notification-snackbar'),
         content: Row(
           children: [
-            Icon(newest.icon, color: Palette.sky, size: 20),
+            Icon(newest.icon, color: Colors.white70, size: 18),
             const SizedBox(width: 10),
             Expanded(child: Text(message)),
           ],
@@ -167,8 +145,6 @@ class _HomeShellState extends State<HomeShell>
     );
   }
 
-  /// Opens a notification target: `appointments`, `orders`, `records/{id}` or `bills/{id}`.
-  /// Any screen pushed on top of the shell is closed first.
   void _openTarget(String target) {
     if (!mounted) return;
     final parts = target.split('/');
@@ -191,7 +167,6 @@ class _HomeShellState extends State<HomeShell>
   }
 
   void _onSwitchStatus(AnimationStatus status) {
-    // When the fade-through finishes, drop the tab we left offstage (keeping it alive).
     if (status == AnimationStatus.completed && mounted && _previousIndex != _index) {
       setState(() => _previousIndex = _index);
     }
@@ -239,10 +214,6 @@ class _HomeShellState extends State<HomeShell>
   Widget _buildLayer(int index, bool transitioning) {
     final isCurrent = index == _index;
     final isOutgoing = transitioning && index == _previousIndex;
-    // The tab is painted only while it is the current tab or the one fading out
-    // during a switch. Everything else is Offstage: kept alive (so data and scroll
-    // survive) but skipped by layout, painting, hit-testing and semantics — exactly
-    // as the previous IndexedStack behaved.
     final onstage = isCurrent || isOutgoing;
 
     Animation<double> opacity;
@@ -258,9 +229,6 @@ class _HomeShellState extends State<HomeShell>
       opacity = isCurrent ? _shown : _hidden;
     }
 
-    // The wrapper widget types below are identical for every tab in every state,
-    // so each tab's Element (and its screen State, scroll position and loaded data)
-    // survives the switch; only the driving animations and flags change.
     return Offstage(
       offstage: !onstage,
       child: TickerMode(
@@ -282,13 +250,12 @@ class _HomeShellState extends State<HomeShell>
     );
   }
 
-  /// The Bills destination, badged with the number of unpaid bills.
   Widget _billsDestination() {
     final base = _destinations[billsIndex];
     final count = _unpaidBills;
     Widget badged(Widget icon) => Badge(
           isLabelVisible: count > 0,
-          backgroundColor: Palette.warning,
+          backgroundColor: Palette.text,
           label: Text(count > 9 ? '9+' : '$count'),
           child: icon,
         );

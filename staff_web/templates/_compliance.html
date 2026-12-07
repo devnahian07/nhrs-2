@@ -1,10 +1,3 @@
-{#- Model Pharmacy licensing macros. Import with:
-      {% from "_compliance.html" import checklist, compliance_fields with context %}
-    checklist(rows, doc_endpoint=None, doc_args={}, compact=False)
-        rows = PharmacyCompliance.requirement_rows(); doc_endpoint opens a document by kind.
-    compliance_fields(form, degrees, documents, signup, compliance=None, doc_endpoint=None, doc_args={})
-        The six requirement fieldsets (sign-up: all required; admin review: uploads optional). -#}
-
 {% set status_badge = {'verified': 'badge-verified', 'awaiting': 'badge-pending', 'missing': 'badge-revoked', 'expired': 'badge-tampered'} %}
 {% set status_icon = {'verified': 'fa-circle-check', 'awaiting': 'fa-hourglass-half', 'missing': 'fa-circle-xmark', 'expired': 'fa-calendar-xmark'} %}
 

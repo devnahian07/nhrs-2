@@ -1,16 +1,3 @@
-"""NHRS Patient API - FastAPI REST service for the patient mobile app (port 8000).
-
-Run from the project root with either:
-    python fastapi_patient_api/main.py
-    uvicorn fastapi_patient_api.main:app --host 0.0.0.0 --port 8000
-
-Interactive documentation: http://127.0.0.1:8000/docs (Swagger UI) and /redoc.
-
-The API shares the SQLite database, the document repository (uploads/<HEALTH_ID>/) and the
-blockchain ledger with the Flask staff portal through the ``shared`` package. wsgi.py can also
-mount this ``app`` next to the Flask portal under one domain.
-"""
-
 import logging
 import sys
 from contextlib import asynccontextmanager
@@ -21,14 +8,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from fastapi import FastAPI  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from starlette.datastructures import MutableHeaders  # noqa: E402
-from starlette.types import ASGIApp, Message, Receive, Scope, Send  # noqa: E402
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from fastapi_patient_api.routers import auth, patients  # noqa: E402
-from shared.blockchain import ensure_genesis_block  # noqa: E402
-from shared.database import init_db, session_scope, utcnow  # noqa: E402
+from fastapi_patient_api.routers import auth, patients
+from shared.blockchain import ensure_genesis_block
+from shared.database import init_db, session_scope, utcnow
 
 logger = logging.getLogger("nhrs.api")
 
@@ -71,14 +58,12 @@ OPENAPI_TAGS = [
     {"name": "Status", "description": "Service information and health check."},
 ]
 
-# Responses of these routes carry patient data or credentials and must never be cached.
 NO_STORE_PATH_PREFIXES = ("/api/auth", "/api/patients", "/api/files")
 NO_STORE_VALUE = "private, no-store"
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Create / migrate the schema, the upload folders and the genesis block before serving."""
     for action in init_db():
         logger.info("Schema migration applied: %s", action)
     with session_scope() as db:
@@ -88,11 +73,6 @@ async def lifespan(_app: FastAPI):
 
 
 class PatientDataNoStoreMiddleware:
-    """Pure ASGI middleware adding 'Cache-Control: private, no-store' to patient data responses.
-
-    Responses that already set Cache-Control (e.g. document downloads) are left untouched. Being a
-    plain ASGI wrapper it needs no background task or thread, so it also works under wsgi.py.
-    """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -144,13 +124,10 @@ app.include_router(auth.router)
 app.include_router(patients.router)
 
 
-# --------------------------------------------------------------------------- status endpoints
-
 OPENAPI_OPERATION_KEYS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 
 
 def _operation_authentication(operation: Dict[str, Any]) -> str:
-    """How an OpenAPI operation authenticates: Bearer header, header or ?token=, or public."""
     if not operation.get("security"):
         return "Public"
     accepts_query_token = any(
@@ -163,7 +140,6 @@ def _operation_authentication(operation: Dict[str, Any]) -> str:
 
 
 def _endpoint_catalogue() -> List[Dict[str, str]]:
-    """Every /api/ operation, read from the generated (cached) OpenAPI schema so it never drifts."""
     endpoints: List[Dict[str, str]] = []
     for path, path_item in app.openapi().get("paths", {}).items():
         if not path.startswith("/api/"):

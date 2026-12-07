@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Doctor Registration (BMDC){% endblock %}
+{% block title %}Doctor registration (BMDC){% endblock %}
 
-{#- 7-day chamber editor (Saturday -> Friday). base.html greys out unticked rows and disables their
-    [data-chamber-field] inputs; the page script below adds the per-row required rules. -#}
 {% macro chamber_editor() -%}
   <div class="chamber-toolbar">
     <span id="chamberCount" class="badge-soft" aria-live="polite">0 days selected</span>
@@ -204,9 +202,9 @@
       display: block;
       color: var(--nhrs-muted);
       font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
     }
   }
 </style>
@@ -216,7 +214,7 @@
 <header class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow"><i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Public registration &middot; Bangladesh Medical and Dental Council</span>
-    <h1 class="page-title">Doctor Registration (BMDC)</h1>
+    <h1 class="page-title">Doctor registration (BMDC)</h1>
     <p class="page-subtitle">
       Register with your BMDC registration number, specialty and weekly chamber schedule. Your account stays
       <strong>pending</strong> until an NHRS administrator verifies your BMDC registration; after approval you can sign in and
@@ -225,7 +223,7 @@
   </div>
   <div class="page-actions">
     <a class="btn btn-outline-teal u-press" href="{{ url_for('login') }}">
-      <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Back to Staff Sign In
+      <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Back to staff sign in
     </a>
   </div>
 </header>
@@ -263,7 +261,6 @@
   </div>
 
   <div class="section-card-body">
-    {# -------------------------------------------------------------- 1. account #}
     <fieldset class="form-section">
       <legend class="form-section-title"><span class="section-number" aria-hidden="true">1</span>Account</legend>
       <div class="row g-3">
@@ -309,7 +306,6 @@
       </div>
     </fieldset>
 
-    {# -------------------------------------------------------------- 2. credentials #}
     <fieldset class="form-section">
       <legend class="form-section-title"><span class="section-number" aria-hidden="true">2</span>Professional credentials</legend>
       <div class="row g-3">
@@ -345,7 +341,6 @@
       </div>
     </fieldset>
 
-    {# -------------------------------------------------------------- 3. primary center #}
     <fieldset class="form-section">
       <legend class="form-section-title"><span class="section-number" aria-hidden="true">3</span>Primary center</legend>
       <div class="row g-3 align-items-end">
@@ -364,7 +359,6 @@
       </div>
     </fieldset>
 
-    {# -------------------------------------------------------------- 4. chambers #}
     <fieldset class="form-section mb-0">
       <legend class="form-section-title"><span class="section-number" aria-hidden="true">4</span>Daily chamber schedule (Saturday &ndash; Friday)</legend>
       <p class="form-section-hint mb-3">
@@ -383,7 +377,7 @@
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-outline-secondary" href="{{ url_for('login') }}">Cancel</a>
       <button type="submit" class="btn btn-teal u-press">
-        <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Submit for BMDC Verification
+        <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Submit for BMDC verification
       </button>
     </div>
   </div>
@@ -494,8 +488,6 @@
       });
     }
 
-    /* Registered on the form itself, so stopPropagation() keeps base.html's data-submit-once
-       handler (on document) from locking the form when the submit is blocked here. */
     form.addEventListener("submit", function (event) {
       if (countDays() === 0) {
         event.preventDefault();

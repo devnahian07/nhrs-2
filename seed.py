@@ -1,18 +1,3 @@
-"""Seed the NHRS database with approved facilities, staff accounts (doctors with BMDC numbers and
-daily chamber schedules), adult + minor demo patients and one blockchain-anchored prescription
-with structured medicines.
-
-Run from the project root:  python seed.py
-
-Idempotent: safe to run repeatedly and safe on a migrated Phase-I database. Existing rows are
-never duplicated and existing passwords are never reset; missing Phase-II details (patient
-e-mail, doctor specialty / BMDC number / qualification / primary center / chambers, staff
-facility links, structured prescription items) are back-filled. CarePlus Pharmacy gets a demo catalogue
-(medicines, surgical items, devices) with prices and stock; products already listed are never
-changed. CarePlus also gets its six Model Pharmacy licensing requirements (with sample documents),
-verified by the administrator, so it can be approved; existing licensing details are never changed.
-"""
-
 import json
 import os
 import sys
@@ -215,11 +200,9 @@ SAMPLE_MEDICINES = [
 
 MINOR_DEMO_SYMPTOMS = "High fever, sore throat and ear pain for three days"
 
-# Demo catalogue of CarePlus Pharmacy: prices in paisa (100 paisa = 1 Taka).
 DEMO_PHARMACY_KEY = "careplus"
 DEMO_PHARMACIST = "pharma_rahim"
 DEMO_PRODUCTS = [
-    # name, strength, category, generic, form, unit, manufacturer, price_paisa, stock, reorder
     ("Napa", "500 mg", "medicine", "Paracetamol", "Tablet", "tablet", "Beximco Pharmaceuticals", 120, 600, 100),
     ("Ace", "500 mg", "medicine", "Paracetamol", "Tablet", "tablet", "Square Pharmaceuticals", 120, 300, 100),
     ("Moxacil", "500 mg", "medicine", "Amoxicillin", "Capsule", "capsule", "Square Pharmaceuticals", 600, 210, 42),
@@ -441,7 +424,6 @@ def seed_minor_intake(db, minor: Patient, center: MedicalCenter, created: list) 
 
 
 def seed_notifications(db, adult: Patient, minor: Patient, record: MedicalRecord, doctor: Staff, created: list) -> None:
-    """Welcome notifications so the bell is not empty on a fresh install (only for owners without any)."""
     added = 0
     if db.query(Notification.id).filter(Notification.patient_id == adult.id).first() is None:
         notifications.prescription_issued(db, record, doctor, len(SAMPLE_MEDICINES))
@@ -464,7 +446,6 @@ def seed_notifications(db, adult: Patient, minor: Patient, record: MedicalRecord
 
 
 def seed_pharmacy_products(db, pharmacy: MedicalCenter, pharmacist: Staff, created: list) -> None:
-    """Demo catalogue for CarePlus Pharmacy (only products not listed yet are added)."""
     added = 0
     for name, strength, category, generic, form, unit, maker, price, stock, reorder in DEMO_PRODUCTS:
         exists = (
@@ -534,7 +515,6 @@ DEMO_COMPLIANCE_DOCUMENTS = {
 
 
 def seed_pharmacy_compliance(db, pharmacy: MedicalCenter, admin: Staff, created: list) -> None:
-    """Six verified Model Pharmacy requirements for CarePlus (created once, never overwritten)."""
     if pharmacy.compliance is not None:
         return
     today = utcnow().date()

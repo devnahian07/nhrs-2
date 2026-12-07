@@ -1,11 +1,3 @@
-"""Patient-scoped clinical data for the NHRS mobile app, plus the public facility and doctor
-directory (prefix /api).
-
-Data isolation: every patient query is filtered by the id of the patient resolved from the
-verified JWT. A record that belongs to another patient yields exactly the same 404 as a record
-that does not exist, so record ids cannot be probed.
-"""
-
 import hashlib
 import json
 import logging
@@ -76,14 +68,11 @@ APPOINTMENT_NOT_FOUND_DETAIL = "Appointment not found"
 INVALID_DOCTOR_DETAIL = "doctor_id must identify an approved doctor (see /api/doctors)."
 BOOKING_CLOSED_DETAIL = "The consultation has already started, so the doctor can no longer be changed."
 
-# Facilities where a patient can be received for symptom intake (pharmacies cannot).
 TRIAGE_CENTER_TYPES = ("medical_center", "diagnostic_center")
 
-# Uploads are verified by magic bytes into exactly these types; anything else is never rendered inline.
 INLINE_MEDIA_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png"})
 FILE_RESPONSE_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
-# SQLite INTEGER range: larger ids cannot exist and would overflow the driver.
 MAX_DATABASE_ID = 2**63 - 1
 
 CenterTypeFilter = Literal["medical_center", "diagnostic_center", "pharmacy"]
@@ -95,15 +84,12 @@ _RECORD_RESPONSES = {
 }
 
 
-# --------------------------------------------------------------------------- helpers
-
 
 def _valid_database_id(value: int) -> bool:
     return 1 <= value <= MAX_DATABASE_ID
 
 
 def _get_owned_record(db: Session, record_id: int, patient: Patient) -> MedicalRecord:
-    """The record with this id owned by ``patient``; the same 404 for missing and foreign ids."""
     if not _valid_database_id(record_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=RECORD_NOT_FOUND_DETAIL)
     record = (
@@ -117,7 +103,6 @@ def _get_owned_record(db: Session, record_id: int, patient: Patient) -> MedicalR
 
 
 def _integrity_message(result: dict) -> str:
-    """Human-readable outcome of verify_record() for the mobile app's verification sheet."""
     if result.get("valid"):
         return VALID_MESSAGE
 
@@ -186,8 +171,6 @@ def _triage_message(
     parts.append("If your symptoms are severe or getting worse, go to the nearest emergency department or call 999.")
     return " ".join(parts)
 
-
-# --------------------------------------------------------------------------- profile & records
 
 
 @router.get(
@@ -335,8 +318,6 @@ def download_my_file(
     )
 
 
-# --------------------------------------------------------------------------- symptom triage & care
-
 
 @router.post(
     "/patients/me/symptoms",
@@ -449,7 +430,7 @@ def book_my_doctor(
     if appointment.doctor_id != doctor.id or appointment.status != "assigned":
         previous = appointment.doctor
         appointment.doctor = doctor
-        appointment.assigned_by_id = None  # chosen by the patient themselves
+        appointment.assigned_by_id = None
         appointment.assigned_at = utcnow()
         appointment.status = "assigned"
         practises_here = appointment.center_id is not None and (
@@ -581,8 +562,6 @@ def list_my_surgeries(
     return [SurgeryOrderResponse.model_validate(order.to_dict()) for order in orders]
 
 
-# --------------------------------------------------------------------------- public directory
-
 
 @router.get(
     "/centers",
@@ -640,7 +619,6 @@ def list_my_bills(
 
 
 def patient_live_stamp(db: Session, patient_id: int) -> str:
-    """Fingerprint of everything the app shows for one patient; changes when any of it changes."""
     parts = []
     parts.append(
         db.query(MedicalRecord.id, MedicalRecord.email_sent)

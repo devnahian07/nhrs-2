@@ -1,11 +1,3 @@
-"""SQLAlchemy ORM models: the single schema shared by the Flask staff portal, the FastAPI
-patient API, seed.py and the automated test-suite.
-
-Every model exposes ``to_dict()``; the dictionaries use exactly the field names of the
-FastAPI response schemas (fastapi_patient_api/schemas.py) so both apps describe the same
-data the same way.
-"""
-
 import json
 from datetime import date, datetime
 from pathlib import PurePosixPath
@@ -15,8 +7,6 @@ from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, T
 from sqlalchemy.orm import relationship
 
 from shared.database import Base, utcnow
-
-# --------------------------------------------------------------------------- vocabularies
 
 ROLES = ("admin", "doctor", "assistant", "pharmacist")
 ROLE_LABELS = {
@@ -33,29 +23,27 @@ CENTER_TYPE_LABELS = {
     "pharmacy": "Pharmacy",
 }
 
-# Bangladesh working week order, used everywhere a chamber schedule is displayed.
 WEEKDAYS = ("Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 
 GENDERS = ("Male", "Female", "Other")
 
 APPOINTMENT_STATUSES = ("pending_assignment", "assigned", "in_consultation", "completed")
 APPOINTMENT_STATUS_LABELS = {
-    "pending_assignment": "Awaiting Doctor Choice",
-    "assigned": "Doctor Booked",
-    "in_consultation": "In Consultation",
+    "pending_assignment": "Awaiting doctor choice",
+    "assigned": "Doctor booked",
+    "in_consultation": "In consultation",
     "completed": "Completed",
 }
 
 RECORD_TYPES = ("prescription", "lab_report", "scan", "diagnostic_image")
 RECORD_TYPE_LABELS = {
     "prescription": "Prescription",
-    "lab_report": "Lab Report",
+    "lab_report": "Lab report",
     "scan": "Scan",
-    "diagnostic_image": "Diagnostic Image",
+    "diagnostic_image": "Diagnostic image",
 }
 DIAGNOSTIC_RECORD_TYPES = ("lab_report", "scan", "diagnostic_image")
 
-# Notification kinds -> (label, Font Awesome icon for the staff portal).
 NOTIFICATION_KINDS = {
     "appointment": ("Appointment", "fa-calendar-check"),
     "consultation": ("Consultation", "fa-stethoscope"),
@@ -76,7 +64,6 @@ SURGERY_URGENCY_LABELS = {"elective": "Elective", "urgent": "Urgent", "emergency
 SURGERY_STATUSES = ("recommended", "scheduled", "completed")
 SURGERY_STATUS_LABELS = {"recommended": "Recommended", "scheduled": "Scheduled", "completed": "Completed"}
 
-# Pharmacy shop: catalogue categories, bill statuses and payment methods (prices in paisa: 1 Taka = 100).
 PRODUCT_CATEGORIES = ("medicine", "surgical", "medical_device", "personal_care", "other")
 PRODUCT_CATEGORY_LABELS = {
     "medicine": "Medicine",
@@ -105,9 +92,6 @@ BILL_STATUS_LABELS = {"unpaid": "Unpaid", "paid": "Paid"}
 PAYMENT_METHODS = ("cash", "card", "mobile_banking")
 PAYMENT_METHOD_LABELS = {"cash": "Cash", "card": "Card", "mobile_banking": "Mobile banking (bKash/Nagad)"}
 
-# Model Pharmacy licensing requirements: ALL six must be submitted by the owner and verified by an
-# administrator before a pharmacy can be approved (and stay approved: see Staff.approval_block_reason).
-# (key, label, Font Awesome icon, what is required)
 PHARMACY_REQUIREMENTS = (
     (
         "air_conditioning",
@@ -150,7 +134,6 @@ PHARMACY_REQUIREMENTS = (
 )
 PHARMACY_REQUIREMENT_KEYS = tuple(row[0] for row in PHARMACY_REQUIREMENTS)
 PHARMACY_REQUIREMENT_LABELS = {row[0]: row[1] for row in PHARMACY_REQUIREMENTS}
-# Supporting documents: kind -> (label, the requirement it proves)
 PHARMACY_DOCUMENTS = {
     "dgda_license": ("DGDA drug licence (copy)", "dgda_license"),
     "business": ("Trade licence & e-TIN certificate", "business_documents"),
@@ -167,7 +150,6 @@ COMPLIANCE_STATUS_LABELS = {
 
 
 def format_taka(paisa: Optional[int]) -> str:
-    """12345 -> 'Tk 123.45' written with the Taka sign (amounts are integer paisa to avoid float rounding)."""
     value = int(paisa or 0)
     sign = "-" if value < 0 else ""
     value = abs(value)
@@ -175,7 +157,6 @@ def format_taka(paisa: Optional[int]) -> str:
 
 
 def taka_string(paisa: Optional[int]) -> str:
-    """12345 -> '123.45' (plain decimal string for APIs and form inputs)."""
     value = int(paisa or 0)
     sign = "-" if value < 0 else ""
     value = abs(value)
@@ -187,10 +168,7 @@ def _iso(value: Optional[datetime]) -> Optional[str]:
 
 
 def calculate_age(date_of_birth: str, today: Optional[date] = None) -> int:
-    """Whole years between a YYYY-MM-DD date of birth and today (UTC).
 
-    Raises ValueError for malformed dates and for dates in the future.
-    """
     born = datetime.strptime(str(date_of_birth or "").strip(), "%Y-%m-%d").date()
     today = today or utcnow().date()
     if born > today:
@@ -205,8 +183,6 @@ def weekday_sort_key(day_of_week: str) -> int:
         return len(WEEKDAYS)
 
 
-# --------------------------------------------------------------------------- Patient
-
 
 class Patient(Base):
     __tablename__ = "patients"
@@ -215,7 +191,7 @@ class Patient(Base):
     national_id = Column(String(50), unique=True, index=True, nullable=True)
     unique_id = Column(String(50), unique=True, index=True, nullable=True)
     full_name = Column(String(100), nullable=False)
-    date_of_birth = Column(String(20), nullable=False)  # YYYY-MM-DD
+    date_of_birth = Column(String(20), nullable=False)
     gender = Column(String(20), nullable=False)
     phone = Column(String(30), nullable=True)
     email = Column(String(120), unique=True, index=True, nullable=True)
@@ -260,7 +236,6 @@ class Patient(Base):
 
     @property
     def health_id(self) -> Optional[str]:
-        """The identifier used for login, intake, pharmacy lookup and the upload folder."""
         return self.national_id or self.unique_id
 
     @property
@@ -269,7 +244,6 @@ class Patient(Base):
 
     @property
     def id_label(self) -> str:
-        """Short badge text: NID or UID."""
         return "NID" if self.national_id else "UID"
 
     @property
@@ -304,15 +278,13 @@ class Patient(Base):
         return f"<Patient {self.health_id} {self.full_name!r}>"
 
 
-# --------------------------------------------------------------------------- MedicalCenter
-
 
 class MedicalCenter(Base):
     __tablename__ = "medical_centers"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(150), nullable=False)
-    center_type = Column(String(30), nullable=False)  # medical_center | diagnostic_center | pharmacy
+    center_type = Column(String(30), nullable=False)
     address = Column(String(255), nullable=False)
     phone = Column(String(30), nullable=True)
     email = Column(String(120), nullable=True)
@@ -340,14 +312,12 @@ class MedicalCenter(Base):
 
     @property
     def compliance_complete(self) -> bool:
-        """Pharmacies: all six licensing requirements verified (other facility types: always True)."""
         if not self.is_pharmacy:
             return True
         return self.compliance is not None and self.compliance.is_complete
 
     @property
     def compliance_problems(self) -> List[str]:
-        """Pharmacies: labels of the requirements that are not verified yet (empty when complete)."""
         if not self.is_pharmacy:
             return []
         if self.compliance is None:
@@ -371,17 +341,8 @@ class MedicalCenter(Base):
         return f"<MedicalCenter #{self.id} {self.name!r} ({self.center_type})>"
 
 
-# --------------------------------------------------------------------------- PharmacyCompliance
-
 
 class PharmacyCompliance(Base):
-    """Licensing details of a pharmacy (one row per pharmacy) and the administrator's verification.
-
-    A requirement is *submitted* when the owner has provided everything it needs (facts and the
-    supporting document), and *verified* when an administrator has checked it. A pharmacy can only
-    be approved, and its owner can only sign in, while all six requirements are submitted and
-    verified and the DGDA drug licence has not expired.
-    """
 
     __tablename__ = "pharmacy_compliance"
 
@@ -400,13 +361,13 @@ class PharmacyCompliance(Base):
     pharmacist_full_time = Column(Boolean, default=False, nullable=False)
 
     dgda_license_number = Column(String(60), nullable=True)
-    dgda_license_expiry = Column(String(10), nullable=True)  # YYYY-MM-DD
+    dgda_license_expiry = Column(String(10), nullable=True)
 
     trade_license_number = Column(String(60), nullable=True)
     tin_number = Column(String(12), nullable=True)
     bin_number = Column(String(13), nullable=True)
 
-    contract_start_date = Column(String(10), nullable=True)  # YYYY-MM-DD
+    contract_start_date = Column(String(10), nullable=True)
 
     doc_dgda_license = Column(String(500), nullable=True)
     doc_business = Column(String(500), nullable=True)
@@ -489,9 +450,6 @@ class PharmacyCompliance(Base):
         return ""
 
     def requirement_rows(self, today: Optional[date] = None) -> List[dict]:
-        """One dict per requirement: key, label, icon, description, detail, submitted, verified,
-        status ('verified' | 'awaiting' | 'missing' | 'expired'), status_label, documents
-        (list of (kind, label, present))."""
         rows = []
         for key, label, icon, description in PHARMACY_REQUIREMENTS:
             submitted = self._submitted(key)
@@ -540,8 +498,6 @@ class PharmacyCompliance(Base):
         return f"<PharmacyCompliance center={self.center_id} complete={self.is_complete}>"
 
 
-# --------------------------------------------------------------------------- Staff
-
 
 class Staff(Base):
     __tablename__ = "staff"
@@ -550,11 +506,11 @@ class Staff(Base):
     username = Column(String(50), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(100), nullable=False)
-    role = Column(String(20), nullable=False)  # admin | doctor | assistant | pharmacist
+    role = Column(String(20), nullable=False)
     specialty = Column(String(100), nullable=True)
     bmdc_number = Column(String(50), unique=True, index=True, nullable=True)
     qualification = Column(String(150), nullable=True)
-    center_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=True)  # primary center
+    center_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=True)
     is_approved = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
@@ -578,12 +534,10 @@ class Staff(Base):
 
     @property
     def sorted_chambers(self) -> List["DoctorChamber"]:
-        """Chambers in Saturday -> Friday order, then by start time."""
         return sorted(self.chambers, key=lambda chamber: (weekday_sort_key(chamber.day_of_week), chamber.start_time))
 
     @property
     def approval_block_reason(self) -> Optional[str]:
-        """Why this account may not sign in right now, or None when it is fully approved."""
         if not self.is_approved:
             if self.role == "doctor":
                 return "Your doctor account (BMDC verification) is pending administrator approval."
@@ -629,8 +583,6 @@ class Staff(Base):
         return f"<Staff {self.username} ({self.role})>"
 
 
-# --------------------------------------------------------------------------- DoctorChamber
-
 
 class DoctorChamber(Base):
     __tablename__ = "doctor_chambers"
@@ -638,9 +590,9 @@ class DoctorChamber(Base):
     id = Column(Integer, primary_key=True, index=True)
     doctor_id = Column(Integer, ForeignKey("staff.id"), nullable=False, index=True)
     center_id = Column(Integer, ForeignKey("medical_centers.id"), nullable=False)
-    day_of_week = Column(String(15), nullable=False)  # Saturday .. Friday
-    start_time = Column(String(20), nullable=False)  # "16:00"
-    end_time = Column(String(20), nullable=False)  # "20:00"
+    day_of_week = Column(String(15), nullable=False)
+    start_time = Column(String(20), nullable=False)
+    end_time = Column(String(20), nullable=False)
     room_or_floor = Column(String(100), nullable=True)
     is_available = Column(Boolean, default=True, nullable=False)
 
@@ -672,8 +624,6 @@ class DoctorChamber(Base):
         return f"<DoctorChamber doctor={self.doctor_id} {self.day_of_week} {self.hours_label}>"
 
 
-# --------------------------------------------------------------------------- Appointment
-
 
 class Appointment(Base):
     __tablename__ = "appointments"
@@ -684,7 +634,7 @@ class Appointment(Base):
     doctor_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
     assigned_by_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
     symptoms = Column(Text, nullable=False)
-    suggested_specialties = Column(Text, nullable=True)  # JSON list of specialty names
+    suggested_specialties = Column(Text, nullable=True)
     status = Column(String(30), default="pending_assignment", nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     assigned_at = Column(DateTime, nullable=True)
@@ -702,7 +652,6 @@ class Appointment(Base):
 
     @property
     def suggested_specialty_list(self) -> List[str]:
-        """Decode suggested_specialties (JSON list of names, or list of triage dicts)."""
         if not self.suggested_specialties:
             return []
         try:
@@ -751,8 +700,6 @@ class Appointment(Base):
         return f"<Appointment #{self.id} patient={self.patient_id} {self.status}>"
 
 
-# --------------------------------------------------------------------------- MedicalRecord
-
 
 class MedicalRecord(Base):
     __tablename__ = "medical_records"
@@ -760,10 +707,10 @@ class MedicalRecord(Base):
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
     uploaded_by_id = Column(Integer, ForeignKey("staff.id"), nullable=False)
-    record_type = Column(String(50), nullable=False)  # prescription | lab_report | scan | diagnostic_image
+    record_type = Column(String(50), nullable=False)
     description = Column(Text, nullable=False)
     file_path = Column(String(255), nullable=False)
-    file_type = Column(String(50), nullable=False)  # verified MIME type
+    file_type = Column(String(50), nullable=False)
     uploaded_at = Column(DateTime, default=utcnow, nullable=False)
     email_sent = Column(Boolean, default=False, nullable=False)
     email_sent_at = Column(DateTime, nullable=True)
@@ -846,8 +793,6 @@ class MedicalRecord(Base):
         return f"<MedicalRecord #{self.id} {self.record_type}>"
 
 
-# --------------------------------------------------------------------------- DiagnosticOrder
-
 
 class DiagnosticOrder(Base):
     __tablename__ = "diagnostic_orders"
@@ -858,7 +803,7 @@ class DiagnosticOrder(Base):
     doctor_id = Column(Integer, ForeignKey("staff.id"), nullable=False)
     test_name = Column(String(150), nullable=False)
     instructions = Column(Text, nullable=True)
-    status = Column(String(30), default="ordered", nullable=False)  # ordered | completed
+    status = Column(String(30), default="ordered", nullable=False)
     result_record_id = Column(Integer, ForeignKey("medical_records.id"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     completed_at = Column(DateTime, nullable=True)
@@ -892,8 +837,6 @@ class DiagnosticOrder(Base):
     def __repr__(self) -> str:
         return f"<DiagnosticOrder #{self.id} {self.test_name!r} {self.status}>"
 
-
-# --------------------------------------------------------------------------- PrescriptionItem
 
 
 class PrescriptionItem(Base):
@@ -942,8 +885,6 @@ class PrescriptionItem(Base):
         return f"<PrescriptionItem #{self.id} {self.medicine_name!r} dispensed={self.is_dispensed}>"
 
 
-# --------------------------------------------------------------------------- SurgeryOrder
-
 
 class SurgeryOrder(Base):
     __tablename__ = "surgery_orders"
@@ -953,10 +894,10 @@ class SurgeryOrder(Base):
     doctor_id = Column(Integer, ForeignKey("staff.id"), nullable=False)
     record_id = Column(Integer, ForeignKey("medical_records.id"), nullable=True)
     procedure_name = Column(String(200), nullable=False)
-    urgency = Column(String(30), default="elective", nullable=False)  # elective | urgent | emergency
+    urgency = Column(String(30), default="elective", nullable=False)
     notes = Column(Text, nullable=True)
-    scheduled_date = Column(String(20), nullable=True)  # YYYY-MM-DD
-    status = Column(String(30), default="recommended", nullable=False)  # recommended | scheduled | completed
+    scheduled_date = Column(String(20), nullable=True)
+    status = Column(String(30), default="recommended", nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
     patient = relationship("Patient", back_populates="surgery_orders")
@@ -993,8 +934,6 @@ class SurgeryOrder(Base):
         return f"<SurgeryOrder #{self.id} {self.procedure_name!r} {self.status}>"
 
 
-# --------------------------------------------------------------------------- BlockchainBlock
-
 
 class BlockchainBlock(Base):
     __tablename__ = "blockchain_blocks"
@@ -1022,11 +961,8 @@ class BlockchainBlock(Base):
         return f"<BlockchainBlock #{self.index} {self.block_hash[:12]}...>"
 
 
-# --------------------------------------------------------------------------- Pharmacy shop
-
 
 class PharmacyProduct(Base):
-    """One stock-keeping item a pharmacy sells (medicine, surgical item, device...), with its price."""
 
     __tablename__ = "pharmacy_products"
 
@@ -1035,9 +971,9 @@ class PharmacyProduct(Base):
     name = Column(String(150), nullable=False)
     category = Column(String(30), default="medicine", nullable=False)
     generic_name = Column(String(150), nullable=True)
-    strength = Column(String(60), nullable=True)  # "500 mg", "5 ml"
-    dosage_form = Column(String(60), nullable=True)  # Tablet, Syrup, Box ...
-    unit = Column(String(40), default="piece", nullable=False)  # what one quantity means: tablet, strip, box
+    strength = Column(String(60), nullable=True)
+    dosage_form = Column(String(60), nullable=True)
+    unit = Column(String(40), default="piece", nullable=False)
     manufacturer = Column(String(120), nullable=True)
     sku = Column(String(60), nullable=True)
     unit_price_paisa = Column(Integer, default=0, nullable=False)
@@ -1115,7 +1051,6 @@ class PharmacyProduct(Base):
 
 
 class StockMovement(Base):
-    """Audit trail of every stock change (opening, restock, sale, manual adjustment, price change)."""
 
     __tablename__ = "stock_movements"
 
@@ -1140,7 +1075,6 @@ class StockMovement(Base):
 
 
 class PharmacyBill(Base):
-    """A sale to a patient at a pharmacy counter; shown to the patient in the mobile app."""
 
     __tablename__ = "pharmacy_bills"
 
@@ -1152,7 +1086,7 @@ class PharmacyBill(Base):
     subtotal_paisa = Column(Integer, default=0, nullable=False)
     discount_paisa = Column(Integer, default=0, nullable=False)
     total_paisa = Column(Integer, default=0, nullable=False)
-    status = Column(String(20), default="unpaid", nullable=False)  # unpaid | paid
+    status = Column(String(20), default="unpaid", nullable=False)
     payment_method = Column(String(30), nullable=True)
     note = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
@@ -1222,7 +1156,6 @@ class PharmacyBill(Base):
 
 
 class PharmacyBillItem(Base):
-    """One line of a bill. Name and price are snapshots, so later catalogue edits never change a bill."""
 
     __tablename__ = "pharmacy_bill_items"
 
@@ -1271,11 +1204,8 @@ class PharmacyBillItem(Base):
         }
 
 
-# --------------------------------------------------------------------------- live-update version
-
 
 class LiveState(Base):
-    """Single row whose version increases with every committed change (drives live page updates)."""
 
     __tablename__ = "live_state"
 
@@ -1283,16 +1213,8 @@ class LiveState(Base):
     version = Column(Integer, default=0, nullable=False)
 
 
-# --------------------------------------------------------------------------- notifications
-
 
 class Notification(Base):
-    """An important update for one patient (shown in the NHRS app) or one staff member (staff
-    portal / pharmacy site bell). Exactly one of patient_id / staff_id is set.
-
-    link: for staff a relative portal URL; for patients an app target such as "appointments",
-    "records/12", "orders" or "bills/5" (tab[/id]).
-    """
 
     __tablename__ = "notifications"
 

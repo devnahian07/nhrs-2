@@ -22,10 +22,6 @@ import 'package:nhrs_patient_app/services/notification_center.dart';
 import 'package:nhrs_patient_app/models/app_notification.dart';
 import 'package:nhrs_patient_app/screens/notifications_screen.dart';
 
-// ---------------------------------------------------------------------------------------------
-// Fake NHRS patient API (JSON shaped exactly like fastapi_patient_api/schemas.py)
-// ---------------------------------------------------------------------------------------------
-
 const String _testBaseUrl = 'http://nhrs.test';
 const String _minorBanner = 'Under 18 — Unique Health ID will be auto-generated';
 
@@ -186,7 +182,6 @@ final Map<String, Object?> _doctor = <String, Object?>{
   'center_type': 'medical_center',
   'center_address': 'House 1, Road 5, Dhanmondi, Dhaka',
   'center_phone': '+880 2 9661001',
-  // Deliberately out of order: the app sorts chambers Saturday -> Friday.
   'chambers': <Object?>[
     _chamber(4, 'Tuesday', '17:00', '20:00', 2),
     _chamber(1, 'Saturday', '16:00', '20:00', 1),
@@ -332,20 +327,16 @@ http.Response _json(Object? body, [int status = 200]) => http.Response.bytes(
       headers: const <String, String>{'content-type': 'application/json; charset=utf-8'},
     );
 
-/// In-memory stand-in for the FastAPI patient API that records every request it receives.
 class _FakeBackend {
   _FakeBackend({this.tampered = false});
 
   final bool tampered;
   final List<http.Request> requests = <http.Request>[];
 
-  /// Pharmacy bills served by /api/patients/me/bills (newest first); tests mutate it.
   List<Map<String, Object?>> bills = <Map<String, Object?>>[_bill()];
 
-  /// Change stamp served by /api/patients/me/live; tests change it to simulate server updates.
   String stamp = '0' * 32;
 
-  /// Notifications served by /api/patients/me/notifications (newest first); tests mutate it.
   List<Map<String, Object?>> notifications = <Map<String, Object?>>[
     _notification(id: 1, kind: 'appointment', title: 'Appointment booked with Dr. John Doe', target: 'appointments'),
   ];
@@ -444,11 +435,6 @@ ApiService _installFakeApi(_FakeBackend backend) {
   return api;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Widget-test helpers
-// ---------------------------------------------------------------------------------------------
-
-/// A 360 x 780 dp phone screen, so layout overflows on narrow devices fail the tests.
 void _usePhoneViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3.0;
@@ -466,10 +452,6 @@ final Finder _verticalScrollable = find.byWidgetPredicate(
   (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
 );
 
-/// Scrolls the visible vertical list down until [finder] is on screen, then aligns it to the top.
-///
-/// Targets must be visited top to bottom. The list is moved with jumpTo instead of drag
-/// gestures so text fields and buttons under the pointer can never swallow the scroll.
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   final position = tester.state<ScrollableState>(_verticalScrollable.first).position;
   for (var step = 0; step < 80 && finder.evaluate().isEmpty; step++) {
@@ -481,7 +463,6 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// Brings [finder] into view (inside its scrollable) and taps it.
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -491,7 +472,6 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 
 Finder _destination(String label) => find.widgetWithText(NavigationDestination, label);
 
-/// Opens the date-of-birth picker, switches it to text input and enters [usDate] (MM/DD/YYYY).
 Future<void> _enterDateOfBirth(WidgetTester tester, String usDate) async {
   await _tapVisible(tester, find.byKey(const Key('register-dob')));
   await tester.tap(find.byTooltip('Switch to input'));
@@ -504,7 +484,6 @@ Future<void> _enterDateOfBirth(WidgetTester tester, String usDate) async {
 
 void main() {
   setUp(() {
-    // Mutable map: the test platform writes into it.
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     notificationCenter = NotificationCenter();
   });
@@ -633,13 +612,11 @@ void main() {
       await _tapVisible(tester, find.byKey(const Key('demo-adult')));
       await _tapVisible(tester, find.byKey(const Key('login-submit')));
 
-      // Records tab.
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.text('Al Nahian'), findsOneWidget);
       expect(find.text('1 record on file'), findsOneWidget);
       expect(find.text('Block #1'), findsOneWidget);
 
-      // Record detail: linked test, medicines, surgery, PDF button and blockchain verification.
       await tester.tap(find.text('Initial consultation: acute pharyngitis'));
       await tester.pumpAndSettle();
       expect(find.byType(RecordDetailScreen), findsOneWidget);
@@ -664,7 +641,6 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Symptoms tab: triage results with BMDC number and the chamber schedule.
       await tester.tap(_destination('Symptoms'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('symptoms-input')), 'Chest pain and palpitations');
@@ -674,16 +650,14 @@ void main() {
       final symptomsCall = backend.requests.lastWhere((request) => request.url.path == '/api/patients/me/symptoms');
       expect((jsonDecode(symptomsCall.body) as Map<String, dynamic>)['symptoms'], 'Chest pain and palpitations');
       expect(find.text('Request #8 saved'), findsOneWidget);
-      // Red-flag symptoms: an emergency banner with a Call 999 button above the suggestions.
       expect(find.byKey(const Key('emergency-banner')), findsOneWidget);
       expect(find.text('This may be an emergency'), findsOneWidget);
       expect(find.text('Call 999'), findsOneWidget);
-      await _scrollTo(tester, find.text('chest pain').last); // the specialty's matched keyword (the first is the red-flag chip)
+      await _scrollTo(tester, find.text('chest pain').last);
       await _scrollTo(tester, find.text('BMDC-A-10421'));
       expect(find.text('BMDC Reg. No.'), findsOneWidget);
       await _scrollTo(tester, find.text('Saturday  ·  4:00 PM - 8:00 PM'));
       await _scrollTo(tester, find.text('Tuesday  ·  5:00 PM - 8:00 PM'));
-      // Nothing is booked automatically: the patient chooses the doctor.
       final bookCallsBefore = backend.requests.where((r) => r.url.path.endsWith('/doctor')).length;
       expect(bookCallsBefore, 0);
       await _scrollTo(tester, find.text('Book this doctor'));
@@ -697,7 +671,6 @@ void main() {
       expect(find.text('Doctor Booked'), findsWidgets);
       expect(find.byKey(const Key('change-doctor-7')), findsOneWidget);
 
-      // Care & Orders tab: diagnostics + centers, medicines and surgeries.
       await tester.tap(_destination('Care & Orders'));
       await tester.pumpAndSettle();
       expect(find.text('Lipid Profile'), findsOneWidget);
@@ -716,14 +689,12 @@ void main() {
       expect(find.text('Urgent'), findsOneWidget);
       expect(find.text('Scheduled'), findsWidgets);
 
-      // Bills tab.
       await tester.tap(_destination('Bills'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('bills-summary')), findsOneWidget);
       expect(find.byKey(const Key('bill-card-3')), findsOneWidget);
       expect(liveSync.isRunning, isTrue);
 
-      // Profile tab and sign-out.
       await tester.tap(_destination('Profile'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('profile-health-id')), findsOneWidget);
@@ -750,7 +721,6 @@ void main() {
 
       await _scrollTo(tester, find.byKey(const Key('verify-record')));
       await tester.tap(find.byKey(const Key('verify-record')));
-      // The warning icon pulses forever, so the sheet is pumped for a fixed time instead of settled.
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
@@ -802,7 +772,6 @@ void main() {
       final billsCall = backend.requests.lastWhere((request) => request.url.path == '/api/patients/me/bills');
       expect(billsCall.headers['Authorization'], 'Bearer test-token-adult');
 
-      // Itemised receipt.
       await tester.tap(card);
       await tester.pumpAndSettle();
       final receipt = find.byKey(const Key('bill-receipt'));
@@ -823,8 +792,6 @@ void main() {
       tester.state<ScrollableState>(receiptScroll).position.jumpTo(0);
       await tester.pumpAndSettle();
 
-      // The pharmacist marks the bill paid: the open receipt, the list and a SnackBar follow
-      // within one polling interval, with no manual refresh.
       final recordsCallsBefore =
           backend.requests.where((request) => request.url.path == '/api/patients/me/records').length;
       backend.bills = <Map<String, Object?>>[_bill(paid: true)];
@@ -837,7 +804,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.descendant(of: receipt, matching: find.textContaining('Paid by Mobile Banking')), findsOneWidget);
       expect(find.text('Bill PH2-20261204-00003 paid: ৳430.00'), findsOneWidget);
-      // Other tabs refreshed silently too.
       expect(
         backend.requests.where((request) => request.url.path == '/api/patients/me/records').length,
         greaterThan(recordsCallsBefore),
@@ -847,7 +813,6 @@ void main() {
       expect(find.descendant(of: card, matching: find.text('Paid')), findsOneWidget);
       expect(find.descendant(of: summary, matching: find.text('All paid')), findsOneWidget);
 
-      // A new bill arrives.
       backend.bills = <Map<String, Object?>>[
         _bill(id: 4, pharmacy: 'Lazz Pharma', subtotalPaisa: 12000, discountPaisa: 0),
         _bill(paid: true),
@@ -862,7 +827,6 @@ void main() {
       expect(find.text('New bill from Lazz Pharma: ৳120.00'), findsOneWidget);
       expect(find.byKey(const Key('bill-card-4')), findsOneWidget);
 
-      // An unchanged stamp does not trigger another refetch.
       final billCalls = backend.requests.where((request) => request.url.path == '/api/patients/me/bills').length;
       await tester.pump(LiveSync.defaultInterval);
       await tester.pumpAndSettle();
@@ -908,7 +872,6 @@ void main() {
       _installFakeApi(backend);
       await tester.pumpWidget(const NhrsApp(startLoggedIn: true));
       await tester.pumpAndSettle();
-      // The first feed of a session is never announced.
       expect(find.byKey(const Key('notification-snackbar')), findsNothing);
 
       backend.notifications = <Map<String, Object?>>[
@@ -957,15 +920,15 @@ void main() {
       var notifications = 0;
       sync.addListener(() => notifications++);
 
-      await sync.start(); // 'a' is the baseline.
+      await sync.start();
       expect(sync.isRunning, isTrue);
       expect(sync.lastStamp, 'a');
       expect(notifications, 0);
-      expect(await sync.checkNow(), isFalse); // 'a' again.
-      expect(await sync.checkNow(), isTrue); // 'b'.
+      expect(await sync.checkNow(), isFalse);
+      expect(await sync.checkNow(), isTrue);
       expect(sync.value, 1);
-      expect(await sync.checkNow(), isFalse); // network error, swallowed.
-      expect(await sync.checkNow(), isFalse); // still 'b'.
+      expect(await sync.checkNow(), isFalse);
+      expect(await sync.checkNow(), isFalse);
       expect(notifications, 1);
 
       sync.stop();

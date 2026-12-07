@@ -1,23 +1,14 @@
-"""Dependency-free generator for simple, standards-compliant A4 text PDFs (PDF 1.4).
-
-Used for digitally issued prescriptions: patient identity, diagnosis, structured medicines,
-clinical notes, follow-up advice and recommended surgical procedures. The SHA-256 of the
-exact bytes produced here is what gets anchored on the NHRS blockchain ledger.
-"""
-
 import textwrap
 from typing import Iterable, List, Mapping, Optional, Sequence, Tuple
 
-PAGE_WIDTH = 595  # A4 in points
+PAGE_WIDTH = 595
 PAGE_HEIGHT = 842
 MARGIN_LEFT = 56
 MARGIN_TOP = 64
 MARGIN_BOTTOM = 64
 
-# (style, text) where style is one of: "title", "heading", "body", "mono", "rule", "blank"
 Line = Tuple[str, str]
 
-# style -> (font resource, font size, leading, wrap width in characters)
 _STYLES = {
     "title": ("F2", 18, 26, 60),
     "heading": ("F2", 12, 20, 80),
@@ -27,13 +18,11 @@ _STYLES = {
 
 
 def _escape(text: str) -> bytes:
-    """Encode for the WinAnsi (cp1252) Type1 fonts and escape PDF string delimiters."""
     encoded = text.encode("cp1252", errors="replace")
     return encoded.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
 def _clean(text: str) -> str:
-    """Remove control characters that have no place inside a PDF text string."""
     return "".join(ch if ch >= " " or ch == "\t" else " " for ch in (text or "")).replace("\t", "    ")
 
 
@@ -73,11 +62,9 @@ def _layout(lines: Sequence[Line]) -> List[List[bytes]]:
 
 
 def build_pdf(lines: Sequence[Line]) -> bytes:
-    """Return the bytes of a valid PDF containing the given lines."""
     pages = _layout(lines)
     page_count = len(pages)
 
-    # Object numbering: 1 catalog, 2 pages, 3-5 fonts, then (page, content) pairs.
     objects: List[bytes] = []
     first_page_obj = 6
     kids = " ".join(f"{first_page_obj + 2 * i} 0 R" for i in range(page_count))
@@ -118,11 +105,7 @@ def build_pdf(lines: Sequence[Line]) -> bytes:
 
 
 def format_medication_lines(items: Iterable[Mapping[str, Optional[str]]]) -> str:
-    """Turn structured medicine rows into numbered prescription lines.
 
-    Each item may contain: medicine_name, dosage, frequency, duration, instructions.
-    Example output line: "1. Amoxicillin 500mg - 1 capsule | three times daily | 7 days (after meals)"
-    """
     lines = []
     for number, item in enumerate(items, start=1):
         name = (item.get("medicine_name") or "").strip()
@@ -143,11 +126,7 @@ def format_medication_lines(items: Iterable[Mapping[str, Optional[str]]]) -> str
 
 
 def format_surgery_lines(items: Iterable[Mapping[str, Optional[str]]]) -> str:
-    """Turn recommended surgery rows into numbered lines.
 
-    Each item may contain: procedure_name, urgency, scheduled_date, notes.
-    Example: "1. Laparoscopic cholecystectomy - Urgency: Urgent | Scheduled: 2026-12-20 (fasting 8h)"
-    """
     lines = []
     for number, item in enumerate(items, start=1):
         procedure = (item.get("procedure_name") or "").strip()
@@ -190,12 +169,7 @@ def build_prescription_pdf(
     physician_qualification: Optional[str] = None,
     center_name: Optional[str] = None,
 ) -> bytes:
-    """Lay out a clinical prescription pad and return it as PDF bytes.
 
-    ``national_id`` is the patient's health identifier (NID, or the Unique ID of a patient under
-    18 - pass id_label="Unique Health ID" in that case). ``medications`` and ``surgeries`` are
-    multi-line strings (see format_medication_lines / format_surgery_lines).
-    """
     lines: List[Line] = [
         ("title", "National Digital Health Record System"),
         ("body", "Electronic Prescription  -  Blockchain-anchored medical document"),

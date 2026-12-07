@@ -1,13 +1,3 @@
-"""Single-node, SHA-256 hash-linked ledger used for medical document tamper detection.
-
-Block header hash:  SHA-256(f"{index}{timestamp.isoformat()}{data_hash}{previous_hash}")
-Document hash:      SHA-256(raw file bytes)
-
-Every MedicalRecord is anchored by exactly one BlockchainBlock written in the SAME database
-transaction, so a record can never exist without its block (or vice versa). The chain tip is
-re-read from the database (MAX(index)) on every append, so it survives server restarts.
-"""
-
 import hashlib
 import threading
 from datetime import datetime
@@ -23,8 +13,6 @@ from shared.models import BlockchainBlock, MedicalRecord, Patient
 ZERO_HASH = "0" * 64
 GENESIS_TIME = datetime(2026, 1, 1, 10, 0, 0)
 
-# Serialises chain appends inside one process so two uploads never race for the same block index.
-# Across processes the PRIMARY KEY on blockchain_blocks.index rejects a duplicate index instead.
 CHAIN_LOCK = threading.RLock()
 
 
@@ -49,11 +37,7 @@ def _build_genesis() -> BlockchainBlock:
 
 
 def ensure_genesis_block(db: Session, commit: bool = True) -> BlockchainBlock:
-    """Return block 0, creating it if missing.
 
-    With commit=False the genesis block joins the caller's open transaction instead of
-    committing it, so add_block() never commits a half-finished upload.
-    """
     genesis = db.query(BlockchainBlock).filter(BlockchainBlock.index == 0).first()
     if genesis is not None:
         return genesis
@@ -68,7 +52,6 @@ def ensure_genesis_block(db: Session, commit: bool = True) -> BlockchainBlock:
     try:
         db.commit()
     except IntegrityError:
-        # Another process (Flask and FastAPI both call this at startup) created it first.
         db.rollback()
         genesis = db.query(BlockchainBlock).filter(BlockchainBlock.index == 0).one()
     db.refresh(genesis)
@@ -76,15 +59,12 @@ def ensure_genesis_block(db: Session, commit: bool = True) -> BlockchainBlock:
 
 
 def get_chain_tip(db: Session) -> Optional[BlockchainBlock]:
-    """The block with the highest index (MAX(index)), or None for an empty chain."""
     return db.query(BlockchainBlock).order_by(BlockchainBlock.index.desc()).first()
 
 
 def add_block(db: Session, record_id: int, file_bytes: bytes) -> BlockchainBlock:
-    """Append a block for record_id and flush it. The caller commits (record + block = one transaction)."""
     data_hash = sha256_bytes(file_bytes)
 
-    # The tip is re-read from the database on every call, so it survives server restarts.
     latest_block = get_chain_tip(db)
     if latest_block is None:
         ensure_genesis_block(db, commit=False)
@@ -120,13 +100,7 @@ def store_record_with_block(
     mime_type: str,
     on_before_commit: Optional[Callable[[MedicalRecord, BlockchainBlock], None]] = None,
 ) -> Tuple[MedicalRecord, BlockchainBlock]:
-    """Write the file to uploads/<HEALTH_ID>/<filename>, then create MedicalRecord + BlockchainBlock
-    (and anything ``on_before_commit`` adds, e.g. PrescriptionItem / SurgeryOrder rows or a
-    completed DiagnosticOrder) and COMMIT them as ONE transaction.
 
-    On any failure the transaction is rolled back and the written file is deleted, so the
-    database, the ledger and the document repository never disagree.
-    """
     target = patient_upload_dir(patient.health_id) / filename
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite existing document {target.name}")
@@ -157,7 +131,6 @@ def store_record_with_block(
 
 
 def _link_status(db: Session, block: BlockchainBlock) -> bool:
-    """True when block.previous_hash equals the block_hash of block #(index - 1)."""
     if block.index == 0:
         return block.previous_hash == ZERO_HASH
     previous = db.query(BlockchainBlock).filter(BlockchainBlock.index == block.index - 1).first()
@@ -165,12 +138,7 @@ def _link_status(db: Session, block: BlockchainBlock) -> bool:
 
 
 def verify_record(db: Session, record_id: int) -> dict:
-    """Re-hash the stored file and the block header and compare them with the ledger.
 
-    Returns: valid, record_id, block_index, stored_data_hash, computed_file_hash, block_hash,
-    previous_hash, checked_at, file_intact, block_intact, link_intact (+ error when applicable).
-    valid == file_intact and block_intact and link_intact.
-    """
     checked_at = utcnow().isoformat()
     record = db.query(MedicalRecord).filter(MedicalRecord.id == record_id).first()
     if record is None:
@@ -252,12 +220,10 @@ def verify_record(db: Session, record_id: int) -> dict:
 
 
 def verify_records(db: Session, record_ids: Iterable[int]) -> Dict[int, dict]:
-    """verify_record() for several records: {record_id: result}."""
     return {record_id: verify_record(db, record_id) for record_id in record_ids}
 
 
 def is_chain_valid(db: Session) -> Tuple[bool, List[str]]:
-    """Walk the whole chain: genesis must be canonical, every link and header hash must match."""
     blocks = db.query(BlockchainBlock).order_by(BlockchainBlock.index.asc()).all()
     if not blocks:
         return False, ["Blockchain is empty"]
@@ -294,11 +260,7 @@ def is_chain_valid(db: Session) -> Tuple[bool, List[str]]:
 
 
 def block_link_report(db: Session) -> List[dict]:
-    """Per-block status rows for the staff blockchain explorer.
 
-    Each row: block (BlockchainBlock), hash_ok, link_ok, recomputed_hash, is_genesis, record
-    (MedicalRecord or None), patient_health_id, record_type_label.
-    """
     blocks = db.query(BlockchainBlock).order_by(BlockchainBlock.index.asc()).all()
     report = []
     previous = None
@@ -329,7 +291,6 @@ def block_link_report(db: Session) -> List[dict]:
 
 
 def chain_summary(db: Session) -> dict:
-    """Dashboard metrics: total_blocks, valid, errors, tip_index, tip_hash."""
     valid, errors = is_chain_valid(db)
     tip = get_chain_tip(db)
     total = db.query(BlockchainBlock).count()
@@ -343,6 +304,5 @@ def chain_summary(db: Session) -> dict:
 
 
 def record_file_bytes(record: MedicalRecord) -> bytes:
-    """Read a record's document bytes from the sandboxed repository (raises ValueError/OSError)."""
     path: Path = resolve_storage_path(record.file_path)
     return path.read_bytes()

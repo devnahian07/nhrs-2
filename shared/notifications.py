@@ -1,12 +1,3 @@
-"""Notifications: important updates for patients (NHRS app) and staff (staff portal bell).
-
-Every helper only ADDS Notification rows to the session; the caller commits them together with
-the change they describe, so a notification exists exactly when its event was saved.
-
-Patient targets are app destinations ("appointments", "orders", "records/<id>", "bills/<id>");
-staff links are relative staff-portal URLs.
-"""
-
 from typing import Iterable, Optional
 
 from sqlalchemy import func
@@ -27,7 +18,6 @@ from shared.models import (
 
 
 def doctor_title(doctor: Optional[Staff]) -> str:
-    """'Dr. John Doe' (never 'Dr. Dr. ...')."""
     if doctor is None:
         return "your doctor"
     name = (doctor.full_name or "").strip()
@@ -65,12 +55,9 @@ def _chart_link(patient) -> Optional[str]:
     return f"/patients/{patient.health_id}" if patient is not None and patient.health_id else None
 
 
-# --------------------------------------------------------------------------- appointments
-
 
 def appointment_booked(db: Session, appointment: Appointment, doctor: Staff, *, by_patient: bool,
                        previous_doctor: Optional[Staff] = None) -> None:
-    """The patient (app) or the front desk (on the patient's behalf) booked ``doctor``."""
     patient = appointment.patient
     where = appointment.center.name if appointment.center is not None else None
     specialty = f" ({doctor.specialty})" if doctor.specialty else ""
@@ -124,8 +111,6 @@ def appointment_completed(db: Session, appointment: Appointment) -> None:
         "appointments",
     )
 
-
-# --------------------------------------------------------------------------- clinical orders & records
 
 
 def test_ordered(db: Session, order: DiagnosticOrder, doctor: Optional[Staff]) -> None:
@@ -190,8 +175,6 @@ def report_delivered(db: Session, record: MedicalRecord, order: Optional[Diagnos
         )
 
 
-# --------------------------------------------------------------------------- pharmacy bills
-
 
 def bill_created(db: Session, bill: PharmacyBill, pharmacy_name: Optional[str] = None) -> None:
     pharmacy = pharmacy_name or (bill.pharmacy.name if bill.pharmacy is not None else "a pharmacy")
@@ -217,11 +200,8 @@ def bill_paid(db: Session, bill: PharmacyBill) -> None:
     )
 
 
-# --------------------------------------------------------------------------- accounts
-
 
 def registration_pending(db: Session, member: Staff) -> None:
-    """A doctor or pharmacy owner registered themselves and waits for an administrator."""
     if member.role == "doctor":
         title = f"Doctor awaiting BMDC verification: {member.full_name}"
         body = f"BMDC {member.bmdc_number or '-'}" + (f", {member.specialty}" if member.specialty else "")
@@ -236,8 +216,6 @@ def account_approved(db: Session, member: Staff) -> None:
     notify_staff(db, member.id, "account", "Your account was approved", "Welcome to NHRS.", "/dashboard")
 
 
-# --------------------------------------------------------------------------- reading
-
 
 def unread_count(db: Session, *, patient_id: Optional[int] = None, staff_id: Optional[int] = None) -> int:
     query = db.query(func.count(Notification.id)).filter(Notification.read_at.is_(None))
@@ -249,7 +227,6 @@ def unread_count(db: Session, *, patient_id: Optional[int] = None, staff_id: Opt
 
 def mark_read(db: Session, *, patient_id: Optional[int] = None, staff_id: Optional[int] = None,
               ids: Optional[Iterable[int]] = None) -> int:
-    """Mark the owner's unread notifications (all, or only ``ids``) as read. Returns how many."""
     query = db.query(Notification).filter(Notification.read_at.is_(None))
     query = query.filter(Notification.patient_id == patient_id) if patient_id is not None else query.filter(
         Notification.staff_id == staff_id

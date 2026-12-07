@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Register Patient{% endblock %}
+{% block title %}Register patient{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -35,7 +35,7 @@
   }
   .uid-preview {
     font-family: var(--nhrs-mono);
-    font-weight: 700;
+    font-weight: 500;
     white-space: nowrap;
   }
   .rules-list {
@@ -92,7 +92,7 @@
 <header class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow"><i class="fa-solid fa-id-card me-1" aria-hidden="true"></i>Patient registration desk</span>
-    <h1 class="page-title">Register a New Patient</h1>
+    <h1 class="page-title">Register a new patient</h1>
     <p class="page-subtitle">
       Adults ({{ adult_age }}+) are registered with their National ID. Patients under {{ adult_age }} automatically receive a
       Unique Health ID (<span class="uid-preview">{{ uid_example }}</span>). Either ID works for mobile-app sign-in, clinic intake and pharmacy lookup.
@@ -117,7 +117,6 @@
       </div>
 
       <div class="section-card-body">
-        {# ------------------------------------------------------------ 1. personal #}
         <fieldset class="form-section">
           <legend class="form-section-title"><span class="section-number" aria-hidden="true">1</span>Personal information</legend>
           <div class="row g-3">
@@ -146,7 +145,6 @@
           </div>
         </fieldset>
 
-        {# ------------------------------------------------------------ 2. health ID #}
         <fieldset class="form-section">
           <legend class="form-section-title"><span class="section-number" aria-hidden="true">2</span>Health ID</legend>
 
@@ -184,7 +182,6 @@
           </div>
         </fieldset>
 
-        {# ------------------------------------------------------------ 3. contact #}
         <fieldset class="form-section">
           <legend class="form-section-title"><span class="section-number" aria-hidden="true">3</span>Contact &amp; report delivery</legend>
           <div class="row g-3">
@@ -212,7 +209,6 @@
           </div>
         </fieldset>
 
-        {# ------------------------------------------------------------ 4. app access #}
         <fieldset class="form-section mb-0">
           <legend class="form-section-title"><span class="section-number" aria-hidden="true">4</span>NHRS mobile app sign-in</legend>
           <p class="form-section-hint mb-3">
@@ -253,7 +249,7 @@
         <div class="d-flex gap-2">
           <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Cancel</a>
           <button type="submit" class="btn btn-teal u-press">
-            <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+            <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register patient
           </button>
         </div>
       </div>
@@ -339,7 +335,6 @@
       return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
     }
 
-    /* The server computes ages against today's UTC date; use the same reference date. */
     var today = parseIsoDate(form.getAttribute("data-today")) || localToday();
 
     function compareDates(a, b) {

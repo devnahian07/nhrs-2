@@ -8,7 +8,6 @@ import '../services/notification_center.dart';
 import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 
-/// App-bar bell with the unread count; opens [NotificationsScreen].
 class NotificationBell extends StatelessWidget {
   const NotificationBell({super.key});
 
@@ -26,7 +25,7 @@ class NotificationBell extends StatelessWidget {
           ),
           icon: Badge(
             isLabelVisible: count > 0,
-            backgroundColor: Palette.error,
+            backgroundColor: Palette.text,
             label: Text(count > 9 ? '9+' : '$count'),
             child: Icon(count > 0 ? Icons.notifications_active_outlined : Icons.notifications_none_outlined),
           ),
@@ -36,7 +35,6 @@ class NotificationBell extends StatelessWidget {
   }
 }
 
-/// Every notification, newest first. Tapping one marks it read and opens what it is about.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -107,7 +105,7 @@ class _NotificationTile extends StatelessWidget {
     final unread = !notification.read;
     final body = notification.body;
     return Material(
-      color: unread ? Palette.ice.withValues(alpha: 0.45) : Colors.transparent,
+      color: unread ? Palette.surface : Colors.transparent,
       child: InkWell(
         key: Key('notification-${notification.id}'),
         onTap: () => notificationCenter.open(notification),
@@ -116,13 +114,14 @@ class _NotificationTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: unread ? Palette.blue : Palette.surfaceMuted,
-                foregroundColor: unread ? Colors.white : Palette.navy,
-                child: Icon(notification.icon, size: 20),
+              SizedBox(
+                width: 40,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(notification.icon, size: 20, color: unread ? Palette.textMuted : Palette.textFaint),
+                ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,11 +132,11 @@ class _NotificationTile extends StatelessWidget {
                         color: Palette.text,
                         fontSize: 14.5,
                         height: 1.3,
-                        fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: unread ? FontWeight.w500 : FontWeight.w400,
                       ),
                     ),
                     if (body != null) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(body, style: const TextStyle(color: Palette.textMuted, fontSize: 13, height: 1.35)),
                     ],
                     const SizedBox(height: 4),

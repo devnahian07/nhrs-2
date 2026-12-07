@@ -1,27 +1,3 @@
-/* NHRS staff portal & pharmacy site - shared behaviour.
- *
- *  <form data-confirm="...">  / <button data-confirm="...">  confirm before submitting
- *  <form data-submit-once>                                  block double submits
- *  <button data-copy="text">                                copy to the clipboard
- *  <button data-print>                                      print the page (receipts)
- *  <form data-checkout>                                     pharmacy bill total / payment preview
- *  .btn, .nav-link, .chip ...                               Material ripple on press
- *  chamber editor rows (data-chamber-toggle / data-chamber-field)
- *  Bootstrap tooltips, auto-dismissing flash messages
- *
- *  LIVE UPDATES (no manual refresh):
- *  <body data-live-version-url="/live/version" data-live-version="N">
- *  <section data-live-region="queue"> ... </section>
- *    Every few seconds the version URL is polled. When the number moves (anyone changed data:
- *    staff, pharmacy or the patient app) the current page is re-fetched in the background and
- *    the inner HTML of every data-live-region is swapped in place. A region is left alone while
- *    the user is typing in it (focused or edited field) and updated on the next change.
- *  <div data-live-region="notif-bell">                    navbar bell; a toast announces new notifications
- *  <form data-live-form>
- *    Submitted with fetch(): the server's response (normally a redirect back to this page) is
- *    used to update the regions and show its flash messages - no page reload. If the server
- *    redirects to a different page, the browser goes there (flash messages are carried over).
- */
 (function () {
   "use strict";
 
@@ -29,7 +5,6 @@
   var POLL_MS = 4000;
   var HIDDEN_POLL_MS = 20000;
 
-  /* ------------------------------------------------------------------ confirm & submit-once */
   document.addEventListener("submit", function (event) {
     var form = event.target;
     if (!(form instanceof HTMLFormElement)) {
@@ -70,7 +45,6 @@
     });
   });
 
-  /* ------------------------------------------------------------------ copy to clipboard */
   function fallbackCopy(text) {
     var area = document.createElement("textarea");
     area.value = text;
@@ -82,7 +56,6 @@
     try {
       document.execCommand("copy");
     } catch (error) {
-      /* Clipboard unavailable: nothing else to do. */
     }
     document.body.removeChild(area);
   }
@@ -110,7 +83,6 @@
     }
   });
 
-  /* <button data-history-more> under a past-history timeline: reveal the older entries. */
   document.addEventListener("click", function (event) {
     var button = event.target.closest ? event.target.closest("[data-history-more]") : null;
     if (!button) {
@@ -123,7 +95,6 @@
     button.hidden = true;
   });
 
-  /* ------------------------------------------------------------------ per-region initialisers */
   function syncChamberRow(toggle) {
     var row = toggle.closest(".chamber-row");
     if (!row) {
@@ -185,7 +156,7 @@
         dismiss();
       });
     }
-    if (!alert.classList.contains("flash-persist")) {  // emergency warnings stay until closed
+    if (!alert.classList.contains("flash-persist")) {
       autoTimer = window.setTimeout(dismiss, alert.classList.contains("alert-danger") ? 9000 : 5000);
     }
   }
@@ -197,7 +168,6 @@
     document.dispatchEvent(new CustomEvent("nhrs:region-updated", { detail: { root: root } }));
   }
 
-  /* ------------------------------------------------------------------ flash messages */
   function flashStack() {
     var stack = document.querySelector("main .flash-stack");
     if (!stack) {
@@ -240,7 +210,6 @@
         window.sessionStorage.setItem(FLASH_STASH_KEY, JSON.stringify(html));
       }
     } catch (error) {
-      /* sessionStorage unavailable: the messages are simply not carried over. */
     }
   }
 
@@ -264,7 +233,6 @@
     showFlashNodes(Array.prototype.slice.call(holder.querySelectorAll(".flash-alert")));
   }
 
-  /* ------------------------------------------------------------------ live regions */
   function regionName(region) {
     return region.getAttribute("data-live-region");
   }
@@ -294,7 +262,6 @@
         }
       }
       if (!field.multiple && !hasDefault) {
-        /* No option marked selected in the HTML: the browser shows the first enabled one. */
         var firstEnabled = -1;
         for (var k = 0; k < field.options.length; k += 1) {
           if (!field.options[k].disabled) {
@@ -371,7 +338,7 @@
         }
       });
       region.classList.remove("live-updated");
-      void region.offsetWidth; /* restart the highlight animation */
+      void region.offsetWidth;
       region.classList.add("live-updated");
       initRegion(region);
       announceNotification(bellBefore, bellState(region));
@@ -390,7 +357,6 @@
     return deferred;
   }
 
-  /* ------------------------------------------------------------------ notification bell */
   function bellState(region) {
     var button = region.querySelector(".btn-bell[data-unread]");
     if (!button) {
@@ -404,7 +370,6 @@
     };
   }
 
-  /* A toast when the bell gains a new unread notification (text only, never HTML from the server). */
   function announceNotification(before, after) {
     if (!before || !after || !after.id || after.id === before.id || after.unread <= before.unread) {
       return;
@@ -485,7 +450,7 @@
       fetch(this.versionUrl, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
         .then(function (response) {
           if (response.status === 401) {
-            return null; /* signed out elsewhere: stop polling quietly */
+            return null;
           }
           return response.ok ? response.json() : { v: self.version };
         })
@@ -503,7 +468,6 @@
           return null;
         })
         .catch(function () {
-          /* network hiccup: try again on the next tick */
         })
         .then(function () {
           self.schedule(document.hidden ? HIDDEN_POLL_MS : POLL_MS);
@@ -517,7 +481,6 @@
         .then(function (response) {
           var url = new URL(response.url);
           if (!samePage(url)) {
-            /* e.g. the session expired and we were sent to the login page */
             window.location.assign(response.url);
             return null;
           }
@@ -536,21 +499,19 @@
     }
   };
 
-  /* <button data-print> prints the page (pharmacy receipts). */
   document.addEventListener("click", function (event) {
     if (event.target.closest && event.target.closest("[data-print]")) {
       window.print();
     }
   });
 
-  /* ------------------------------------------------------------------ live forms */
   document.addEventListener("submit", function (event) {
     var form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-live-form") || event.defaultPrevented) {
       return;
     }
     if (!window.fetch || !window.FormData || !window.DOMParser) {
-      return; /* very old browser: normal submit */
+      return;
     }
     event.preventDefault();
     if (form.hasAttribute("data-live-busy")) {
@@ -565,7 +526,6 @@
     setButtonsBusy(form, true);
     Live.inFlight = true;
 
-    /* getAttribute, not form.action: a field named "action" would shadow the property. */
     var target = new URL(form.getAttribute("action") || window.location.href, window.location.href).href;
     fetch(target, {
       method: (form.getAttribute("method") || "POST").toUpperCase(),
@@ -596,7 +556,6 @@
           }
         });
         if (!matched && result.response.status >= 400) {
-          /* An error page: show it as a message instead of breaking the page. */
           var heading = doc.querySelector("h1");
           var holder = document.createElement("div");
           holder.className = "alert alert-danger flash-alert alert-dismissible fade show";
@@ -619,16 +578,13 @@
       .catch(function () {
         form.removeAttribute("data-live-busy");
         setButtonsBusy(form, false);
-        HTMLFormElement.prototype.submit.call(form); /* network problem with fetch: fall back to a normal submit */
+        HTMLFormElement.prototype.submit.call(form);
       })
       .finally(function () {
         Live.inFlight = false;
       });
   });
 
-  /* Plain GET filter forms inside the page (search boxes) keep working as normal navigation. */
-
-  /* ------------------------------------------------------------------ Material ripple */
   var RIPPLE_SELECTOR = ".btn, .nhrs-nav-links .nav-link, .category-chip, .doc-chip";
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.addEventListener("pointerdown", function (event) {
@@ -656,9 +612,6 @@
     }, 1200);
   });
 
-  /* ------------------------------------------------------------------ pharmacy checkout preview
-   * <form data-checkout>: [data-subtotal] (paisa) + discount input -> [data-grand-total];
-   * the "Paid by" block ([data-payment-method]) hides while "Not paid yet" is selected. */
   function checkoutPaisa(text) {
     var clean = String(text || "").replace(/,/g, "").trim();
     if (!/^\d{1,9}(\.\d{1,2})?$/.test(clean)) {
@@ -697,7 +650,6 @@
     });
   });
 
-  /* ------------------------------------------------------------------ boot */
   initRegion(document);
   restoreCarriedFlashes();
   Live.start();

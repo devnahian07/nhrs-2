@@ -1,16 +1,9 @@
 import 'medical_record.dart' show JsonReader;
 
-/// Patients aged 18 or older register with a National ID; younger patients receive a
-/// system-generated Unique ID (UID-YYYY-NNNNNN). Mirrors ADULT_AGE in shared/auth_utils.py.
 const int kAdultAge = 18;
 
-/// The ID type the server reports for minors.
 const String kUniqueIdType = 'Unique ID (Under 18)';
 
-/// Whole years between [dateOfBirth] and [today].
-///
-/// [today] defaults to the current UTC calendar date, which is exactly what the server uses
-/// (`utcnow().date()`), so the app and the API always agree on whether a patient is a minor.
 int calculateAge(DateTime dateOfBirth, {DateTime? today}) {
   final nowUtc = DateTime.now().toUtc();
   final reference = today ?? DateTime(nowUtc.year, nowUtc.month, nowUtc.day);
@@ -21,7 +14,6 @@ int calculateAge(DateTime dateOfBirth, {DateTime? today}) {
   return age < 0 ? 0 : age;
 }
 
-/// Age from a YYYY-MM-DD string, or null when it cannot be parsed.
 int? ageFromIsoDate(String? isoDate) {
   final parsed = DateTime.tryParse(isoDate?.trim() ?? '');
   if (parsed == null) return null;
@@ -35,7 +27,6 @@ String _initialsOf(String fullName) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-/// The signed-in patient's profile (PatientProfileResponse).
 class Patient {
   final int id;
   final String healthId;
@@ -91,13 +82,11 @@ class Patient {
 
   bool get hasNationalId => nationalId != null;
 
-  /// Short badge text: "NID" or "UID".
   String get idLabel => hasNationalId ? 'NID' : 'UID';
 
   String get initials => _initialsOf(fullName);
 }
 
-/// Result of POST /api/auth/login and POST /api/auth/register (TokenResponse).
 class AuthSession {
   final String accessToken;
   final String tokenType;
@@ -137,12 +126,9 @@ class AuthSession {
     );
   }
 
-  /// True when the patient was issued a system-generated Unique ID (under 18).
   bool get usesUniqueId => nationalId == null && uniqueId != null;
 }
 
-/// Identity details cached in secure storage next to the token, so screens can greet the
-/// patient instantly without an extra network round-trip.
 class SessionIdentity {
   final String? healthId;
   final String? fullName;

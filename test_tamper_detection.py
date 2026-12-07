@@ -1,19 +1,3 @@
-"""Automated proof of NHRS 2.0 tamper detection and the Phase II clinical workflow (FYDP viva).
-
-Run from the project root after seeding:
-    python seed.py
-    python test_tamper_detection.py
-
-The script drives the real code paths: the shared blockchain module, the FastAPI patient API
-(fastapi.testclient.TestClient) and the Flask staff portal (app.test_client() with CSRF tokens).
-Every test creates uniquely named data (NID-TEST-<random>, test_<random> usernames,
-<random>@test.nhrs.local e-mails) and removes it again in a finally block, in foreign-key-safe
-order. Files it changes are restored byte for byte. At the end it proves that the table row
-counts, the chain tip, the uploads folder and the e-mail outbox are exactly as they were found.
-
-Exit code is 0 when every check passes, 1 otherwise.
-"""
-
 import email
 import io
 import os
@@ -88,7 +72,6 @@ TEST_PASSWORD = "TestPass123!"
 results = []
 
 
-# --------------------------------------------------------------------------- output helpers
 def check(name: str, condition: bool, detail: str = "") -> bool:
     condition = bool(condition)
     results.append((name, condition))
@@ -112,7 +95,6 @@ def rand_hex(length: int = 8) -> str:
 
 
 def tiny_png() -> bytes:
-    """A genuine 1x1 RGB PNG (signature, IHDR, IDAT, IEND)."""
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
@@ -126,12 +108,11 @@ def years_ago(years: int, extra_days: int = 0) -> str:
     today = date.today()
     try:
         born = today.replace(year=today.year - years)
-    except ValueError:  # 29 February
+    except ValueError:
         born = today.replace(year=today.year - years, day=28)
     return (born - timedelta(days=extra_days)).isoformat()
 
 
-# --------------------------------------------------------------------------- snapshots & cleanup
 def snapshot_counts() -> dict:
     with session_scope() as db:
         counts = {table.name: db.execute(select(func.count()).select_from(table)).scalar_one() for table in Base.metadata.sorted_tables}
@@ -153,7 +134,6 @@ def outbox_files() -> set:
 
 
 class Tracker:
-    """Remembers everything a test creates so it can be removed in foreign-key-safe order."""
 
     def __init__(self) -> None:
         self.patient_ids = set()
@@ -162,7 +142,6 @@ class Tracker:
         self.health_ids = set()
         self.extra_files = set()
         self.product_ids = set()
-        # Notifications created from here on (also those sent to seeded staff) are removed by purge().
         with session_scope() as db:
             self.notification_floor = db.query(func.max(Notification.id)).scalar() or 0
 
@@ -194,7 +173,6 @@ class Tracker:
                 )
                 .all()
             ]
-            # Pharmacy sales of the test patients / test pharmacies and the test products.
             item_ids = [
                 row[0]
                 for row in db.query(PrescriptionItem.id)
@@ -260,7 +238,6 @@ class Tracker:
             ).delete(synchronize_session=False)
             db.query(Appointment).filter(Appointment.id.in_(appointment_ids)).delete(synchronize_session=False)
             db.flush()
-            # The test's blocks are the chain tip: remove them newest first.
             blocks = (
                 db.query(BlockchainBlock)
                 .filter(BlockchainBlock.record_id.in_(rids))
@@ -304,7 +281,6 @@ class Tracker:
         self.center_ids.clear()
 
 
-# --------------------------------------------------------------------------- client helpers
 def csrf(client) -> str:
     with client.session_transaction() as session:
         token = session.get("_csrf_token")
@@ -378,7 +354,6 @@ def get_demo_record_id(db) -> int:
     return record.id
 
 
-# --------------------------------------------------------------------------- TEST 1
 def test_genesis_and_chain(ctx):
     section("TEST 1  Genesis block & full chain validation")
     with session_scope() as db:
@@ -399,7 +374,6 @@ def test_genesis_and_chain(ctx):
         check("is_chain_valid() returns True", valid, "; ".join(errors))
 
 
-# --------------------------------------------------------------------------- TEST 2
 def test_unmodified_file(ctx):
     section("TEST 2  Unmodified document verifies as authentic")
     with session_scope() as db:
@@ -413,7 +387,6 @@ def test_unmodified_file(ctx):
         note(f"SHA-256 {result.get('stored_data_hash')}")
 
 
-# --------------------------------------------------------------------------- TEST 3
 def test_live_file_tampering(ctx):
     section("TEST 3  Simulated live file tampering (single byte flip)")
     with session_scope() as db:
@@ -447,7 +420,6 @@ def test_live_file_tampering(ctx):
         check("Original bytes restored -> valid == True again", restored.get("valid") is True)
 
 
-# --------------------------------------------------------------------------- TEST 4
 def test_block_header_tampering(ctx):
     section("TEST 4  Blockchain header tampering in SQLite")
     with session_scope() as db:
@@ -472,7 +444,6 @@ def test_block_header_tampering(ctx):
         check("Chain valid again after revert", valid, "; ".join(errors))
 
 
-# --------------------------------------------------------------------------- TEST 5
 def test_patient_scoping(ctx):
     section("TEST 5  JWT patient data scoping (FastAPI)")
     tracker = Tracker()
@@ -556,7 +527,6 @@ def test_patient_scoping(ctx):
         tracker.purge(ctx["uploads"], ctx["outbox"])
 
 
-# --------------------------------------------------------------------------- TEST 6
 def test_age_based_registration(ctx):
     section("TEST 6  Age-based registration: NID for adults, auto Unique ID for minors")
     tracker = Tracker()
@@ -619,7 +589,6 @@ def test_age_based_registration(ctx):
             if dup_mail.status_code == 201:
                 tracker.patient_ids.add(dup_mail.json()["patient_id"])
 
-        # Staff portal registration of a minor shows the generated Unique ID.
         web = web_app.test_client()
         web_login(web, "assistant_sarah", SEEDED_PASSWORDS["assistant_sarah"])
         portal_mail = f"{rand_hex().lower()}@test.nhrs.local"
@@ -648,7 +617,6 @@ def test_age_based_registration(ctx):
         tracker.purge(ctx["uploads"], ctx["outbox"])
 
 
-# --------------------------------------------------------------------------- TEST 7
 def test_doctor_registration_and_triage(ctx):
     section("TEST 7  Doctor BMDC registration, chamber schedule, symptom triage & the patient's doctor choice")
     tracker = Tracker()
@@ -752,7 +720,6 @@ def test_doctor_registration_and_triage(ctx):
                       and appointment.doctor_id is None
                       and appointment.patient_id == registered.json().get("patient_id"))
 
-            # The patient chooses the doctor; an unapproved doctor is refused.
             refused = api.post(f"/api/patients/me/appointments/{appointment_id}/doctor",
                                json={"doctor_id": staff_id("assistant_sarah")}, headers=auth)
             check("Booking a non-doctor -> 400", refused.status_code == 400, str(refused.status_code))
@@ -777,7 +744,6 @@ def test_doctor_registration_and_triage(ctx):
         tracker.purge(ctx["uploads"], ctx["outbox"])
 
 
-# --------------------------------------------------------------------------- TEST 8
 def test_clinical_pipeline(ctx):
     section("TEST 8  Full clinical pipeline: triage -> book doctor -> test -> report e-mail -> prescription -> pharmacy")
     tracker = Tracker()
@@ -954,7 +920,6 @@ def test_clinical_pipeline(ctx):
         check("Patient sees the itemised bill via /api/patients/me/bills",
               api_bills.status_code == 200 and len(api_bills.json()) == 1 and api_bills.json()[0]["status"] == "paid")
 
-        # Tampered prescription: the pharmacy must refuse to dispense.
         tampered_path = rx_path
         tampered_original = rx_path.read_bytes()
         flipped = bytearray(tampered_original)
@@ -975,7 +940,6 @@ def test_clinical_pipeline(ctx):
         with session_scope() as db:
             check("Restored prescription verifies again", verify_record(db, rx_record_id).get("valid") is True)
 
-        # Pharmacist approval gates.
         with session_scope() as db:
             careplus = db.query(MedicalCenter).filter(MedicalCenter.center_type == "pharmacy").order_by(MedicalCenter.id).first()
             unapproved = Staff(
@@ -993,7 +957,6 @@ def test_clinical_pipeline(ctx):
                 phone="01900000000",
                 is_approved=True,
             )
-            # A copy of CarePlus's verified Model Pharmacy licensing (all six requirements met).
             source = careplus.compliance
             licensing = PharmacyCompliance(
                 center=test_pharmacy,
@@ -1053,8 +1016,6 @@ def test_clinical_pipeline(ctx):
         with session_scope() as db:
             check("Pharmacy approval restored", db.get(MedicalCenter, test_pharmacy_id).is_approved is True)
 
-        # Model Pharmacy licensing gates (air conditioning, cold chain, Grade-A pharmacist, DGDA
-        # licence, business & tax documents, pharmacist contract).
         web_post(admin, f"/admin/toggle-approval/center/{unlicensed_id}", {})
         with session_scope() as db:
             check("A pharmacy without verified licensing cannot be approved",
@@ -1075,7 +1036,6 @@ def tracker_patient(tracker: Tracker) -> int:
     return next(iter(tracker.patient_ids))
 
 
-# --------------------------------------------------------------------------- residue check
 def test_no_residue(ctx):
     section("FINAL  Database, ledger, uploads and outbox left exactly as found")
     after = snapshot_counts()

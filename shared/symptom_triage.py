@@ -1,17 +1,3 @@
-"""Deterministic clinical symptom-to-specialty triage engine.
-
-The patient describes their illness in free text. The engine normalises the text, matches
-weighted clinical keywords and phrases (whole words only, longest phrase first so that
-"stomach pain" is not double-counted as "stomach"), ranks the medical specialties and, for
-patients under 18, always surfaces a Pediatrician first. It then lists approved doctors of the
-suggested specialties together with their BMDC registration number and full daily chamber
-schedule (center name, type, address, phone, day and hours) so the patient knows exactly where
-and when to go.
-
-The engine is deliberately rule-based (no machine learning): the same input always yields the
-same suggestions, which makes it auditable and explainable during clinical review.
-"""
-
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -43,7 +29,6 @@ SPECIALTY_FOCUS: Dict[str, str] = {
     "General Physician": "general adult medicine and first-line assessment",
 }
 
-# Weighted vocabulary: 3 = strong indicator, 2 = moderate indicator, 1 = weak indicator.
 SPECIALTY_KEYWORDS: Dict[str, Dict[str, int]] = {
     "Cardiologist": {
         "chest pain": 3, "chest tightness": 3, "chest pressure": 3, "chest discomfort": 3,
@@ -121,40 +106,24 @@ SPECIALTY_KEYWORDS: Dict[str, Dict[str, int]] = {
 MAX_SUGGESTIONS = 3
 PEDIATRIC_AGE_LIMIT = 18
 
-# --------------------------------------------------------------------------- emergency red flags
-#
-# Symptoms that can mean a life-threatening condition (heart attack, stroke, severe breathing
-# trouble, major bleeding, poisoning, ...). They do not change the specialty ranking; they add an
-# emergency warning telling the patient not to wait for an appointment. Matching uses the same
-# normalisation and whole-word rule as the triage; a term directly preceded by "no", "not",
-# "without" or "denies" (e.g. "no chest pain") is ignored.
-
-EMERGENCY_NUMBER = "999"  # Bangladesh National Emergency Service
+EMERGENCY_NUMBER = "999"
 
 RED_FLAG_TERMS: Tuple[str, ...] = (
-    # heart
     "chest pain", "chest tightness", "chest pressure", "heart attack",
-    # breathing
     "difficulty breathing", "breathing difficulty", "shortness of breath", "cannot breathe",
     "can't breathe", "unable to breathe", "struggling to breathe", "choking",
-    # bleeding
     "coughing blood", "cough with blood", "vomiting blood", "blood in vomit", "black stool",
     "severe bleeding", "heavy bleeding", "bleeding heavily",
-    # brain and consciousness
     "stroke", "paralysis", "slurred speech", "facial droop", "one sided weakness", "sudden weakness",
     "seizure", "seizures", "convulsion", "convulsions", "loss of consciousness", "unconscious",
     "fainted", "fainting", "passed out", "collapsed", "severe headache", "worst headache",
-    # allergy, poisoning, injury, self-harm
     "anaphylaxis", "swollen tongue", "throat swelling", "poisoning", "poisoned", "overdose",
     "snake bite", "snakebite", "electric shock", "severe burn", "suicidal", "suicide",
     "kill myself", "self harm",
 )
 
-# Phrases that contain a red-flag term but describe a non-urgent pattern.
 _NOT_RED_FLAG: Tuple[str, ...] = ("shortness of breath on exertion",)
 
-# (display term, normalised term, pattern). The text is normalised before matching, so an
-# apostrophe in a display term ("can't") is matched as a space.
 _RED_FLAG_PATTERNS: List[Tuple[str, str, "re.Pattern[str]"]] = [
     (term, term.replace("'", " "), re.compile(r"\b" + re.escape(term.replace("'", " ")) + r"\b"))
     for term in sorted(RED_FLAG_TERMS, key=lambda term: (-len(term), term))
@@ -163,7 +132,6 @@ _NEGATED_TERM = r"\b(?:no|not|without|denies)\s+{term}\b"
 
 
 def detect_red_flags(symptoms_text: Optional[str]) -> List[str]:
-    """Emergency red-flag terms found in a symptom description, in RED_FLAG_TERMS order."""
     working = f" {normalize_symptoms(symptoms_text)} "
     for phrase in _NOT_RED_FLAG:
         working = working.replace(f" {phrase} ", " ")
@@ -173,13 +141,11 @@ def detect_red_flags(symptoms_text: Optional[str]) -> List[str]:
         working = negated.sub(lambda m: " " * len(m.group(0)), working)
         if pattern.search(working):
             found.add(term)
-            # Blank out the phrase so shorter terms inside it are not reported twice.
             working = pattern.sub(lambda m: " " * len(m.group(0)), working)
     return [term for term in RED_FLAG_TERMS if term in found]
 
 
 def emergency_advice(red_flags: Sequence[str]) -> Optional[str]:
-    """The warning shown to the patient when red flags were found, else None."""
     if not red_flags:
         return None
     return (
@@ -188,7 +154,6 @@ def emergency_advice(red_flags: Sequence[str]) -> Optional[str]:
         "Do not wait for an appointment."
     )
 
-# Pre-compiled whole-word patterns, longest phrase first within each specialty.
 _COMPILED: Dict[str, List[Tuple[str, int, "re.Pattern[str]"]]] = {
     specialty: [
         (term, weight, re.compile(r"\b" + re.escape(term) + r"\b"))
@@ -199,7 +164,6 @@ _COMPILED: Dict[str, List[Tuple[str, int, "re.Pattern[str]"]]] = {
 
 
 def normalize_symptoms(symptoms_text: Optional[str]) -> str:
-    """Lower-case, replace punctuation with spaces and collapse whitespace."""
     lowered = (symptoms_text or "").lower()
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", lowered)).strip()
 
@@ -212,7 +176,6 @@ def _match_specialty(normalized_text: str, specialty: str) -> Tuple[int, List[st
         if pattern.search(working):
             score += weight
             matched.append(term)
-            # Blank out the phrase so shorter terms inside it are not counted twice.
             working = pattern.sub(lambda m: " " * len(m.group(0)), working)
     return score, matched
 
@@ -225,12 +188,7 @@ def _reason(specialty: str, matched: Sequence[str]) -> str:
 
 
 def analyze_symptoms(symptoms_text: str, patient_age: Optional[int] = None) -> List[dict]:
-    """Rank medical specialties for a free-text symptom description.
 
-    Returns a list of {"specialty", "score", "matched_keywords", "reason"} ordered by relevance.
-    With no recognised symptom a General Physician is suggested. When patient_age < 18 a
-    Pediatrician is always included and placed first.
-    """
     normalized = normalize_symptoms(symptoms_text)
     scored = []
     for specialty in SPECIALTIES:
@@ -277,11 +235,8 @@ def analyze_symptoms(symptoms_text: str, patient_age: Optional[int] = None) -> L
     return suggestions
 
 
-# --------------------------------------------------------------------------- doctor directory
-
 
 def is_doctor_listable(doctor: Staff) -> bool:
-    """Approved doctor whose primary center (if any) is also approved."""
     return (
         doctor.role == "doctor"
         and bool(doctor.is_approved)
@@ -297,8 +252,6 @@ def _visitable(center: Optional[MedicalCenter]) -> bool:
 
 
 def doctor_visit_center(doctor: Optional[Staff]) -> Optional[MedicalCenter]:
-    """Where a patient who booked ``doctor`` goes: the doctor's primary medical / diagnostic center,
-    else the center of their first available chamber (Saturday -> Friday)."""
     if doctor is None:
         return None
     if _visitable(doctor.center):
@@ -327,10 +280,7 @@ def chamber_public_dict(chamber: DoctorChamber) -> dict:
 
 
 def doctor_public_dict(doctor: Staff) -> dict:
-    """Public directory entry: identity, BMDC number, primary center and daily chamber schedule.
 
-    Only available chambers at approved centers are listed, Saturday -> Friday.
-    """
     center = doctor.center
     chambers = [
         chamber
@@ -368,7 +318,6 @@ def _approved_doctors(db: Session) -> List[Staff]:
 
 
 def list_public_doctors(db: Session, specialty: Optional[str] = None) -> List[dict]:
-    """All approved doctors (optionally of one specialty, case-insensitive) as public dicts."""
     wanted = (specialty or "").strip().lower()
     doctors = _approved_doctors(db)
     if wanted:
@@ -377,19 +326,7 @@ def list_public_doctors(db: Session, specialty: Optional[str] = None) -> List[di
 
 
 def suggest_doctors(db: Session, symptoms_text: str, patient_age: Optional[int] = None) -> dict:
-    """Triage the symptoms and list approved doctors of the suggested specialties.
 
-    Returns {
-        "symptoms": str,
-        "patient_age": Optional[int],
-        "suggested_specialties": [ {specialty, score, matched_keywords, reason}, ... ],
-        "doctors": [ doctor_public_dict(...), ... ]   # ordered by specialty rank, then name
-        "fallback_used": bool  # True when no doctor matched and all approved doctors are listed
-        "emergency": bool,     # True when emergency red flags were found
-        "red_flags": [str, ...],
-        "emergency_message": Optional[str],
-    }
-    """
     suggestions = analyze_symptoms(symptoms_text, patient_age)
     red_flags = detect_red_flags(symptoms_text)
     rank = {entry["specialty"].lower(): position for position, entry in enumerate(suggestions)}
@@ -422,7 +359,6 @@ def suggest_doctors(db: Session, symptoms_text: str, patient_age: Optional[int] 
 
 
 def approved_centers(db: Session, center_type: Optional[str] = None) -> List[MedicalCenter]:
-    """Approved facilities, optionally filtered by center_type, ordered by name."""
     query = db.query(MedicalCenter).filter(MedicalCenter.is_approved.is_(True))
     if center_type:
         query = query.filter(MedicalCenter.center_type == center_type)

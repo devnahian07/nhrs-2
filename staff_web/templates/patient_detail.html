@@ -16,9 +16,9 @@
     background: rgba(255, 255, 255, 0.12);
     color: var(--nhrs-ice);
     font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .chart-section-num {
     display: inline-flex;
@@ -93,7 +93,7 @@
   .chart-form-body { padding: 1rem 1.1rem; border: 1px solid var(--nhrs-border); border-left: 4px solid var(--nhrs-cyan); border-radius: var(--nhrs-radius-sm); background: #fbfdfe; }
   .record-grid > [data-record-kind] { display: flex; }
   .record-grid .record-card { flex: 1 1 auto; width: 100%; margin-bottom: 0; }
-  .record-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+  .record-title { margin: 0; color: var(--nhrs-navy); font-size: 1rem; font-weight: 500; overflow-wrap: anywhere; }
   .record-card .badge-email-sent, .record-card .badge-email-none { white-space: normal; text-align: left; }
   .record-card .pdf-frame { height: 340px; }
   .record-card .record-preview img { max-height: 300px; }
@@ -105,9 +105,9 @@
   .verify-modal-header.is-bad { background: var(--nhrs-tampered); color: #fff; }
   .verify-modal-header.is-ok .btn-close, .verify-modal-header.is-bad .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
   .verify-facts { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 0.45rem 1rem; margin: 0; }
-  .verify-facts dt { color: var(--nhrs-muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .verify-facts dt { color: var(--nhrs-muted); font-size: 0.78rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .verify-facts dd { margin: 0; overflow-wrap: anywhere; }
-  .verify-facts dd.is-problem { color: var(--nhrs-tampered); font-weight: 700; }
+  .verify-facts dd.is-problem { color: var(--nhrs-tampered); font-weight: 500; }
   @media (max-width: 575.98px) {
     .verify-facts { grid-template-columns: 1fr; }
     .chart-toolbar .btn { flex: 1 1 auto; }
@@ -150,14 +150,13 @@
   </ol>
 </nav>
 
-{# ------------------------------------------------------------------ 1. Demographics & Health ID #}
 <section class="patient-header u-rise-in" id="section-1" aria-labelledby="chart-patient-name">
   <div class="chart-identity">
     <span class="avatar" aria-hidden="true">
       {% if initials %}{{ initials }}{% else %}<i class="fa-solid fa-user"></i>{% endif %}
     </span>
     <div class="min-w-0">
-      <span class="chart-section-tag"><span class="chart-section-num">1</span>Demographics &amp; Health ID</span>
+      <span class="chart-section-tag"><span class="chart-section-num">1</span>Demographics &amp; health ID</span>
       <h1 class="patient-name" id="chart-patient-name">{{ patient.full_name }}</h1>
       <div class="patient-ids">
         <span class="{{ 'badge-nid' if patient.id_label == 'NID' else 'badge-uid' }}" title="{{ patient.id_type }}">
@@ -213,12 +212,12 @@
   <div class="page-actions">
     {% if can_prescribe %}
       <a class="btn btn-teal u-press" href="{{ url_for('new_prescription', health_id=patient.health_id, appointment_id=active_visit.id if active_visit else None) }}">
-        <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>{{ 'Write Prescription for this Visit' if active_visit else 'New Prescription' }}
+        <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>{{ 'Write prescription for this visit' if active_visit else 'New prescription' }}
       </a>
     {% endif %}
     {% if can_upload %}
       <a class="btn btn-navy u-press" href="{{ url_for('upload_image', health_id=patient.health_id) }}">
-        <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload Report
+        <i class="fa-solid fa-file-arrow-up me-1" aria-hidden="true"></i>Upload report
       </a>
     {% endif %}
   </div>
@@ -290,7 +289,7 @@
   {% set visit = my_active_appointments[0] %}
   <div class="visit-callout u-rise-in" role="region" aria-label="Your active visit">
     <div class="min-w-0">
-      <div class="fw-bold text-navy">
+      <div class="fw-medium text-navy">
         <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>
         {% if visit.status == 'in_consultation' %}Consultation in progress{% else %}Booked with you{% endif %}
         &middot; appointment #{{ visit.id }}
@@ -306,11 +305,10 @@
 {% endif %}
 </div>
 
-{# ------------------------------------------------------------------ Past history (loaded for every consultation) #}
 <section class="section-card u-rise-in history-card" id="past-history" aria-labelledby="past-history-title" data-live-region="past-history">
   <div class="section-card-header">
     <h2 class="section-card-title" id="past-history-title">
-      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past History
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past history
     </h2>
     <div class="section-actions">
       {% if history.doctors_seen %}
@@ -324,10 +322,9 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ 2. Appointments & reported symptoms #}
 <section class="section-card u-rise-in" id="section-2" aria-labelledby="section-2-title" data-live-region="section-2">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="section-2-title"><span class="section-number">2</span>Appointments &amp; Reported Symptoms</h2>
+    <h2 class="section-card-title" id="section-2-title"><span class="section-number">2</span>Appointments &amp; reported symptoms</h2>
     <div class="section-actions">
       <span class="badge-soft">{{ active_appointments|length }} active &middot; {{ appointments|length }} total</span>
       {% if can_assign %}
@@ -443,7 +440,7 @@
                       {% endfor %}
                     </select>
                     <button type="submit" class="btn btn-sm btn-teal">
-                      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor else 'Book Doctor' }}
+                      <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor else 'Book doctor' }}
                     </button>
                   </form>
                 {% else %}
@@ -469,10 +466,9 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ 3. Diagnostic orders #}
 <section class="section-card u-rise-in" id="section-3" aria-labelledby="section-3-title" data-live-region="section-3">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="section-3-title"><span class="section-number">3</span>Diagnostic Orders</h2>
+    <h2 class="section-card-title" id="section-3-title"><span class="section-number">3</span>Diagnostic orders</h2>
     <div class="section-actions">
       <span class="badge-ordered">{{ pending_orders|length }} awaiting result</span>
       <span class="badge-soft">{{ diagnostic_orders|length }} total</span>
@@ -481,7 +477,7 @@
   <div class="section-card-body">
     {% if can_order %}
       <details class="chart-form" id="order-test-form"{% if open_form == 'order' %} open data-scroll-on-load{% endif %}>
-        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-vial" aria-hidden="true"></i>Order Diagnostic Test</summary>
+        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-vial" aria-hidden="true"></i>Order diagnostic test</summary>
         <form method="post" action="{{ url_for('order_diagnosis', health_id=patient.health_id) }}" class="chart-form-body" data-live-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="row g-3">
@@ -593,16 +589,15 @@
       <div class="empty-state u-fade-in">
         <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-flask-vial"></i></span>
         <h3 class="h6">No diagnostic tests ordered</h3>
-        <p class="mb-0 small">{% if can_order %}Use "Order Diagnostic Test" to request lab work or imaging.{% else %}Tests ordered by the treating doctor will appear here.{% endif %}</p>
+        <p class="mb-0 small">{% if can_order %}Use "Order diagnostic test" to request lab work or imaging.{% else %}Tests ordered by the treating doctor will appear here.{% endif %}</p>
       </div>
     {% endif %}
   </div>
 </section>
 
-{# ------------------------------------------------------------------ 4. Medical records & diagnostic images #}
 <section class="section-card u-rise-in" id="section-4" aria-labelledby="section-4-title" data-live-region="section-4">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="section-4-title"><span class="section-number">4</span>Medical Records &amp; Diagnostic Images</h2>
+    <h2 class="section-card-title" id="section-4-title"><span class="section-number">4</span>Medical records &amp; diagnostic images</h2>
     <div class="section-actions">
       {% if integrity_summary.total %}
         <span class="badge-verified"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{{ integrity_summary.verified }} intact</span>
@@ -724,10 +719,9 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ 5. Prescribed medicines #}
 <section class="section-card u-rise-in" id="section-5" aria-labelledby="section-5-title" data-live-region="section-5">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="section-5-title"><span class="section-number">5</span>Prescribed Medicines</h2>
+    <h2 class="section-card-title" id="section-5-title"><span class="section-number">5</span>Prescribed medicines</h2>
     <div class="section-actions">
       <span class="badge-dispensed">{{ dispensed_medicines }} dispensed</span>
       <span class="badge-undispensed">{{ pending_medicines }} awaiting</span>
@@ -740,7 +734,7 @@
         <article class="rx-group-card u-hover-lift {{ 'is-verified' if group.verified else 'is-tampered' }}" aria-labelledby="rx-{{ rx.id }}-title">
           <div class="rx-group-header">
             <div class="min-w-0">
-              <div class="fw-bold text-navy" id="rx-{{ rx.id }}-title">
+              <div class="fw-medium text-navy" id="rx-{{ rx.id }}-title">
                 <i class="fa-solid fa-prescription me-1" aria-hidden="true"></i>Prescription #{{ rx.id }}
                 <span class="small text-secondary fw-normal ms-1">{{ rx.uploaded_at|dt }}</span>
               </div>
@@ -808,16 +802,15 @@
       <div class="empty-state u-fade-in">
         <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-pills"></i></span>
         <h3 class="h6">No medicines prescribed</h3>
-        <p class="mb-0 small">Medicines from digitally signed prescriptions appear here with their pharmacy dispensing status.</p>
+        <p class="mb-0 small">Medicines from sealed prescriptions appear here with their pharmacy dispensing status.</p>
       </div>
     {% endif %}
   </div>
 </section>
 
-{# ------------------------------------------------------------------ 6. Recommended surgeries #}
 <section class="section-card u-rise-in" id="section-6" aria-labelledby="section-6-title" data-live-region="section-6">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="section-6-title"><span class="section-number">6</span>Recommended Surgeries</h2>
+    <h2 class="section-card-title" id="section-6-title"><span class="section-number">6</span>Recommended surgeries</h2>
     <div class="section-actions">
       <span class="badge-soft">{{ surgery_orders|length }} total</span>
     </div>
@@ -825,7 +818,7 @@
   <div class="section-card-body">
     {% if can_order %}
       <details class="chart-form" id="surgery-form"{% if open_form == 'surgery' %} open data-scroll-on-load{% endif %}>
-        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i>Recommend Surgery</summary>
+        <summary class="btn btn-sm btn-teal"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i>Recommend surgery</summary>
         <form method="post" action="{{ url_for('order_surgery', health_id=patient.health_id) }}" class="chart-form-body" data-live-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="row g-3">
@@ -939,7 +932,6 @@
   (function () {
     "use strict";
 
-    /* Open a <details> form (Order Diagnostic Test / Recommend Surgery) and focus its first field. */
     function openDetails(id, appointmentId) {
       var details = document.getElementById(id);
       if (!details) {
@@ -989,7 +981,6 @@
       invalidForm.scrollIntoView({ block: "start" });
     }
 
-    /* Record filter: all / diagnostic reports & images / prescriptions (kept across live updates). */
     var recordFilter = "all";
     function applyRecordFilter() {
       var filterGroup = document.querySelector("[data-record-filters]");
@@ -1017,7 +1008,6 @@
     document.addEventListener("nhrs:region-updated", applyRecordFilter);
     applyRecordFilter();
 
-    /* Live blockchain verification: fetch the JSON verify_record() result and show it in a modal. */
     var STATUS_CLASS = { good: "verified", bad: "tamp" + "ered" };
     var modalElement = document.getElementById("verifyModal");
     var modalHeader = document.getElementById("verifyModalHeader");

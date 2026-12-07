@@ -9,8 +9,6 @@ import '../widgets/fade_slide_in.dart';
 import 'record_detail_screen.dart';
 import 'notifications_screen.dart';
 
-/// Care & Orders tab: diagnostic orders with the approved diagnostic center directory,
-/// prescribed medicines with dispense status, and recommended surgeries.
 class OrdersCentersScreen extends StatelessWidget {
   const OrdersCentersScreen({super.key});
 
@@ -24,9 +22,9 @@ class OrdersCentersScreen extends StatelessWidget {
           actions: const [NotificationBell(), SizedBox(width: 4)],
           bottom: const TabBar(
             tabs: [
-              Tab(icon: Icon(Icons.biotech_outlined), text: 'Diagnostics'),
-              Tab(icon: Icon(Icons.medication_outlined), text: 'Medicines'),
-              Tab(icon: Icon(Icons.healing_outlined), text: 'Surgeries'),
+              Tab(icon: Icon(Icons.biotech_outlined, size: 20), text: 'Diagnostics'),
+              Tab(icon: Icon(Icons.medication_outlined, size: 20), text: 'Medicines'),
+              Tab(icon: Icon(Icons.healing_outlined, size: 20), text: 'Surgeries'),
             ],
           ),
         ),
@@ -53,27 +51,21 @@ String _doctorLabel(String? name, String? specialty) {
   return specialty == null ? name : '$name ($specialty)';
 }
 
-/// Shared load / refresh / error state for the three tabs. Live updates ([LiveRefreshMixin])
-/// re-run [fetch] silently: the current content stays on screen and errors are ignored.
 mixin _TabLoader<T extends StatefulWidget> on LiveRefreshMixin<T> {
   bool loading = true;
   bool loadedOnce = false;
   String? error;
 
-  /// Fetches the tab's data and stores it with setState; throws [ApiException] on failure.
   Future<void> fetch();
 
   @override
   Future<void> reloadSilently() async {
-    // Before the first successful load the visible loader / error state owns the tab.
     if (!loadedOnce || loading) return;
     try {
       await fetch();
       if (!mounted) return;
       setState(() => error = null);
-    } on ApiException {
-      // Keep the data already on screen; the next live update or a pull-to-refresh retries.
-    }
+    } on ApiException catch (_) {}
   }
 
   Future<void> reload() async {
@@ -100,7 +92,6 @@ mixin _TabLoader<T extends StatefulWidget> on LiveRefreshMixin<T> {
     }
   }
 
-  /// Loading / first-load error states, or null when content can be shown.
   Widget? buildPlaceholder({required String loadingMessage, required String errorTitle}) {
     if (loading) return _TabSkeleton(key: const ValueKey<String>('loading'), message: loadingMessage);
     final message = error;
@@ -128,10 +119,6 @@ Widget _scrollableList(Future<void> Function() onRefresh, List<Widget> children)
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Diagnostics
-// ---------------------------------------------------------------------------------------------
-
 class _DiagnosticsTab extends StatefulWidget {
   const _DiagnosticsTab();
 
@@ -154,7 +141,6 @@ class _DiagnosticsTabState extends State<_DiagnosticsTab>
     reload();
   }
 
-  /// The center directory is secondary: its failure is shown inline instead of failing the tab.
   Future<(List<MedicalCenterModel>, String?)> _fetchCenters() async {
     try {
       return (await apiService.getCenters(centerType: 'diagnostic_center'), null);
@@ -216,7 +202,7 @@ class _DiagnosticsTabState extends State<_DiagnosticsTab>
       ),
       const SizedBox(height: 12),
       const SectionHeader(
-        title: 'Pending Tests',
+        title: 'Pending tests',
         subtitle: 'Visit an approved diagnostic center below with your Health ID',
         icon: Icons.pending_actions_outlined,
       ),
@@ -227,8 +213,8 @@ class _DiagnosticsTabState extends State<_DiagnosticsTab>
           Padding(padding: const EdgeInsets.only(bottom: 10), child: _DiagnosticOrderCard(order: order)),
       const SizedBox(height: 12),
       const SectionHeader(
-        title: 'Completed Tests',
-        subtitle: 'Reports are anchored on the blockchain and emailed to you',
+        title: 'Completed tests',
+        subtitle: 'Reports are sealed on the ledger and emailed to you',
         icon: Icons.assignment_turned_in_outlined,
       ),
       if (completed.isEmpty)
@@ -238,7 +224,7 @@ class _DiagnosticsTabState extends State<_DiagnosticsTab>
           Padding(padding: const EdgeInsets.only(bottom: 10), child: _DiagnosticOrderCard(order: order)),
       const SizedBox(height: 12),
       const SectionHeader(
-        title: 'Approved Diagnostic Centers',
+        title: 'Approved diagnostic centers',
         subtitle: 'Facilities approved by the NHRS administrator',
         icon: Icons.local_hospital_outlined,
       ),
@@ -262,32 +248,24 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Count-up is a flourish only: with reduced motion it lands on the value at once.
-    final countDuration = (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : Motion.long;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: tone.background, shape: BoxShape.circle),
-              child: Icon(tone.icon, color: tone.foreground, size: 22),
-            ),
+            Icon(tone.icon, color: Palette.textFaint, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0, end: value.toDouble()),
-                    duration: countDuration,
-                    curve: Motion.emphasized,
-                    builder: (context, animatedValue, child) => Text(
-                      // The reduced-motion ramp still lands on the exact count.
-                      '${animatedValue.round()}',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: Palette.text),
+                  Text(
+                    '$value',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 20,
+                      color: Palette.text,
+                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     ),
                   ),
                   Text(label, style: const TextStyle(color: Palette.textMuted, fontSize: 12.5)),
@@ -322,13 +300,13 @@ class _DiagnosticOrderCard extends StatelessWidget {
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.science_outlined, color: Palette.blue),
+                  child: Icon(Icons.science_outlined, size: 20, color: Palette.textFaint),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     order.testName,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
+                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: Palette.text),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -355,16 +333,16 @@ class _DiagnosticOrderCard extends StatelessWidget {
                 child: _PressScale(
                   child: FilledButton.tonalIcon(
                     onPressed: () => _openRecord(context, reportId),
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                     icon: const Icon(Icons.description_outlined, size: 18),
                     label: const Text('View report'),
                   ),
                 ),
               ),
             ] else if (order.isCompleted) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               const Text(
-                'The report has not been linked to this order yet.',
+                'The report has not been linked to this order yet',
                 style: TextStyle(color: Palette.textMuted, fontSize: 12.5),
               ),
             ],
@@ -392,12 +370,7 @@ class _CenterCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(color: Palette.ice, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.local_hospital_outlined, color: Palette.blue),
-                ),
+                const Icon(Icons.local_hospital_outlined, size: 20, color: Palette.textFaint),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -405,19 +378,20 @@ class _CenterCard extends StatelessWidget {
                     children: [
                       Text(
                         center.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
+                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: Palette.text),
                       ),
                       const SizedBox(height: 4),
                       StatusBadge(
                         label: '${center.centerTypeLabel} · Approved',
-                        tone: const StatusTone(Palette.verifiedContainer, Palette.verified, Icons.verified_outlined),
+                        tone: StatusTone.neutral,
+                        showIcon: false,
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (center.address.isNotEmpty)
               DetailRow(icon: Icons.place_outlined, label: 'Address', value: center.address, labelWidth: 72),
             if (email != null) DetailRow(icon: Icons.email_outlined, label: 'Email', value: email, labelWidth: 72),
@@ -428,10 +402,6 @@ class _CenterCard extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Medicines
-// ---------------------------------------------------------------------------------------------
 
 class _MedicinesTab extends StatefulWidget {
   const _MedicinesTab();
@@ -477,8 +447,7 @@ class _MedicinesTabState extends State<_MedicinesTab>
         child: const StateMessageView(
           icon: Icons.medication_outlined,
           title: 'No prescribed medicines',
-          message: 'Medicines from your digitally signed prescriptions will appear here with their dispense '
-              'status.',
+          message: 'Medicines from your prescriptions will appear here with their dispense status.',
         ),
       );
     } else {
@@ -488,7 +457,6 @@ class _MedicinesTabState extends State<_MedicinesTab>
   }
 
   List<Widget> _buildContent() {
-    // Group the medicines by prescription record, keeping the server's newest-first order.
     final groups = <int, List<PrescriptionItemModel>>{};
     for (final item in _items) {
       groups.putIfAbsent(item.recordId, () => <PrescriptionItemModel>[]).add(item);
@@ -509,8 +477,8 @@ class _MedicinesTabState extends State<_MedicinesTab>
       const SizedBox(height: 12),
       const MessageBanner(
         icon: Icons.local_pharmacy_outlined,
-        message: 'Show your Health ID at an approved pharmacy. The pharmacist verifies each prescription on the '
-            'blockchain before dispensing.',
+        message: 'Show your Health ID at an approved pharmacy. The pharmacist checks each prescription against '
+            'the ledger before dispensing.',
       ),
       const SizedBox(height: 12),
       for (final entry in groups.entries)
@@ -541,19 +509,19 @@ class _PrescriptionGroupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            color: Palette.surfaceMuted,
+            color: Palette.background,
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
             child: Row(
               children: [
-                const Icon(Icons.receipt_long_outlined, color: Palette.blue),
-                const SizedBox(width: 10),
+                const Icon(Icons.receipt_long_outlined, size: 20, color: Palette.textFaint),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Prescription #$recordId',
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: Palette.text),
+                        style: const TextStyle(fontWeight: FontWeight.w500, color: Palette.text),
                       ),
                       if (subtitle.isNotEmpty)
                         Text(subtitle, style: const TextStyle(color: Palette.textMuted, fontSize: 12.5)),
@@ -597,7 +565,7 @@ class _MedicineRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.medicineName,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
+                  style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: Palette.text),
                 ),
               ),
               const SizedBox(width: 8),
@@ -610,7 +578,7 @@ class _MedicineRow extends StatelessWidget {
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 8,
             children: [
               _DoseChip(icon: Icons.medication_outlined, label: 'Dosage', value: item.dosage),
               _DoseChip(icon: Icons.schedule, label: 'Frequency', value: item.frequency),
@@ -622,8 +590,8 @@ class _MedicineRow extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outline, size: 16, color: Palette.textFaint),
-                const SizedBox(width: 6),
+                const Icon(Icons.info_outline, size: 18, color: Palette.textFaint),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(instructions, style: const TextStyle(color: Palette.text, fontSize: 13.5, height: 1.35)),
                 ),
@@ -638,7 +606,7 @@ class _MedicineRow extends StatelessWidget {
                 if (item.dispensedByName != null) 'by ${item.dispensedByName}',
                 if (dispensedAt != null) 'on ${formatDateTimeLabel(dispensedAt)}',
               ].join(' '),
-              style: const TextStyle(color: Palette.verified, fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: Palette.textMuted, fontSize: 12.5),
             ),
           ],
         ],
@@ -657,17 +625,17 @@ class _DoseChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: Palette.background,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Palette.divider),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: Palette.blue),
-          const SizedBox(width: 6),
+          Icon(icon, size: 16, color: Palette.textFaint),
+          const SizedBox(width: 8),
           Flexible(
             child: Text.rich(
               TextSpan(
@@ -675,7 +643,7 @@ class _DoseChip extends StatelessWidget {
                   TextSpan(text: '$label: ', style: const TextStyle(color: Palette.textMuted)),
                   TextSpan(
                     text: value.trim().isEmpty ? '-' : value,
-                    style: const TextStyle(color: Palette.text, fontWeight: FontWeight.w600),
+                    style: const TextStyle(color: Palette.text, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
@@ -687,10 +655,6 @@ class _DoseChip extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Surgeries
-// ---------------------------------------------------------------------------------------------
 
 class _SurgeriesTab extends StatefulWidget {
   const _SurgeriesTab();
@@ -762,8 +726,8 @@ class _SurgeryCard extends StatelessWidget {
     final isEmergency = surgery.urgency == 'emergency';
     return Card(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: isEmergency ? const BorderSide(color: Palette.tampered, width: 1.5) : BorderSide.none,
+        borderRadius: BorderRadius.circular(12),
+        side: isEmergency ? const BorderSide(color: Palette.tampered, width: 1.5) : const BorderSide(color: Palette.divider),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -773,11 +737,13 @@ class _SurgeryCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: urgencyTone.background, shape: BoxShape.circle),
-                  child: Icon(Icons.healing_outlined, color: urgencyTone.foreground),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.healing_outlined,
+                    size: 20,
+                    color: isEmergency ? Palette.tampered : Palette.textFaint,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -786,12 +752,12 @@ class _SurgeryCard extends StatelessWidget {
                     children: [
                       Text(
                         surgery.procedureName,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.text),
+                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           StatusBadge(label: surgery.urgencyLabel, tone: urgencyTone),
                           StatusBadge(label: surgery.statusLabel, tone: StatusTone.surgeryStatus(surgery.status)),
@@ -838,13 +804,6 @@ class _SurgeryCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Motion helpers: shimmer skeletons for loading states and a tactile press-scale.
-// All of them degrade to no-motion when the platform asks to reduce motion.
-// ---------------------------------------------------------------------------------------------
-
-/// Subtle scale-down while pressed. Uses a [Listener] (not a gesture recogniser) so it only
-/// observes pointers and never competes with the child button's own tap handling.
 class _PressScale extends StatefulWidget {
   final Widget child;
 
@@ -878,59 +837,15 @@ class _PressScaleState extends State<_PressScale> {
   }
 }
 
-/// Slides a gradient horizontally so the shimmer highlight sweeps across the skeleton.
-class _SlideGradient extends GradientTransform {
-  final double slide;
-
-  const _SlideGradient(this.slide);
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) =>
-      Matrix4.translationValues(bounds.width * slide, 0, 0);
-}
-
-/// Sweeps a soft highlight across its (opaque) skeleton child. Static when motion is reduced.
-class _Shimmer extends StatefulWidget {
+class _Shimmer extends StatelessWidget {
   final Widget child;
 
   const _Shimmer({required this.child});
 
   @override
-  State<_Shimmer> createState() => _ShimmerState();
+  Widget build(BuildContext context) => child;
 }
 
-class _ShimmerState extends State<_Shimmer> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1250))..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return widget.child;
-    return AnimatedBuilder(
-      animation: _controller,
-      child: widget.child,
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (bounds) => LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: const [Palette.surfaceMuted, Color(0xFFF8FBFD), Palette.surfaceMuted],
-          stops: const [0.35, 0.5, 0.65],
-          transform: _SlideGradient(_controller.value * 2 - 1),
-        ).createShader(bounds),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// A single rounded placeholder bar.
 class _SkeletonBox extends StatelessWidget {
   final double? width;
   final double height;
@@ -950,7 +865,6 @@ class _SkeletonBox extends StatelessWidget {
   }
 }
 
-/// A card-shaped skeleton with a leading tile, a title bar and a few text lines.
 class _CardSkeleton extends StatelessWidget {
   final int lines;
 
@@ -967,11 +881,11 @@ class _CardSkeleton extends StatelessWidget {
             children: [
               const Row(
                 children: [
-                  _SkeletonBox(width: 40, height: 40, radius: 12),
+                  _SkeletonBox(width: 20, height: 20, radius: 6),
                   SizedBox(width: 12),
                   Expanded(child: _SkeletonBox(width: 160, height: 15)),
                   SizedBox(width: 12),
-                  _SkeletonBox(width: 64, height: 20, radius: 20),
+                  _SkeletonBox(width: 64, height: 20, radius: 6),
                 ],
               ),
               const SizedBox(height: 16),
@@ -988,7 +902,6 @@ class _CardSkeleton extends StatelessWidget {
   }
 }
 
-/// A stat-tile-shaped skeleton (icon disc + two short bars).
 class _StatSkeleton extends StatelessWidget {
   const _StatSkeleton();
 
@@ -996,11 +909,11 @@ class _StatSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Card(
       child: Padding(
-        padding: EdgeInsets.all(14),
+        padding: EdgeInsets.all(16),
         child: _Shimmer(
           child: Row(
             children: [
-              _SkeletonBox(width: 40, height: 40, radius: 20),
+              _SkeletonBox(width: 20, height: 20, radius: 6),
               SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1020,8 +933,6 @@ class _StatSkeleton extends StatelessWidget {
   }
 }
 
-/// Loading placeholder for the Care & Orders tabs: a stat row plus a few card skeletons,
-/// cross-faded into the real content by the tab's [AnimatedSwitcher].
 class _TabSkeleton extends StatelessWidget {
   final String message;
 

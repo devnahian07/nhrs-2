@@ -2,23 +2,15 @@ import 'package:intl/intl.dart';
 
 import 'medical_record.dart';
 
-// ---------------------------------------------------------------------------------------------
-// Money helpers (Bangladeshi Taka, 1 Taka = 100 paisa)
-// ---------------------------------------------------------------------------------------------
-
-/// The Taka sign used for every amount in the app.
 const String kTakaSign = '৳';
 
 final NumberFormat _takaNumber = NumberFormat('#,##0.00', 'en_US');
 
-/// "৳1,250.00" for 125000 paisa. Negative amounts keep their sign in front of the Taka sign.
 String formatTaka(int paisa) {
   final sign = paisa < 0 ? '-' : '';
   return '$sign$kTakaSign${_takaNumber.format(paisa.abs() / 100)}';
 }
 
-/// Parses a decimal Taka string ("450.00", "12.5", "1,200") into exact paisa, or null when the
-/// value is missing or malformed. Avoids floating point so "0.29" stays 29 paisa.
 int? parseTakaToPaisa(Object? value) {
   if (value == null) return null;
   if (value is int) return value * 100;
@@ -32,19 +24,13 @@ int? parseTakaToPaisa(Object? value) {
   final wholePaisa = (int.tryParse(whole.isEmpty ? '0' : whole) ?? 0) * 100;
   final padded = '${fraction}00'.substring(0, 2);
   var paisa = wholePaisa + (int.tryParse(padded) ?? 0);
-  // Round half up on the third decimal, if any.
   if (fraction.length > 2 && (int.tryParse(fraction[2]) ?? 0) >= 5) paisa += 1;
   return match.group(1) == '-' ? -paisa : paisa;
 }
 
 extension _MoneyReader on Map<String, dynamic> {
-  /// Exact paisa from `<key>_paisa`, falling back to the decimal `<key>` string, then 0.
   int readPaisa(String key) => readIntOrNull('${key}_paisa') ?? parseTakaToPaisa(this[key]) ?? 0;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Vocabularies shared with the server
-// ---------------------------------------------------------------------------------------------
 
 const Map<String, String> kBillStatusLabels = {
   'unpaid': 'Unpaid',
@@ -65,11 +51,6 @@ const Map<String, String> kProductCategoryLabels = {
   'other': 'Other',
 };
 
-// ---------------------------------------------------------------------------------------------
-// Models
-// ---------------------------------------------------------------------------------------------
-
-/// One line of a pharmacy bill (a product handed over at the counter).
 class PharmacyBillItem {
   final int id;
   final int? productId;
@@ -122,7 +103,6 @@ class PharmacyBillItem {
 
   bool get isPrescribed => prescriptionItemId != null || prescribedMedicine != null;
 
-  /// "3 strip x ৳12.00" (or "3 x ৳12.00" without a unit).
   String get quantityLabel {
     final unitLabel = unit;
     return unitLabel == null
@@ -131,8 +111,6 @@ class PharmacyBillItem {
   }
 }
 
-/// A bill created by a pharmacist when medicines or other items are handed to the patient
-/// (PharmacyBillResponse). Bills are paid at the pharmacy counter.
 class PharmacyBill {
   final int id;
   final String billNumber;
@@ -212,7 +190,6 @@ class PharmacyBill {
 
   int get itemCount => items.length;
 
-  /// "3 items" / "1 item".
   String get itemCountLabel => itemCount == 1 ? '1 item' : '$itemCount items';
 
   String get totalLabel => formatTaka(totalPaisa);

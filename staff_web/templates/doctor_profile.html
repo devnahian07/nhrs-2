@@ -2,8 +2,6 @@
 
 {% block title %}My Profile &amp; Chambers{% endblock %}
 
-{#- 7-day chamber editor (Saturday -> Friday), identical to the one on the registration page.
-    base.html greys out unticked rows and disables their [data-chamber-field] inputs. -#}
 {% macro chamber_editor() -%}
   <div class="chamber-toolbar">
     <span id="chamberCount" class="badge-soft" aria-live="polite">0 days selected</span>
@@ -105,7 +103,7 @@
     margin: 0;
     color: var(--nhrs-navy);
     font-size: 1.15rem;
-    font-weight: 800;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .profile-tags {
@@ -140,10 +138,10 @@
     background: #f7f9fb;
     color: #9aa8b5;
     font-size: 0.74rem;
-    font-weight: 700;
+    font-weight: 500;
     text-align: center;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: 0;
   }
   .week-day.is-on {
     border-color: var(--nhrs-cyan);
@@ -176,7 +174,7 @@
     margin: 0;
     color: var(--nhrs-navy);
     font-size: 1.02rem;
-    font-weight: 800;
+    font-weight: 500;
   }
   .schedule-center small {
     display: block;
@@ -251,9 +249,9 @@
       display: block;
       color: var(--nhrs-muted);
       font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
     }
   }
 </style>
@@ -272,7 +270,7 @@
       <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Doctor profile
       {%- if doctor.bmdc_number %} &middot; {{ doctor.bmdc_number }}{% endif %}
     </span>
-    <h1 class="page-title">My Profile &amp; Chamber Schedule</h1>
+    <h1 class="page-title">My profile &amp; chamber schedule</h1>
     <p class="page-subtitle">
       Keep your specialty, qualification and weekly chambers accurate - patients use this schedule in the NHRS app to know where and when to reach you,
       and assistants use your specialty to assign matching patients.
@@ -286,7 +284,6 @@
 </header>
 
 <div class="row g-4 mb-4">
-  {# ---------------------------------------------------------------- profile summary #}
   <div class="col-xl-4">
     <section class="section-card profile-card h-100 mb-0 u-rise-in" aria-labelledby="profile-title">
       <div class="section-card-header">
@@ -363,7 +360,6 @@
     </section>
   </div>
 
-  {# ---------------------------------------------------------------- patient-facing preview #}
   <div class="col-xl-8">
     <section class="section-card h-100 mb-0 u-rise-in" aria-labelledby="preview-title">
       <div class="section-card-header">
@@ -437,7 +433,6 @@
   </div>
 </div>
 
-{# ------------------------------------------------------------------ edit form #}
 <form method="post" action="{{ url_for('doctor_profile') }}" id="doctorForm" class="section-card" data-submit-once>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
@@ -515,7 +510,7 @@
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-outline-secondary" href="{{ url_for('doctor_profile') }}">Discard changes</a>
       <button type="submit" class="btn btn-teal u-press">
-        <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save Profile &amp; Schedule
+        <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save profile &amp; schedule
       </button>
     </div>
   </div>
@@ -622,8 +617,6 @@
       });
     }
 
-    /* Registered on the form itself, so stopPropagation() keeps base.html's data-submit-once
-       handler (on document) from locking the form when the submit is blocked here. */
     form.addEventListener("submit", function (event) {
       if (countDays() === 0) {
         event.preventDefault();

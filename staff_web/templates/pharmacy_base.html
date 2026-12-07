@@ -1,5 +1,3 @@
-{#- Layout of the separate NHRS Pharmacy site (/pharmacy/...). Every pharmacy_*.html extends this.
-    Blocks for pages: title, content, scripts (and head_extra). -#}
 {% extends "base.html" %}
 
 {% block body_class %}pharmacy-site{% endblock %}
@@ -58,17 +56,17 @@
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
           <li class="nav-item">
             <a class="nav-link u-press{% if endpoint == 'pharmacy_login' %} active{% endif %}" href="{{ url_for('pharmacy_login') }}">
-              <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Pharmacy Sign In
+              <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Pharmacy sign in
             </a>
           </li>
           <li class="nav-item">
             <a class="nav-link u-press{% if endpoint == 'pharmacy_register' %} active{% endif %}" href="{{ url_for('pharmacy_register') }}">
-              <i class="fa-solid fa-shop me-1" aria-hidden="true"></i>Register your Pharmacy
+              <i class="fa-solid fa-shop me-1" aria-hidden="true"></i>Register your pharmacy
             </a>
           </li>
           <li class="nav-item">
             <a class="nav-link u-press" href="{{ url_for('login') }}">
-              <i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Staff Portal
+              <i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Staff portal
             </a>
           </li>
         </ul>

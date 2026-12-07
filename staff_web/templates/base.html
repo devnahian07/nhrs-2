@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#0061a4">
   <meta name="description" content="{{ app_full_name }} - secure staff portal with blockchain-based tamper detection for medical records.">
-  <title>{% block title %}Staff Portal{% endblock %} | {{ app_name }} 2.0</title>
+  <title>{% block title %}Staff portal{% endblock %} | {{ app_name }} 2.0</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230061A4'/%3E%3Cpath d='M27 13h10v14h14v10H37v14H27V37H13V27h14z' fill='%23D1E4FF'/%3E%3C/svg%3E">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" referrerpolicy="no-referrer">
@@ -14,13 +14,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/refine.css') }}" rel="stylesheet">
   {% block head_extra %}{% endblock %}
 </head>
-<body class="nhrs-body {% block body_class %}{% endblock %}"{% if current_staff %} data-live-version-url="{{ url_for('live_version_endpoint') }}" data-live-version="{{ live_version_now() }}"{% endif %}>
+<body class="nhrs-body is-refined {% block body_class %}{% endblock %}"{% if current_staff %} data-live-version-url="{{ url_for('live_version_endpoint') }}" data-live-version="{{ live_version_now() }}"{% endif %}>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   {% block navbar %}
-  <nav class="navbar navbar-expand-xl navbar-dark nhrs-navbar sticky-top" aria-label="Main navigation">
+  <nav class="navbar navbar-expand-xl navbar-light nhrs-navbar sticky-top" aria-label="Main navigation">
     <div class="container-fluid px-3 px-lg-4">
       <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}">
         <span class="brand-icon" aria-hidden="true"><i class="fa-solid fa-heart-pulse"></i></span>
@@ -51,7 +52,7 @@
               {% set is_active = endpoint == 'register_patient' %}
               <li class="nav-item">
                 <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('register_patient') }}"{% if is_active %} aria-current="page"{% endif %}>
-                  <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+                  <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register patient
                 </a>
               </li>
             {% endif %}
@@ -66,7 +67,7 @@
             {% if role == 'pharmacist' %}
               <li class="nav-item">
                 <a class="nav-link u-press" href="{{ url_for('pharmacy_home') }}">
-                  <i class="fa-solid fa-store me-1" aria-hidden="true"></i>My Pharmacy
+                  <i class="fa-solid fa-store me-1" aria-hidden="true"></i>My pharmacy
                 </a>
               </li>
             {% endif %}
@@ -82,7 +83,7 @@
               {% set is_active = endpoint == 'blockchain_audit' %}
               <li class="nav-item">
                 <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('blockchain_audit') }}"{% if is_active %} aria-current="page"{% endif %}>
-                  <i class="fa-solid fa-link me-1" aria-hidden="true"></i>Blockchain Audit
+                  <i class="fa-solid fa-link me-1" aria-hidden="true"></i>Blockchain audit
                 </a>
               </li>
             {% endif %}
@@ -90,7 +91,7 @@
               {% set is_active = endpoint == 'doctor_profile' %}
               <li class="nav-item">
                 <a class="nav-link u-press{% if is_active %} active{% endif %}" href="{{ url_for('doctor_profile') }}"{% if is_active %} aria-current="page"{% endif %}>
-                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>My Profile &amp; Chambers
+                  <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>My profile &amp; chambers
                 </a>
               </li>
             {% endif %}
@@ -153,17 +154,17 @@
           <ul class="navbar-nav ms-auto mb-2 mb-xl-0">
             <li class="nav-item">
               <a class="nav-link u-press{% if request.endpoint == 'register_doctor' %} active{% endif %}" href="{{ url_for('register_doctor') }}">
-                <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Doctor Registration (BMDC)
+                <i class="fa-solid fa-user-doctor me-1" aria-hidden="true"></i>Doctor registration (BMDC)
               </a>
             </li>
             <li class="nav-item">
               <a class="nav-link u-press" href="{{ url_for('pharmacy_login') }}">
-                <i class="fa-solid fa-store me-1" aria-hidden="true"></i>Pharmacy Site
+                <i class="fa-solid fa-store me-1" aria-hidden="true"></i>Pharmacy site
               </a>
             </li>
             <li class="nav-item">
               <a class="nav-link u-press{% if request.endpoint == 'login' %} active{% endif %}" href="{{ url_for('login') }}">
-                <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Staff Sign In
+                <i class="fa-solid fa-right-to-bracket me-1" aria-hidden="true"></i>Staff sign in
               </a>
             </li>
           </ul>
@@ -201,7 +202,7 @@
         <strong>{{ app_name }} 2.0</strong> &middot; {{ app_full_name }} &middot; DIU Final Year Design Project &copy; {{ now_year }}
       </div>
       <div class="footer-chain">
-        <i class="fa-solid fa-link me-1" aria-hidden="true"></i>Every prescription, lab report and scan is sealed with SHA-256 and anchored on a hash-linked blockchain ledger for tamper detection.
+        Every prescription, lab report and scan is sealed with SHA-256 and anchored on a hash-linked ledger
       </div>
     </div>
   </footer>

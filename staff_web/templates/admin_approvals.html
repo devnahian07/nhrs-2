@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Approvals &amp; Accounts{% endblock %}
+{% block title %}Approvals &amp; accounts{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -56,10 +56,10 @@
     font-size: 1.25rem;
     flex-shrink: 0;
   }
-  .pending-name { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 800; }
+  .pending-name { margin: 0; color: var(--nhrs-navy); font-size: 1.1rem; font-weight: 500; }
   .pending-facts { margin-bottom: 1rem; }
   .facility-group + .facility-group { margin-top: 1.5rem; }
-  .facility-group-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin: 0 0 0.6rem; color: var(--nhrs-navy); font-size: 0.98rem; font-weight: 700; }
+  .facility-group-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin: 0 0 0.6rem; color: var(--nhrs-navy); font-size: 0.98rem; font-weight: 500; }
   .facility-group-title .stat-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 0.95rem; }
   .table-wrap { border: 1px solid var(--nhrs-border); border-radius: var(--nhrs-radius-sm); }
   .cell-sub { color: var(--nhrs-muted); font-size: 0.8rem; }
@@ -133,7 +133,7 @@
 <div class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow">Administration</span>
-    <h1 class="page-title">Approvals &amp; Accounts</h1>
+    <h1 class="page-title">Approvals &amp; accounts</h1>
     <p class="page-subtitle">
       Verify doctors' BMDC registrations, approve or revoke facilities and staff accounts, and create new ones.
       Accounts that are not approved, or that belong to a revoked facility, cannot sign in.
@@ -194,10 +194,9 @@
   </ul>
 </nav>
 
-{# ------------------------------------------------------------------ Pending doctor verifications #}
 <section class="section-card u-rise-in" id="pending-doctors" aria-labelledby="pending-doctors-title" data-live-region="pending-doctors">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="pending-doctors-title"><i class="fa-solid fa-user-clock" aria-hidden="true"></i>Pending Doctor Verifications</h2>
+    <h2 class="section-card-title" id="pending-doctors-title"><i class="fa-solid fa-user-clock" aria-hidden="true"></i>Pending doctor verifications</h2>
     <span class="{{ 'badge-pending' if pending_doctors else 'badge-approved' }}">{{ pending_doctors|length }} waiting</span>
   </div>
   <div class="section-card-body">
@@ -302,16 +301,15 @@
       <div class="empty-state">
         <span class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
         <h3 class="h6">No doctors awaiting verification</h3>
-        <p class="mb-0 small">New registrations from the public Doctor Registration (BMDC) page appear here for approval.</p>
+        <p class="mb-0 small">New registrations from the public Doctor registration (BMDC) page appear here for approval.</p>
       </div>
     {% endif %}
   </div>
 </section>
 
-{# ------------------------------------------------------------------ Pending pharmacy sign-ups #}
 <section class="section-card u-rise-in" id="pending-pharmacies" aria-labelledby="pending-pharmacies-title" data-live-region="pending-pharmacies">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="pending-pharmacies-title"><i class="fa-solid fa-shop" aria-hidden="true"></i>Pending Pharmacy Sign-ups</h2>
+    <h2 class="section-card-title" id="pending-pharmacies-title"><i class="fa-solid fa-shop" aria-hidden="true"></i>Pending pharmacy sign-ups</h2>
     <span class="{{ 'badge-pending' if pending_pharmacists else 'badge-approved' }}">{{ pending_pharmacists|length }} waiting</span>
   </div>
   <div class="section-card-body">
@@ -390,7 +388,6 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ Facilities #}
 <section class="section-card u-rise-in" id="facilities" aria-labelledby="facilities-title" data-live-region="facilities">
   <div class="section-card-header">
     <h2 class="section-card-title" id="facilities-title"><i class="fa-solid fa-building" aria-hidden="true"></i>Facilities</h2>
@@ -474,10 +471,9 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ Pharmacists #}
 <section class="section-card u-rise-in" id="pharmacists" aria-labelledby="pharmacists-title" data-live-region="pharmacists">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="pharmacists-title"><i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>Pharmacy Owners &amp; Pharmacists</h2>
+    <h2 class="section-card-title" id="pharmacists-title"><i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>Pharmacy owners &amp; pharmacists</h2>
     <span class="badge-soft">{{ pharmacists|length }} account{{ '' if pharmacists|length == 1 else 's' }}</span>
   </div>
   {% if pharmacists %}
@@ -543,10 +539,9 @@
   {% endif %}
 </section>
 
-{# ------------------------------------------------------------------ All staff accounts #}
 <section class="section-card u-rise-in" id="staff-accounts" aria-labelledby="staff-accounts-title" data-live-region="staff-accounts">
   <div class="section-card-header">
-    <h2 class="section-card-title" id="staff-accounts-title"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>All Staff Accounts</h2>
+    <h2 class="section-card-title" id="staff-accounts-title"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>All staff accounts</h2>
     <div class="section-actions">
       <span class="badge-soft">{{ staff_accounts|length }} account{{ '' if staff_accounts|length == 1 else 's' }}</span>
       <a class="btn btn-sm btn-soft u-press" href="#create-staff"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add account</a>
@@ -651,12 +646,11 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ Create forms #}
 <div class="row g-4">
   <div class="col-12 col-xl-6">
     <section class="section-card u-rise-in create-card h-100{% if open_form == 'center' %} is-highlighted{% endif %}" id="create-center" aria-labelledby="create-center-title"{% if open_form == 'center' %} data-scroll-on-load{% endif %}>
       <div class="section-card-header">
-        <h2 class="section-card-title" id="create-center-title"><i class="fa-solid fa-hospital" aria-hidden="true"></i>Create Facility</h2>
+        <h2 class="section-card-title" id="create-center-title"><i class="fa-solid fa-hospital" aria-hidden="true"></i>Create facility</h2>
       </div>
       <div class="section-card-body">
         {% if open_form == 'center' %}
@@ -718,7 +712,7 @@
   <div class="col-12 col-xl-6">
     <section class="section-card u-rise-in create-card h-100{% if open_form == 'staff' %} is-highlighted{% endif %}" id="create-staff" aria-labelledby="create-staff-title"{% if open_form == 'staff' %} data-scroll-on-load{% endif %}>
       <div class="section-card-header">
-        <h2 class="section-card-title" id="create-staff-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Staff Account</h2>
+        <h2 class="section-card-title" id="create-staff-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create staff account</h2>
       </div>
       <div class="section-card-body">
         {% if open_form == 'staff' %}
@@ -827,7 +821,6 @@
   (function () {
     "use strict";
 
-    /* Create Staff Account: doctor-only fields and facility choices that depend on the role. */
     var roleSelect = document.getElementById("staff-role");
     var centerSelect = document.getElementById("staff-center");
     var doctorFields = document.getElementById("doctor-fields");
@@ -883,7 +876,6 @@
       syncRole();
     }
 
-    /* Show / hide the initial password. */
     var passwordInput = document.getElementById("staff-password");
     var passwordToggle = document.getElementById("staff-password-toggle");
     if (passwordInput && passwordToggle) {
@@ -900,7 +892,6 @@
       });
     }
 
-    /* All staff accounts: client-side filter by text, role and sign-in status. */
     var filterBar = document.getElementById("staff-filter-bar");
     var table = document.getElementById("staff-table");
     if (filterBar && table) {
@@ -939,7 +930,6 @@
       applyFilter();
     }
 
-    /* A create form re-rendered with errors: bring it into view and focus its first field. */
     var reopened = document.querySelector("[data-scroll-on-load]");
     if (reopened) {
       window.requestAnimationFrame(function () {

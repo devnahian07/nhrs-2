@@ -1,9 +1,3 @@
-{#- Patient past history (shared by patient_detail.html and new_prescription.html).
-    history: ViewData from staff_web.app._patient_history() -
-      events [kind, icon, when, title, subtitle, lines, badge, badge_class, anchor, record_id],
-      visit_count, last_visit, current_medicines, pending_tests, open_surgeries, purchase_count,
-      doctors_seen.
-    compact: True on the prescription page (shorter list, no in-chart anchors). -#}
 {% macro render_history(history, compact=False, chart_url=None) %}
   {% set limit = 6 if compact else 8 %}
   <div class="history-summary">

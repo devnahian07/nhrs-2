@@ -18,7 +18,7 @@
       <div class="small text-secondary">{{ bill.pharmacy.address }}{% if bill.pharmacy.phone %}<br>{{ bill.pharmacy.phone }}{% endif %}</div>
     </div>
     <div class="text-end">
-      <div class="mono fw-bold">{{ bill.bill_number }}</div>
+      <div class="mono fw-medium">{{ bill.bill_number }}</div>
       <div class="small text-secondary">{{ bill.created_at|dt }}</div>
       <span class="bill-status-{{ bill.status }} mt-1">{{ bill.status_label }}{% if bill.status == 'paid' and bill.payment_method %} &middot; {{ bill.payment_method_label }}{% endif %}</span>
     </div>

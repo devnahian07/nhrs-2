@@ -1,17 +1,3 @@
-"""Patient authentication for the NHRS patient API (prefix /api/auth).
-
-* ``POST /api/auth/register`` - patient self-registration through the shared
-  ``register_patient()`` rules (age >= 18: National ID required; age < 18: a system-generated
-  Unique ID ``UID-<year>-<6 digits>`` is issued and any National ID is ignored). Returns a JWT.
-* ``POST /api/auth/login`` - sign in with a National ID or a Unique ID plus password.
-* ``get_current_patient`` / ``get_current_patient_header_or_query`` - dependencies that verify
-  the HS256 JWT and re-load the patient from the database on every request, so a deleted or
-  re-identified account can never keep using an old token.
-
-Token claims: ``sub`` = patient.health_id (NID or Unique ID), ``pid`` = patient.id,
-``name`` = full name, ``id_type`` = "NID" or "Unique ID (Under 18)", plus ``iat`` / ``exp``.
-"""
-
 import logging
 from typing import Any, List, Optional
 
@@ -37,8 +23,6 @@ logger = logging.getLogger("nhrs.api.auth")
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
-# auto_error=False: a missing or non-Bearer Authorization header yields None, so the
-# dependencies below can answer with one consistent 401 (and fall back to ?token= for files).
 bearer_scheme = HTTPBearer(
     auto_error=False,
     bearerFormat="JWT",
@@ -52,7 +36,6 @@ UNKNOWN_PATIENT_DETAIL = "The patient account for this token no longer exists. P
 INVALID_CREDENTIALS_DETAIL = "Invalid National ID / Unique ID or password"
 DUPLICATE_PATIENT_DETAIL = "A patient with this National ID, Unique ID or e-mail address is already registered."
 
-# Claims that pin a token to one patient row: 'pid' (Phase II) and the legacy Phase-I 'id'.
 PATIENT_ID_CLAIMS = ("pid", "id")
 
 
@@ -65,7 +48,6 @@ def _unauthorized(detail: str) -> HTTPException:
 
 
 def _parse_patient_id_claim(value: Any) -> Optional[int]:
-    """Return the integer patient id carried by a 'pid'/'id' claim, or None when malformed."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -76,12 +58,7 @@ def _parse_patient_id_claim(value: Any) -> Optional[int]:
 
 
 def _patient_from_token(token: Optional[str], db: Session) -> Patient:
-    """Verify a JWT and return the patient it belongs to; raise 401 otherwise.
 
-    Rejected: missing token; bad signature, malformed or expired token (decode_access_token
-    returns None); a 'sub' claim that is not a non-empty string; a 'pid' / legacy 'id' claim
-    that does not match the patient row; a subject that matches no patient.
-    """
     if token is None or not token.strip():
         raise _unauthorized(AUTH_REQUIRED_DETAIL)
 
@@ -101,7 +78,6 @@ def _patient_from_token(token: Optional[str], db: Session) -> Patient:
                 raise _unauthorized(INVALID_TOKEN_DETAIL)
             expected_ids.append(parsed)
 
-    # Exact match only: the subject is the health_id this server issued, never user input.
     candidates = (
         db.query(Patient)
         .filter(or_(Patient.national_id == subject, Patient.unique_id == subject))
@@ -121,7 +97,6 @@ def _patient_from_token(token: Optional[str], db: Session) -> Patient:
         return patient
 
     if len(candidates) > 1:
-        # A token without a patient-id claim cannot be bound to one row unambiguously.
         raise _unauthorized(INVALID_TOKEN_DETAIL)
     return candidates[0]
 
@@ -130,7 +105,6 @@ def get_current_patient(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> Patient:
-    """Dependency: the patient identified by the 'Authorization: Bearer <JWT>' header."""
     if credentials is None:
         raise _unauthorized(AUTH_REQUIRED_DETAIL)
     return _patient_from_token(credentials.credentials, db)
@@ -147,7 +121,6 @@ def get_current_patient_header_or_query(
     ),
     db: Session = Depends(get_db),
 ) -> Patient:
-    """Dependency: the patient identified by the Bearer header or, failing that, by ?token=."""
     if credentials is not None:
         return _patient_from_token(credentials.credentials, db)
     return _patient_from_token(token, db)
@@ -211,7 +184,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
             detail=" ".join(exc.errors),
         )
     except IntegrityError:
-        # Two registrations raced past the duplicate check; the UNIQUE indexes caught it.
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_PATIENT_DETAIL)
 
@@ -219,7 +191,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
     try:
         patient_upload_dir(patient.health_id)
     except (OSError, ValueError) as exc:
-        # The account is committed; the folder is created again on the first upload anyway.
         logger.warning("Could not create the upload folder for patient %s: %s", patient.health_id, exc)
 
     logger.info("Registered patient #%s (%s)", patient.id, patient.id_type)
@@ -240,7 +211,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     patient = lookup_patient_by_health_id(db, payload.identifier)
     if patient is None:
-        # Spend the same PBKDF2 work as a real check so response timing does not reveal valid IDs.
         verify_password(payload.password, None)
         raise _unauthorized(INVALID_CREDENTIALS_DETAIL)
     if not verify_password(payload.password, patient.password_hash):

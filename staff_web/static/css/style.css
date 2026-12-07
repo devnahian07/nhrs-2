@@ -1,209 +1,3 @@
-/* COMPONENT INDEX - NHRS 2.0 staff portal stylesheet (Bootstrap 5.3 + Font Awesome 6 companion)
- * =====================================================================================
- * Palette: Material Design 3 roles from a blue seed (primary #0061A4, primary container #D1E4FF,
- * surface #F8F9FF), see section 29; sections 1-28 use the --nhrs-* tokens that section 29 remaps.
- * Every class below works on its own (no Bootstrap .badge / .card required) and can be
- * combined with Bootstrap utilities. Sections appear in this order further down the file.
- *
- *  1. DESIGN TOKENS ........ :root custom properties (--nhrs-*) used everywhere.
- *  2. LAYOUT
- *     .nhrs-body ............ <body>: page background, font, sticky-footer column layout.
- *     .nhrs-main ............ <main> content container spacing.
- *     .skip-link ............ keyboard "skip to main content" link (visible on focus).
- *  3. NAVIGATION
- *     .nhrs-navbar .......... navy gradient top bar.          .nhrs-nav-links .. link list.
- *     .brand-icon ........... square cyan brand mark.         .brand-text ...... brand text column.
- *     .brand-title .......... "NHRS" wordmark.                .brand-version ... small "2.0" tag.
- *     .brand-sub ............ full system name under the wordmark.
- *     .nav-user ............. right-hand user area.           .user-chip ....... name + role chip.
- *     .user-avatar .......... round role icon in the chip.    .user-meta ....... name/role column.
- *     .user-name ............ signed-in staff name.           .btn-logout ...... outlined sign-out button.
- *     .role-pill ............ role label pill; colour with .role-admin / .role-doctor /
- *                             .role-assistant / .role-pharmacist (role_badge_class()).
- *  4. FLASH MESSAGES
- *     .flash-stack .......... wrapper of the flashed alerts.  .flash-alert ..... one alert (with .alert-*).
- *     .flash-icon ........... leading status icon.            .flash-text ...... message text.
- *  5. FOOTER
- *     .nhrs-footer .......... page footer.  .footer-chain .. blockchain note.  .login-footer .. login variant.
- *  6. PAGE HEADER
- *     .page-header .......... title band at the top of a page (title + actions).
- *     .page-eyebrow ......... small uppercase kicker above the title.
- *     .page-title ........... main heading.   .page-subtitle .. muted lead text.   .page-actions .. button group.
- *  7. BUTTONS
- *     .btn-teal ............. primary blue/cyan gradient button.   .btn-outline-teal .. outlined variant.
- *     .btn-navy ............. solid navy button.                   .btn-soft ........... pale blue button.
- *     .btn-icon ............. square icon-only button.             .copy-btn ........... small copy-to-clipboard
- *                             button (data-copy); gets .copied after copying.
- *     .is-submitting ........ added by data-submit-once while a form submits.
- *  8. SECTION CARDS
- *     .section-card ......... white rounded content card.      .section-card-header .. header row.
- *     .section-card-title ... card heading.                    .section-card-body .... padded body.
- *     .section-number ....... round numbered marker (chart sections 1-6).
- *     .section-actions ...... buttons on the right of a header. .subsection-title ...... small uppercase heading.
- *     .card-nhrs ............ Bootstrap .card restyled to match .section-card.
- *  9. STAT TILES
- *     .stat-grid ............ responsive grid of tiles.        .stat-tile (alias .stat-card) .. one metric tile.
- *     .stat-icon ............ round icon; colour with .icon-teal / .icon-navy / .icon-amber /
- *                             .icon-green / .icon-red / .icon-violet.
- *     .stat-value ........... big number.   .stat-label .. caption.   .stat-hint .. small extra line.
- *     .stat-tile.is-ok / .stat-tile.is-alert .. green / red accent border (e.g. chain status tile).
- * 10. BADGES (all standalone pills)
- *     .badge-verified ....... green VERIFIED integrity badge.  .badge-tampered ...... red TAMPERED badge.
- *     .badge-pending ........ amber "Pending Assignment".      .badge-assigned ....... blue "Assigned to Doctor".
- *     .badge-consultation ... violet "In Consultation".        .badge-completed ...... teal "Completed".
- *     .badge-ordered ........ indigo diagnostic "Ordered".     .badge-recommended .... cyan surgery "Recommended".
- *     .badge-scheduled ...... navy surgery "Scheduled".        .badge-minor .......... pink "Minor" (< 18).
- *     .badge-nid ............ navy "NID" health-ID badge.      .badge-uid ............ violet "UID" badge.
- *     .badge-elective / .badge-urgent / .badge-emergency .. surgery urgency (green / orange / solid red).
- *     .badge-approved / .badge-revoked .................... approval state (green / red).
- *     .badge-dispensed / .badge-undispensed ............... pharmacy item state (green / amber).
- *     .badge-email-sent / .badge-email-none ............... e-mail delivery state (blue / grey).
- *     .badge-block .......... "Block #n" ledger badge.         .badge-genesis ........ genesis block badge.
- *     .badge-specialty ...... doctor specialty pill.           .badge-bmdc ........... BMDC number pill (mono).
- *     .badge-soft ........... neutral grey pill (fallback of status_badge_class()).
- *     .type-badge ........... record-type pill; colour with .type-prescription / .type-lab_report /
- *                             .type-scan / .type-diagnostic_image.
- *     .id-chip .............. monospace health-ID chip (NID / UID values).
- * 11. TEXT HELPERS
- *     .hash-text (alias .hash) .. monospace, wrapping SHA-256 hash text.   .mono .. monospace text.
- *     .text-navy / .text-teal .. palette text colours.   .meta-label / .meta-value .. small label + value pairs.
- *     .kv-list .............. definition-list grid of label/value rows.
- * 12. DATA TABLES
- *     .table-nhrs ........... striped-free clean data table (use with .table).
- *     .table-actions ........ right-aligned action cell.      .row-muted ...... greyed-out table row.
- * 13. FORMS
- *     .form-section ......... bordered group of related fields.  .form-section-title .. its heading.
- *     .form-section-hint .... muted helper text.                 .required-mark ....... red asterisk.
- *     .form-help ............ muted helper text under a single field (same look as .form-section-hint).
- *     .age-notice ........... age-dependent NID / Unique-ID notice; .is-minor / .is-adult variants.
- *     .inline-form .......... compact single-row form (e.g. dispense / toggle buttons).
- *     .assign-form .......... inline "Assign to Doctor" form (select + button).
- * 14. CHAMBER SCHEDULE
- *     .chamber-table ........ the 7-day chamber editor / schedule table.
- *     .chamber-row .......... one weekday row; .is-off greys it out when the day is not available.
- *     .chamber-day .......... weekday name cell.   .chamber-toggle .. availability switch cell.
- *     .schedule-list ........ read-only schedule list.   .schedule-item .. one chamber entry.
- *     .schedule-day / .schedule-hours / .schedule-center .. parts of a schedule entry.
- * 15. REPEATING ROWS & PRESCRIPTION PAD
- *     .repeat-rows .......... container of repeated medicine / surgery rows.
- *     .repeat-row ........... one row card.   .repeat-row-number .. row counter.   .repeat-row-remove .. remove button.
- *     .rx-pad ............... prescription pad card.   .rx-symbol .. large "Rx" glyph.
- * 16. UPLOAD DROPZONE
- *     .dropzone ............. dashed upload area; .is-dragover while dragging.
- *     .dz-icon .............. upload icon.   .dropzone-preview .. selected-file preview.
- * 17. APPOINTMENT / QUEUE CARDS
- *     .queue-list ........... vertical list of queue cards.
- *     .queue-card ........... one appointment card; .is-consultation / .is-pending accents.
- *     .queue-card-header .... top row (patient + status).   .queue-patient .. patient name block.
- *     .queue-meta ........... small metadata line.          .queue-actions .. buttons row.
- *     .symptom-text ......... full reported symptoms (keeps line breaks).
- *     .specialty-chips ...... wrapper of triage suggestions. .specialty-chip .. one suggestion;
- *                             .is-recommended highlights a matching specialty.
- * 18. PATIENT HEADER
- *     .patient-header ....... gradient chart header.   .avatar .. round initials/icon.
- *     .patient-name ......... patient name.   .patient-ids .. badge row.   .patient-meta .. demographic grid.
- * 19. MEDICAL RECORDS
- *     .record-card .......... one record; .is-tampered gives a red outline.
- *     .record-card-header ... record title row.   .record-meta .. metadata line.   .record-actions .. buttons.
- *     .record-preview ....... inline image preview frame.   .pdf-frame .. embedded PDF viewer.
- *     .integrity-strip ...... blockchain verification strip; .is-ok (green) / .is-bad (red).
- * 20. PHARMACY
- *     .identity-banner ...... verified patient identity banner; .is-minor accent.
- *     .identity-avatar / .identity-name / .identity-meta .. banner parts.
- *     .rx-group-card ........ one prescription group; .is-verified / .is-tampered.
- *     .rx-group-header ...... group heading row.   .rx-item .. one medicine row; .is-dispensed.
- *     .rx-item-name / .rx-item-meta .. medicine name / dosage line.   .dispense-info .. who/when dispensed.
- * 21. BLOCKCHAIN EXPLORER
- *     .chain-banner ......... overall verdict banner; .intact (green) / .compromised (red).
- *     .chain-summary ........ grid of chain facts.   .chain-summary-item .. one fact.
- *     .chain-timeline ....... vertical list of blocks.
- *     .block-card ........... one block; .genesis / .block-status-ok / .block-status-broken (alias .broken).
- *     .block-header ......... block title row.   .block-index .. "#n" index bubble.
- *     .hash-row ............. label + hash line (.label = its caption).
- *     .chain-link ........... connector between blocks; .ok / .bad.   .chain-arrow .. arrow icon in a link.
- * 22. EMPTY & ERROR STATES
- *     .empty-state .......... centred "nothing here yet" panel.   .empty-state-icon .. its icon.
- *     .error-state .......... 404 / 500 page panel.               .error-code ........ big error number.
- * 23. LOGIN PAGE
- *     .login-page / .login-main .. body + main variants.   .login-shell .. two-column layout.
- *     .login-hero ........... left marketing column.       .login-brand / .login-brand-title / .login-brand-sub.
- *     .login-hero-title / .login-hero-lead / .login-hero-note .. hero texts.
- *     .login-features ....... feature list.   .feature-icon .. its icons.
- *     .login-panel .......... right column.   .login-card .. sign-in card.   .login-head .. card header.
- *     .shield ............... round shield icon.   .login-form .. the form.
- *     .register-cta ......... prominent "Doctor Registration (BMDC)" link card
- *                             (.register-cta-icon / .register-cta-text / .register-cta-arrow).
- *     .demo-box ............. demo credentials card.   .demo-cred-table .. its table.
- *     .demo-cred ............ clickable credential row; .is-selected after filling the form.
- * 24. MISC
- *     .divider-label ........ horizontal rule with centred text.
- *     .dl-compact ........... tight description list.   .scroll-panel .. max-height scrolling panel.
- * 25. RESPONSIVE, REDUCED MOTION & PRINT rules.
- * 26. MOTION & LOADING UTILITIES (templates apply these; all inert under prefers-reduced-motion)
- *     .u-fade-in ............ fade + 6px rise on load.        .u-rise-in ....... fade + 14px rise (cards/sections).
- *     .u-stagger > * ........ children settle in sequence; each child sets style="--i:N" for its step.
- *     .u-hover-lift ......... smooth lift + shadow on hover / focus-within (cards/tiles).
- *     .u-press .............. subtle scale-down (~0.97) while :active (button-like controls).
- *     .skeleton ............. shimmering placeholder surface.  .skeleton-text .. shimmering text line (~0.8em).
- *     .skeleton-block ....... shimmering rectangle that fills its box.
- *     .toast-dismissing ..... a flash/alert fading + collapsing out (JS adds it before removal).
- *     Motion tokens: --nhrs-ease / --nhrs-ease-out / --nhrs-ease-in, --dur-fast / --dur-med / --dur-slow,
- *     --nhrs-shadow-hover.  Keyframes: nhrs-fade-in / nhrs-rise-in / nhrs-flash-in / nhrs-shimmer.
- * 27. LIVE UPDATES & PATIENT PAST HISTORY
- *     .live-pill ............ "Live" badge.   .live-dot .. pulsing dot inside it.
- *     .live-updated ......... JS adds it to a [data-live-region] that was just refreshed (brief glow).
- *     .visit-symptoms ....... reported-symptoms line in the active-visit callout.
- *     .history-card ......... past-history section card; .is-compact on the prescription page.
- *     .history-summary ...... fact grid.  .history-fact / .history-fact-label / .history-fact-value.
- *     .history-meds ......... 90-day medicines block.  .history-med-chips / .history-med-chip (.is-dispensed)
- *                             / .history-med-dose.
- *     .history-alert ........ open surgery notice.   .history-more .. "Show all" button.
- *     .history-timeline ..... event list.  .history-event (.kind-visit/-prescription/-report/-test/-surgery/
- *                             -purchase, .is-extra).  .history-icon / .history-body / .history-head /
- *                             .history-title / .history-meta / .history-lines.
- * 28. PHARMACY SHOP (body.pharmacy-site)
- *     .pharmacy-site ........ body class of the pharmacy site.  .shop-navbar .. teal navbar.
- *     .shop-brand-icon ...... brand tile.   .shop-auth (.is-wide) / .shop-auth-head .. login & sign-up.
- *     .category-chips / .category-chip (.is-active) .. category filters.
- *     .product-grid ......... catalogue grid.  .product-card (.is-out / .is-inactive) / .product-top /
- *                             .product-icon / .product-name / .product-meta / .product-actions.
- *     .price-tag / .price-unit .. price label.   .stock-badge + .stock-ok / .stock-low / .stock-out.
- *     .restock-form ......... inline quick restock.
- *     .counter-layout ....... counter page grid.  .patient-banner .. identified patient strip.
- *     .rx-card (.is-tampered) / .rx-item (.is-dispensed) / .rx-alloc-form .. prescriptions to allocate.
- *     .cart-panel / .cart-line (.has-problem) / .cart-qty / .cart-totals / .cart-total-row / .cart-grand.
- *     .bill-status-paid / .bill-status-unpaid .. bill status pills.
- *     .receipt / .receipt-head / .receipt-table / .receipt-totals / .receipt-actions .. printable bill.
- * 29. MATERIAL DESIGN 3 THEME (loaded last: overrides the look of every section above)
- *     --md-* ................ M3 colour roles (blue seed), elevation (--md-elev-1..3), shapes
- *                             (--md-shape-xs/sm/md/lg/xl) and the emphasized easing; the --nhrs-*
- *                             tokens are remapped onto them. Roboto / Roboto Mono type.
- *     Top app bar, pill buttons (filled .btn-teal, tonal .btn-soft, outlined .btn-outline-teal),
- *     elevated cards, outlined text fields, chip-shaped badges, M3 data tables, tonal alerts.
- *     .md-ripple ............ ripple span added by nhrs.js on press (buttons, nav links, chips).
- *     Bootstrap classes restyled here: .btn, .btn-sm, .btn-lg, .btn-primary, .btn-outline-primary,
- *     .btn-outline-secondary, .form-control-sm, .form-select-sm, .form-switch, .fw-bold, .h1 .h2 .h3 .h4 .h5 .h6;
- *     .pending-doctor (approval cards) gets the M3 card shape.
- * 30. MODEL PHARMACY LICENSING & DASHBOARD SERVE PANEL
- *     .requirement-grid / .requirement-card (.is-wide) / .requirement-title / .requirement-no .. the six
- *                             requirement fieldsets (sign-up and admin review).
- *     .compliance-list (.is-compact) / .compliance-item (.is-verified/.is-awaiting/.is-missing/.is-expired)
- *                             / .compliance-icon / .compliance-body / .compliance-head / .compliance-label /
- *                             .compliance-desc / .compliance-detail / .compliance-docs .. requirement checklist.
- *     .doc-chip (.is-missing) .. supporting-document link.  .licence-chips / .licence-chip .. dashboard card.
- *     .shop-auth.is-wider ... wide sign-up page.
- *     .serve-panel / .serve-panel-head / .serve-panel-icon / .serve-panel-title / .serve-panel-sub ..
- *                             "Serve a patient" section on the pharmacy dashboard.
- * 31. NOTIFICATIONS
- *     .nav-bell / .btn-bell / .bell-count .. navbar bell with the unread count (Bootstrap dropdown).
- *     .bell-menu / .bell-head / .bell-item (.is-unread) / .bell-icon / .bell-text / .bell-title /
- *                             .bell-time / .bell-empty / .bell-all .. bell dropdown.
- *     .notif-list / .notif-row (.is-unread) / .notif-main / .notif-title / .notif-body / .notif-meta /
- *                             .notif-time .. notifications page.  .notif-toast-link .. new-notification toast.
- * ===================================================================================== */
-
-
-/* 1. DESIGN TOKENS ------------------------------------------------------------------ */
 :root {
   --nhrs-navy: #03045e;
   --nhrs-navy-2: #023e8a;
@@ -253,7 +47,6 @@
   --bs-primary: var(--nhrs-blue);
   --bs-primary-rgb: 0, 119, 182;
 
-  /* Motion system: easings, durations, hover shadow (applied in section 26) */
   --nhrs-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --nhrs-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --nhrs-ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -264,7 +57,6 @@
 }
 
 
-/* 2. LAYOUT ------------------------------------------------------------------------- */
 .nhrs-body {
   min-height: 100vh;
   display: flex;
@@ -314,7 +106,6 @@ a {
 }
 
 
-/* 3. NAVIGATION --------------------------------------------------------------------- */
 .nhrs-navbar {
   background: linear-gradient(100deg, var(--nhrs-navy) 0%, var(--nhrs-navy-2) 55%, var(--nhrs-blue) 100%);
   box-shadow: 0 2px 14px rgba(3, 4, 94, 0.28);
@@ -348,9 +139,9 @@ a {
 }
 
 .brand-title {
-  font-weight: 800;
+  font-weight: 500;
   font-size: 1.15rem;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .brand-version {
@@ -361,7 +152,7 @@ a {
   background: rgba(144, 224, 239, 0.22);
   color: var(--nhrs-sky);
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 500;
   vertical-align: middle;
 }
 
@@ -492,7 +283,6 @@ a {
 }
 
 
-/* 4. FLASH MESSAGES ----------------------------------------------------------------- */
 .flash-stack {
   display: flex;
   flex-direction: column;
@@ -545,7 +335,6 @@ a {
 }
 
 
-/* 5. FOOTER ------------------------------------------------------------------------- */
 .nhrs-footer {
   flex-shrink: 0;
   margin-top: 2.5rem;
@@ -570,7 +359,6 @@ a {
 }
 
 
-/* 6. PAGE HEADER -------------------------------------------------------------------- */
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -587,15 +375,15 @@ a {
   margin-bottom: 0.3rem;
   color: var(--nhrs-blue);
   font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .page-title {
   margin: 0;
   color: var(--nhrs-navy);
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 
@@ -612,7 +400,6 @@ a {
 }
 
 
-/* 7. BUTTONS ------------------------------------------------------------------------ */
 .btn-teal {
   --bs-btn-color: #fff;
   --bs-btn-hover-color: #fff;
@@ -717,7 +504,6 @@ a {
 }
 
 
-/* 8. SECTION CARDS ------------------------------------------------------------------ */
 .section-card,
 .card-nhrs {
   background: var(--nhrs-surface);
@@ -730,7 +516,7 @@ a {
 .card-nhrs > .card-header {
   background: transparent;
   border-bottom: 1px solid var(--nhrs-border);
-  font-weight: 700;
+  font-weight: 500;
   color: var(--nhrs-navy);
 }
 
@@ -751,7 +537,7 @@ a {
   margin: 0;
   color: var(--nhrs-navy);
   font-size: 1.05rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .section-card-title > .fa-solid,
@@ -773,7 +559,7 @@ a {
   background: var(--nhrs-navy);
   color: #fff;
   font-size: 0.8rem;
-  font-weight: 700;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
@@ -787,13 +573,12 @@ a {
   margin: 0 0 0.6rem;
   color: var(--nhrs-muted);
   font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 
-/* 9. STAT TILES --------------------------------------------------------------------- */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -840,7 +625,7 @@ a {
 .stat-value {
   color: var(--nhrs-navy);
   font-size: 1.65rem;
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1.1;
 }
 
@@ -848,8 +633,8 @@ a {
   color: var(--nhrs-muted);
   font-size: 0.8rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .stat-hint {
@@ -888,7 +673,6 @@ a {
 }
 
 
-/* 10. BADGES ------------------------------------------------------------------------ */
 .badge-verified,
 .badge-tampered,
 .badge-pending,
@@ -923,7 +707,7 @@ a {
   border: 1px solid transparent;
   border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.25;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -1136,7 +920,6 @@ a {
 }
 
 
-/* 11. TEXT HELPERS ------------------------------------------------------------------ */
 .hash-text,
 .hash {
   font-family: var(--nhrs-mono);
@@ -1162,9 +945,9 @@ a {
   display: block;
   color: var(--nhrs-muted);
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .meta-value {
@@ -1193,7 +976,6 @@ a {
 }
 
 
-/* 12. DATA TABLES ------------------------------------------------------------------- */
 .table-nhrs {
   --bs-table-bg: transparent;
   --bs-table-hover-bg: #f0f7fb;
@@ -1206,9 +988,9 @@ a {
   border-bottom: 2px solid var(--nhrs-border-strong);
   color: var(--nhrs-navy);
   font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   white-space: nowrap;
 }
 
@@ -1232,7 +1014,6 @@ a {
 }
 
 
-/* 13. FORMS ------------------------------------------------------------------------- */
 .form-label {
   color: var(--nhrs-navy);
   font-size: 0.86rem;
@@ -1290,7 +1071,7 @@ a {
   margin: 0 0 0.85rem;
   color: var(--nhrs-navy);
   font-size: 0.95rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .form-section-hint,
@@ -1301,7 +1082,7 @@ a {
 
 .required-mark {
   color: var(--nhrs-tampered);
-  font-weight: 700;
+  font-weight: 500;
   margin-left: 2px;
 }
 
@@ -1350,7 +1131,6 @@ a {
 }
 
 
-/* 14. CHAMBER SCHEDULE -------------------------------------------------------------- */
 .chamber-table {
   width: 100%;
   margin-bottom: 0;
@@ -1361,9 +1141,9 @@ a {
   background: #f3f7fa;
   color: var(--nhrs-navy);
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   white-space: nowrap;
 }
 
@@ -1387,7 +1167,7 @@ a {
 .chamber-day {
   min-width: 110px;
   color: var(--nhrs-navy);
-  font-weight: 700;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -1425,7 +1205,7 @@ a {
 
 .schedule-day {
   color: var(--nhrs-navy);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .schedule-hours {
@@ -1440,7 +1220,6 @@ a {
 }
 
 
-/* 15. REPEATING ROWS & PRESCRIPTION PAD -------------------------------------------- */
 .repeat-rows {
   display: flex;
   flex-direction: column;
@@ -1467,7 +1246,7 @@ a {
   background: var(--nhrs-ice);
   color: var(--nhrs-navy);
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .repeat-row-remove {
@@ -1493,12 +1272,11 @@ a {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 2.6rem;
   font-style: italic;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1;
 }
 
 
-/* 16. UPLOAD DROPZONE --------------------------------------------------------------- */
 .dropzone {
   display: block;
   position: relative;
@@ -1546,7 +1324,6 @@ a {
 }
 
 
-/* 17. APPOINTMENT / QUEUE CARDS ----------------------------------------------------- */
 .queue-list {
   display: flex;
   flex-direction: column;
@@ -1591,7 +1368,7 @@ a {
 .queue-patient strong {
   color: var(--nhrs-navy);
   font-size: 1.02rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .queue-meta {
@@ -1647,7 +1424,6 @@ a {
 }
 
 
-/* 18. PATIENT HEADER ---------------------------------------------------------------- */
 .patient-header {
   display: flex;
   flex-wrap: wrap;
@@ -1673,14 +1449,14 @@ a {
   border: 2px solid rgba(255, 255, 255, 0.45);
   color: #fff;
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
 .patient-name {
   margin: 0;
   font-size: 1.45rem;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .patient-ids {
@@ -1713,7 +1489,6 @@ a {
 }
 
 
-/* 19. MEDICAL RECORDS --------------------------------------------------------------- */
 .record-card {
   margin-bottom: 1rem;
   padding: 1rem 1.15rem;
@@ -1812,7 +1587,6 @@ a {
 }
 
 
-/* 20. PHARMACY ---------------------------------------------------------------------- */
 .identity-banner {
   display: flex;
   flex-wrap: wrap;
@@ -1854,7 +1628,7 @@ a {
   margin: 0;
   color: var(--nhrs-navy);
   font-size: 1.3rem;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .identity-meta {
@@ -1922,7 +1696,7 @@ a {
 
 .rx-item-name {
   color: var(--nhrs-navy);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .rx-item-meta {
@@ -1937,7 +1711,6 @@ a {
 }
 
 
-/* 21. BLOCKCHAIN EXPLORER ----------------------------------------------------------- */
 .chain-banner {
   display: flex;
   flex-wrap: wrap;
@@ -2038,7 +1811,7 @@ a {
   color: #fff;
   font-family: var(--nhrs-mono);
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .block-card.block-status-broken .block-index,
@@ -2062,9 +1835,9 @@ a {
 .hash-row .label {
   color: var(--nhrs-muted);
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .chain-link {
@@ -2075,9 +1848,9 @@ a {
   height: 52px;
   color: var(--nhrs-verified);
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .chain-link::before {
@@ -2119,7 +1892,6 @@ a {
 }
 
 
-/* 22. EMPTY & ERROR STATES ---------------------------------------------------------- */
 .empty-state {
   padding: 2.25rem 1.25rem;
   border: 1px dashed var(--nhrs-border-strong);
@@ -2162,13 +1934,12 @@ a {
 .error-code {
   color: var(--nhrs-sky);
   font-size: 4.5rem;
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1;
   letter-spacing: -0.03em;
 }
 
 
-/* 23. LOGIN PAGE -------------------------------------------------------------------- */
 .login-page {
   background:
     radial-gradient(1200px 600px at 10% 0%, rgba(0, 180, 216, 0.28), transparent 60%),
@@ -2212,8 +1983,8 @@ a {
 .login-brand-title {
   display: block;
   font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .login-brand-sub {
@@ -2225,7 +1996,7 @@ a {
 .login-hero-title {
   margin-bottom: 1rem;
   font-size: clamp(1.6rem, 2.6vw, 2.4rem);
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1.2;
 }
 
@@ -2299,7 +2070,7 @@ a {
 
 .login-head h2 {
   color: var(--nhrs-navy);
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .login-head p {
@@ -2389,7 +2160,7 @@ a {
 
 .demo-box h3 {
   color: var(--nhrs-navy);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .demo-cred-table {
@@ -2399,8 +2170,8 @@ a {
 .demo-cred-table thead th {
   color: var(--nhrs-muted);
   font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .demo-cred {
@@ -2421,7 +2192,6 @@ a {
 }
 
 
-/* 24. MISC -------------------------------------------------------------------------- */
 .divider-label {
   display: flex;
   align-items: center;
@@ -2429,9 +2199,9 @@ a {
   margin: 1.4rem 0 1rem;
   color: var(--nhrs-muted);
   font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .divider-label::before,
@@ -2462,7 +2232,6 @@ a {
 }
 
 
-/* 25. RESPONSIVE, REDUCED MOTION & PRINT ------------------------------------------- */
 @media (max-width: 1199.98px) {
   .nhrs-navbar .navbar-collapse {
     padding: 0.75rem 0 0.25rem;
@@ -2600,7 +2369,6 @@ a {
     transition-duration: 0.01ms !important;
   }
 
-  /* Entrance utilities + animated regions: show final state, no motion */
   .u-fade-in,
   .u-rise-in,
   .u-stagger > *,
@@ -2615,7 +2383,6 @@ a {
     animation: none !important;
   }
 
-  /* Hover / press feedback: keep state changes, drop the movement */
   .u-hover-lift,
   .u-hover-lift:hover,
   .u-hover-lift:focus-within,
@@ -2633,7 +2400,6 @@ a {
     transform: none !important;
   }
 
-  /* Skeletons: static placeholder surface, no shimmer sweep */
   .skeleton,
   .skeleton-text,
   .skeleton-block {
@@ -2686,13 +2452,6 @@ a {
 }
 
 
-/* 26. MOTION SYSTEM & LOADING UTILITIES -------------------------------------------- *
- * Tokenised entrance / press / hover utilities, skeleton shimmer and consistent
- * transitions for interactive elements. Templates apply these classes; every effect
- * here is neutralised in the single prefers-reduced-motion block in section 25.
- * Keyframes resolve to the fully-visible state, so content stays readable even with
- * motion disabled. */
-
 html {
   scroll-behavior: smooth;
   scrollbar-width: thin;
@@ -2738,7 +2497,6 @@ html {
   to   { background-position: -50% 0; }
 }
 
-/* Entrance utilities */
 .u-fade-in {
   animation: nhrs-fade-in var(--dur-med) var(--nhrs-ease-out) both;
 }
@@ -2752,7 +2510,6 @@ html {
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 
-/* Gentle entrance for the main content area and the sign-in card */
 .nhrs-main {
   animation: nhrs-fade-in var(--dur-slow) var(--nhrs-ease-out) both;
 }
@@ -2761,7 +2518,6 @@ html {
   animation: nhrs-rise-in var(--dur-slow) var(--nhrs-ease-out) both;
 }
 
-/* Smooth lift + shadow for cards / tiles */
 .u-hover-lift {
   transition: transform var(--dur-med) var(--nhrs-ease),
               box-shadow var(--dur-med) var(--nhrs-ease),
@@ -2774,7 +2530,6 @@ html {
   box-shadow: var(--nhrs-shadow-hover);
 }
 
-/* Pressed feedback for button-like controls */
 .u-press {
   transition: transform var(--dur-fast) var(--nhrs-ease),
               box-shadow var(--dur-fast) var(--nhrs-ease);
@@ -2784,7 +2539,6 @@ html {
   transform: scale(0.97);
 }
 
-/* Consistent transitions across interactive elements */
 a {
   transition: color var(--dur-fast) var(--nhrs-ease);
 }
@@ -2862,7 +2616,6 @@ a {
               color var(--dur-fast) var(--nhrs-ease);
 }
 
-/* Flash / toast: smooth entrance and a collapsing dismissal */
 .flash-alert {
   max-height: 40rem;
   animation: nhrs-flash-in var(--dur-med) var(--nhrs-ease-out) both;
@@ -2888,7 +2641,6 @@ a {
               padding var(--dur-med) var(--nhrs-ease-in);
 }
 
-/* Skeleton shimmer placeholders */
 .skeleton,
 .skeleton-text,
 .skeleton-block {
@@ -2919,8 +2671,6 @@ a {
 }
 
 
-/* 27. LIVE UPDATES & PATIENT PAST HISTORY --------------------------------------------- */
-
 .live-pill {
   display: inline-flex;
   align-items: center;
@@ -2949,7 +2699,6 @@ a {
   100% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0); }
 }
 
-/* A region that was just refreshed glows briefly; its children do not replay entrance motion. */
 [data-live-region].live-updated {
   animation: nhrs-live-glow 1.4s var(--nhrs-ease, ease) 1;
 }
@@ -3011,13 +2760,13 @@ a.patient-name:focus-visible {
 
 .history-fact-label {
   font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--nhrs-muted);
 }
 
 .history-fact-value {
-  font-weight: 700;
+  font-weight: 500;
   color: var(--nhrs-navy);
 }
 
@@ -3151,8 +2900,6 @@ a.patient-name:focus-visible {
   align-self: flex-start;
 }
 
-/* 28. PHARMACY SHOP ------------------------------------------------------------------ */
-
 .pharmacy-site .nhrs-navbar.shop-navbar {
   background: linear-gradient(100deg, #004d40 0%, var(--nhrs-teal) 55%, #26a69a 100%);
   box-shadow: 0 2px 14px rgba(0, 77, 64, 0.3);
@@ -3276,7 +3023,7 @@ a.patient-name:focus-visible {
 .product-name {
   margin: 0;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--nhrs-navy);
 }
 
@@ -3298,7 +3045,7 @@ a.patient-name:focus-visible {
   border-radius: 8px 999px 999px 8px;
   background: var(--nhrs-navy);
   color: #fff;
-  font-weight: 800;
+  font-weight: 500;
   font-size: 1.05rem;
   align-self: flex-start;
 }
@@ -3316,7 +3063,7 @@ a.patient-name:focus-visible {
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -3448,7 +3195,7 @@ a.patient-name:focus-visible {
 
 .cart-grand {
   font-size: 1.25rem;
-  font-weight: 800;
+  font-weight: 500;
   color: var(--nhrs-navy);
   border-top: 2px solid var(--nhrs-navy);
   margin-top: 0.35rem;
@@ -3463,7 +3210,7 @@ a.patient-name:focus-visible {
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .bill-status-paid { background: var(--nhrs-verified-bg); color: var(--nhrs-verified); }
@@ -3540,12 +3287,6 @@ a.patient-name:focus-visible {
 }
 
 
-/* 29. MATERIAL DESIGN 3 THEME --------------------------------------------------------- *
- * Material You (M3) colour roles generated from a blue seed, Roboto type scale, M3 shape scale
- * (8 / 12 / 16 / 28 px), tonal elevation, pill-shaped buttons, outlined text fields, chip-style
- * badges and a ripple (static/js/nhrs.js adds .md-ripple to buttons, nav links and chips).
- * Every earlier section reads the --nhrs-* tokens, which are remapped to the M3 roles here, so
- * this section mostly changes shape, type and elevation. */
 :root {
   --md-primary: #0061a4;
   --md-on-primary: #ffffff;
@@ -3583,7 +3324,6 @@ a.patient-name:focus-visible {
   --md-shape-xl: 28px;
   --md-emphasized: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Remap the original palette onto the M3 roles (the blue appearance is kept). */
   --nhrs-navy: #003258;
   --nhrs-navy-2: #00497d;
   --nhrs-blue: var(--md-primary);
@@ -3637,7 +3377,6 @@ a {
   outline-offset: 2px;
 }
 
-/* ---- Top app bar */
 .nhrs-navbar,
 .pharmacy-site .nhrs-navbar.shop-navbar {
   background: linear-gradient(0deg, rgba(0, 29, 54, 0.12), rgba(0, 29, 54, 0.12)), var(--md-primary);
@@ -3719,7 +3458,6 @@ a {
   font-weight: 500;
 }
 
-/* ---- Typography (M3 type scale) */
 .page-header {
   border-bottom: 0;
   padding-bottom: 0.25rem;
@@ -3728,7 +3466,7 @@ a {
 .page-eyebrow {
   color: var(--md-primary);
   font-weight: 500;
-  letter-spacing: 0.1em;
+  letter-spacing: 0;
   text-decoration: none;
 }
 
@@ -3752,7 +3490,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   font-weight: 500 !important;
 }
 
-/* ---- Buttons: filled / tonal / outlined, pill shape, state layers */
 .btn {
   --bs-btn-border-radius: 999px;
   --bs-btn-padding-x: 1.25rem;
@@ -3859,7 +3596,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   border-color: var(--md-outline-variant);
 }
 
-/* Ripple (spans created by nhrs.js on pointerdown) */
 .md-ripple {
   position: absolute;
   border-radius: 50%;
@@ -3877,7 +3613,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   }
 }
 
-/* ---- Cards & surfaces */
 .section-card,
 .card-nhrs {
   border: 0;
@@ -3924,7 +3659,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   font-weight: 500;
 }
 
-/* ---- Stat tiles: elevated cards with a tonal icon */
 .stat-tile,
 .stat-card {
   border: 0;
@@ -3956,7 +3690,7 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
 .stat-label {
   color: var(--md-on-surface-variant);
   font-weight: 500;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
 }
 
 .icon-teal {
@@ -3969,7 +3703,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   color: var(--md-on-secondary-container);
 }
 
-/* ---- Badges as M3 chips */
 .badge-verified,
 .badge-tampered,
 .badge-pending,
@@ -4014,7 +3747,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   border-radius: var(--md-shape-sm);
 }
 
-/* ---- Flash messages & alerts: tonal banners */
 .flash-alert,
 .alert {
   border: 0;
@@ -4035,7 +3767,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   color: var(--md-on-error-container);
 }
 
-/* ---- Tables: M3 data table */
 .table-nhrs {
   --bs-table-hover-bg: rgba(0, 97, 164, 0.05);
 }
@@ -4046,7 +3777,7 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   color: var(--md-on-surface-variant);
   font-size: 0.8rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   text-transform: none;
 }
 
@@ -4066,7 +3797,6 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   background: rgba(0, 97, 164, 0.04);
 }
 
-/* ---- Text fields: M3 outlined */
 .form-label {
   color: var(--md-on-surface-variant);
   font-size: 0.82rem;
@@ -4167,7 +3897,6 @@ textarea.form-control {
   color: var(--md-primary);
 }
 
-/* ---- Lists, queue, records, patient header */
 .queue-card,
 .record-card,
 .rx-card,
@@ -4221,7 +3950,6 @@ textarea.form-control {
   border-radius: var(--md-shape-lg);
 }
 
-/* ---- Footer */
 .nhrs-footer {
   background: var(--md-surface-container);
   color: var(--md-on-surface-variant);
@@ -4235,7 +3963,6 @@ textarea.form-control {
   color: var(--md-primary);
 }
 
-/* ---- Login */
 .login-page {
   background:
     radial-gradient(900px 520px at 0% 0%, rgba(158, 202, 255, 0.35), transparent 60%),
@@ -4269,7 +3996,6 @@ textarea.form-control {
   border-radius: var(--md-shape-md);
 }
 
-/* ---- Pharmacy site: the shop shares the blue scheme */
 .pharmacy-site {
   --nhrs-teal: var(--md-primary);
   --nhrs-teal-bg: var(--md-primary-container);
@@ -4310,7 +4036,6 @@ textarea.form-control {
 }
 
 
-/* 30. MODEL PHARMACY LICENSING & DASHBOARD SERVE PANEL ------------------------------- */
 .shop-auth.is-wider {
   max-width: 980px;
   margin: 2rem auto;
@@ -4587,7 +4312,6 @@ textarea.form-control {
 }
 
 
-/* 31. NOTIFICATIONS ------------------------------------------------------------------ */
 .nav-bell {
   position: relative;
 }
@@ -4628,7 +4352,7 @@ textarea.form-control {
   background: var(--md-error);
   color: #fff;
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 18px;
   text-align: center;
   box-shadow: 0 0 0 2px var(--md-primary);

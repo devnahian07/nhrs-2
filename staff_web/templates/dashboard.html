@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
 {% block title %}Dashboard{% endblock %}
+{% block body_class %}is-refined{% endblock %}
 
-{#- Health ID badge group: NID / UID type badge, the ID itself and a Minor badge for patients under 18. -#}
 {% macro health_id_badges(patient) -%}
   {%- if patient -%}
     <span class="{{ 'badge-nid' if patient.national_id else 'badge-uid' }}" title="{{ patient.id_type }}">{{ patient.id_label }}</span>
@@ -13,7 +13,6 @@
   {%- endif -%}
 {%- endmacro %}
 
-{#- Doctor <select> for booking the doctor the PATIENT chose. Nothing is pre-selected: the patient decides. -#}
 {% macro doctor_select(select_id, rec_ids) -%}
   {%- set recommended = assignable_doctors|selectattr('id', 'in', rec_ids)|list -%}
   {%- set others = assignable_doctors|rejectattr('id', 'in', rec_ids)|list -%}
@@ -55,7 +54,7 @@
     background: var(--nhrs-ice);
     color: var(--nhrs-navy);
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: 500;
   }
   .stat-value.is-valid {
     color: var(--nhrs-verified);
@@ -105,7 +104,6 @@
     min-width: 200px;
   }
   @media (min-width: 992px) {
-    /* The administrator sees six tiles: lay them out 3 + 3 instead of 5 + 1. */
     .dash-stats.is-six {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -129,7 +127,7 @@
 <header class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow">
-      <i class="fa-solid {{ role_icons.get(role, 'fa-user') }} me-1" aria-hidden="true"></i>{{ role_labels.get(role, role) }}
+      {{ role_labels.get(role, role) }}
       {%- if current_center %} &middot; {{ current_center.name }}{% endif %}
     </span>
     <h1 class="page-title">Dashboard</h1>
@@ -137,7 +135,7 @@
   <div class="page-actions">
     {% if can_register_patients %}
       <a class="btn btn-teal u-press" href="{{ url_for('register_patient') }}">
-        <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+        <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register patient
       </a>
     {% endif %}
     {% if can_assign %}
@@ -148,28 +146,27 @@
   </div>
 </header>
 
-{# ------------------------------------------------------------------ metrics #}
 {% if is_doctor %}
 <section class="stat-grid dash-stats" aria-label="Overview" data-live-region="dash-stats">
   <a class="stat-tile u-hover-lift" href="#doctor-queue">
     <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-user-clock"></i></span>
     <div>
       <div class="stat-value">{{ metrics['my_queue'] }}</div>
-      <div class="stat-label">My Queue</div>
+      <div class="stat-label">My queue</div>
     </div>
   </a>
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-navy" aria-hidden="true"><i class="fa-solid fa-stethoscope"></i></span>
     <div>
       <div class="stat-value">{{ metrics['in_consultation'] }}</div>
-      <div class="stat-label">In Consultation</div>
+      <div class="stat-label">In consultation</div>
     </div>
   </div>
   <div class="stat-tile u-hover-lift">
     <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-users"></i></span>
     <div>
       <div class="stat-value">{{ metrics['my_patients'] }}</div>
-      <div class="stat-label">My Patients</div>
+      <div class="stat-label">My patients</div>
     </div>
   </div>
   <a class="stat-tile u-hover-lift" href="#recent-records">
@@ -209,8 +206,8 @@
       <i class="fa-solid {{ 'fa-shield-halved' if chain_ok else 'fa-link-slash' }}"></i>
     </span>
     <div>
-      <div class="stat-value {{ 'is-valid' if chain_ok else 'is-broken' }}">{{ 'VALID' if chain_ok else 'BROKEN' }}</div>
-      <div class="stat-label">Chain</div>
+      <div class="stat-value {{ 'is-valid' if chain_ok else 'is-broken' }}">{{ 'Valid' if chain_ok else 'Broken' }}</div>
+      <div class="stat-label">Blockchain</div>
     </div>
   </{{ 'a' if can_audit else 'div' }}>
   {% if can_assign %}
@@ -218,7 +215,7 @@
       <span class="stat-icon icon-amber" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
       <div>
         <div class="stat-value">{{ metrics['pending_intakes'] }}</div>
-        <div class="stat-label">Awaiting Doctor</div>
+        <div class="stat-label">Awaiting doctor</div>
       </div>
     </a>
   {% endif %}
@@ -227,7 +224,7 @@
       <span class="stat-icon icon-teal" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
       <div>
         <div class="stat-value">{{ metrics['pending_doctor_approvals'] }}</div>
-        <div class="stat-label">BMDC Pending</div>
+        <div class="stat-label">BMDC pending</div>
       </div>
     </a>
   {% endif %}
@@ -269,11 +266,10 @@
   </div>
 {% endif %}
 
-{# ------------------------------------------------------------------ patient search #}
 <section class="section-card u-rise-in" aria-labelledby="search-title">
   <div class="section-card-header">
     <h2 class="section-card-title" id="search-title">
-      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>Find a Patient
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>Find a patient
     </h2>
     {% if query %}<a class="small" href="{{ url_for('dashboard') }}">Clear</a>{% endif %}
   </div>
@@ -345,12 +341,11 @@
   </div>
 </section>
 
-{# ------------------------------------------------------------------ doctor queue #}
 {% if is_doctor %}
   <section class="section-card u-rise-in" id="doctor-queue" aria-labelledby="queue-title" data-live-region="doctor-queue">
     <div class="section-card-header">
       <h2 class="section-card-title" id="queue-title">
-        <i class="fa-solid fa-user-doctor" aria-hidden="true"></i>My Queue
+        <i class="fa-solid fa-user-doctor" aria-hidden="true"></i>My queue
         <span class="count-pill" aria-label="{{ doctor_queue|length }} patients">{{ doctor_queue|length }}</span>
       </h2>
     </div>
@@ -435,12 +430,11 @@
   </section>
 {% endif %}
 
-{# ------------------------------------------------------------------ requests waiting for the patient's doctor choice #}
 {% if can_assign %}
   <section class="section-card u-rise-in" id="pending-intakes" aria-labelledby="intakes-title" data-live-region="pending-intakes">
     <div class="section-card-header">
       <h2 class="section-card-title" id="intakes-title">
-        <i class="fa-solid fa-inbox" aria-hidden="true"></i>Awaiting Doctor Choice
+        <i class="fa-solid fa-inbox" aria-hidden="true"></i>Awaiting doctor choice
         <span class="count-pill" aria-label="{{ pending_intakes|length }} waiting">{{ pending_intakes|length }}</span>
       </h2>
       <a class="btn btn-sm btn-outline-teal" href="{{ url_for('appointments', _anchor='intake') }}">
@@ -507,11 +501,10 @@
   </section>
 {% endif %}
 
-{# ------------------------------------------------------------------ recent records #}
 <section class="section-card u-rise-in" id="recent-records" aria-labelledby="recent-title" data-live-region="recent-records">
   <div class="section-card-header">
     <h2 class="section-card-title" id="recent-title">
-      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Recent Records
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Recent records
     </h2>
   </div>
   {% if recent_records %}
@@ -551,6 +544,7 @@
               <td>
                 {% if r.blockchain_block_index is not none %}
                   <span class="badge-block" title="Blockchain block #{{ r.blockchain_block_index }}">#{{ r.blockchain_block_index }}</span>
+                  {% if r.blockchain_block and r.blockchain_block.block_hash %}<span class="block-hash">{{ r.blockchain_block.block_hash[:6] }}&hellip;{{ r.blockchain_block.block_hash[-6:] }}</span>{% endif %}
                 {% else %}
                   <span class="badge-tampered">Not anchored</span>
                 {% endif %}

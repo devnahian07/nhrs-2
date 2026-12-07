@@ -1,10 +1,5 @@
 import 'medical_record.dart';
 
-// ---------------------------------------------------------------------------------------------
-// Vocabularies shared with the server (shared/models.py)
-// ---------------------------------------------------------------------------------------------
-
-/// Bangladesh working week order used for every chamber schedule.
 const List<String> kWeekdays = <String>[
   'Saturday',
   'Sunday',
@@ -31,7 +26,6 @@ String centerTypeLabelFor(String? centerType) {
   return kCenterTypeLabels[centerType] ?? humanizeCode(centerType);
 }
 
-/// Medical specialties recognised by the triage engine (shared/symptom_triage.py).
 const List<String> kSpecialties = <String>[
   'Cardiologist',
   'Pulmonologist',
@@ -44,7 +38,6 @@ const List<String> kSpecialties = <String>[
   'General Physician',
 ];
 
-/// Appointment lifecycle, in order.
 const List<String> kAppointmentFlow = <String>[
   'pending_assignment',
   'assigned',
@@ -64,11 +57,6 @@ const Map<String, String> kDiagnosticOrderStatusLabels = {
   'completed': 'Completed',
 };
 
-// ---------------------------------------------------------------------------------------------
-// Symptom triage
-// ---------------------------------------------------------------------------------------------
-
-/// One ranked specialty suggested by the triage engine.
 class SpecialtySuggestion {
   final String specialty;
   final int score;
@@ -93,7 +81,6 @@ class SpecialtySuggestion {
   }
 }
 
-/// A day on which a doctor sits in a chamber at a medical or diagnostic center.
 class DoctorChamberInfo {
   final int? id;
   final String dayOfWeek;
@@ -134,7 +121,6 @@ class DoctorChamberInfo {
     );
   }
 
-  /// "4:00 PM - 8:00 PM" (falls back to the raw values when they are not HH:MM).
   String get hoursLabel {
     final start = startTime.trim().isEmpty ? '' : formatClockTime(startTime);
     final end = endTime.trim().isEmpty ? '' : formatClockTime(endTime);
@@ -146,11 +132,9 @@ class DoctorChamberInfo {
 
   String get centerTypeLabel => centerTypeLabelFor(centerType);
 
-  /// "Sat", "Sun" ...
   String get dayShort => dayOfWeek.length > 3 ? dayOfWeek.substring(0, 3) : dayOfWeek;
 }
 
-/// An approved doctor returned by triage or the public doctor directory.
 class DoctorSuggestion {
   final int id;
   final String fullName;
@@ -214,7 +198,6 @@ class DoctorSuggestion {
   }
 }
 
-/// A symptom intake / appointment request (AppointmentResponse).
 class AppointmentModel {
   final int id;
   final String symptoms;
@@ -269,17 +252,14 @@ class AppointmentModel {
 
   bool get hasDoctor => doctorName != null;
 
-  /// The patient may choose (or change) the doctor until the consultation starts.
   bool get canChooseDoctor => status == 'pending_assignment' || status == 'assigned';
 
-  /// Position in [kAppointmentFlow] (0 = awaiting doctor choice ... 3 = completed).
   int get progressStep {
     final index = kAppointmentFlow.indexOf(status);
     return index < 0 ? 0 : index;
   }
 }
 
-/// Response of POST /api/patients/me/symptoms.
 class SymptomTriageResponse {
   final AppointmentModel appointment;
   final List<SpecialtySuggestion> suggestedSpecialties;
@@ -287,7 +267,6 @@ class SymptomTriageResponse {
   final bool fallbackUsed;
   final String message;
 
-  /// True when the symptoms contain emergency red flags (chest pain, stroke signs, ...).
   final bool emergency;
   final List<String> redFlags;
   final String? emergencyMessage;
@@ -317,11 +296,6 @@ class SymptomTriageResponse {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Directory & orders
-// ---------------------------------------------------------------------------------------------
-
-/// An approved medical center, diagnostic center or pharmacy (MedicalCenterResponse).
 class MedicalCenterModel {
   final int id;
   final String name;
@@ -357,7 +331,6 @@ class MedicalCenterModel {
   bool get isPharmacy => centerType == 'pharmacy';
 }
 
-/// A diagnostic test ordered by a doctor (DiagnosticOrderResponse).
 class DiagnosticOrderModel {
   final int id;
   final String testName;

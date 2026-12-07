@@ -9,7 +9,6 @@ import '../widgets/fade_slide_in.dart';
 import 'record_detail_screen.dart';
 import 'notifications_screen.dart';
 
-/// Records tab: every blockchain-anchored document of the signed-in patient, newest first.
 class RecordsListScreen extends StatefulWidget {
   const RecordsListScreen({super.key});
 
@@ -33,8 +32,6 @@ class _RecordsListScreenState extends State<RecordsListScreen> with LiveRefreshM
   @override
   Future<void> reloadSilently() => _load(silent: true);
 
-  /// Loads the records. A [silent] reload (live update) keeps the current list on screen,
-  /// never shows the loading state and does not report errors.
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -83,18 +80,18 @@ class _RecordsListScreenState extends State<RecordsListScreen> with LiveRefreshM
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'My Health Records',
+              'Records',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Palette.textMuted),
+              style: TextStyle(fontWeight: FontWeight.w500, fontSize: 18, color: Palette.text),
             ),
             AnimatedSwitcher(
               duration: Motion.medium,
               transitionBuilder: fadeScaleTransition,
               child: Text(
-                identity?.fullName ?? 'NHRS Patient',
+                identity?.fullName ?? 'NHRS patient',
                 key: ValueKey<String?>(identity?.fullName),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: Palette.text),
+                style: const TextStyle(fontSize: 12, color: Palette.textMuted),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -107,14 +104,16 @@ class _RecordsListScreenState extends State<RecordsListScreen> with LiveRefreshM
               child: Tooltip(
                 message: identity?.idType ?? 'Health ID',
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: Palette.ice, borderRadius: BorderRadius.circular(20)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Palette.divider),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
                   child: Text(
                     identity?.healthId ?? '',
                     style: const TextStyle(
-                      color: Palette.navy,
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w700,
+                      color: Palette.textFaint,
+                      fontFamily: Palette.mono,
                       fontSize: 12,
                     ),
                   ),
@@ -198,25 +197,20 @@ class _SummaryHeader extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(color: Palette.verifiedContainer, shape: BoxShape.circle),
-              child: const Icon(Icons.verified_user_outlined, color: Palette.verified),
-            ),
-            const SizedBox(width: 14),
+            const Icon(Icons.inventory_2_outlined, size: 20, color: Palette.textFaint),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '$count record${count == 1 ? '' : 's'} on file',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Palette.text),
+                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: Palette.text),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
-                    '$anchored sealed on the blockchain with a SHA-256 fingerprint. Open a record to verify it.',
-                    style: const TextStyle(color: Palette.textMuted, fontSize: 12.5),
+                    '$anchored sealed on the ledger with a SHA-256 fingerprint. Open a record to verify it.',
+                    style: const TextStyle(color: Palette.textMuted, fontSize: 13),
                   ),
                 ],
               ),
@@ -267,13 +261,13 @@ class _RecordCardState extends State<_RecordCard> {
                 Hero(
                   tag: 'record-type-${record.id}',
                   child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(12)),
-                    child: Icon(style.icon, color: style.foreground),
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(10)),
+                    child: Icon(style.icon, size: 20, color: style.foreground),
                   ),
                 ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,7 +290,7 @@ class _RecordCardState extends State<_RecordCard> {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       record.description.isEmpty ? 'No description' : record.description,
                       maxLines: 2,
@@ -306,7 +300,7 @@ class _RecordCardState extends State<_RecordCard> {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 12,
-                      runSpacing: 6,
+                      runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Row(
@@ -337,10 +331,9 @@ class _RecordCardState extends State<_RecordCard> {
                                 blockIndex == null ? 'Not anchored' : 'Block #$blockIndex',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: blockIndex == null ? Palette.tampered : Palette.navy,
+                                  color: blockIndex == null ? Palette.tampered : Palette.textFaint,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  fontFamily: 'monospace',
+                                  fontFamily: Palette.mono,
                                 ),
                               ),
                             ),
@@ -370,44 +363,25 @@ class _TypeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(6)),
       child: Text(
         style.label,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: style.foreground, fontSize: 11.5, fontWeight: FontWeight.w600, letterSpacing: 0.2),
+        style: TextStyle(color: style.foreground, fontSize: 12, fontWeight: FontWeight.w500),
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Loading skeleton: brand-tinted shimmer placeholders that mirror the real summary + record
-// cards, so the list cross-fades into place instead of popping in after a blank spinner.
-// ---------------------------------------------------------------------------------------------
-
-/// Sweeps a gradient horizontally across a shimmer [_Bone].
-class _SlideGradient extends GradientTransform {
-  const _SlideGradient(this.dx);
-
-  final double dx;
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) =>
-      Matrix4.translationValues(bounds.width * dx, 0, 0);
-}
-
-/// A single rounded placeholder block whose fill shimmers with the shared controller.
 class _Bone extends StatelessWidget {
   const _Bone({
-    required this.animation,
     this.width,
     this.height = 14,
     this.radius = 8,
     this.shape = BoxShape.rectangle,
   });
 
-  final Animation<double> animation;
   final double? width;
   final double height;
   final double radius;
@@ -415,55 +389,23 @@ class _Bone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final double t = animation.value;
-        return Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            shape: shape,
-            borderRadius: shape == BoxShape.rectangle ? BorderRadius.circular(radius) : null,
-            gradient: LinearGradient(
-              colors: const <Color>[Palette.surfaceMuted, Palette.ice, Palette.surfaceMuted],
-              stops: const <double>[0.35, 0.5, 0.65],
-              transform: _SlideGradient(t * 2 - 1),
-            ),
-          ),
-        );
-      },
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        shape: shape,
+        color: Palette.surfaceMuted,
+        borderRadius: shape == BoxShape.rectangle ? BorderRadius.circular(radius) : null,
+      ),
     );
   }
 }
 
-/// Full-page shimmer stand-in for the records list while the first load is in flight.
-class _RecordsSkeleton extends StatefulWidget {
+class _RecordsSkeleton extends StatelessWidget {
   const _RecordsSkeleton({super.key});
 
   @override
-  State<_RecordsSkeleton> createState() => _RecordsSkeletonState();
-}
-
-class _RecordsSkeletonState extends State<_RecordsSkeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    // Degrade to a still placeholder when the platform asks for reduced motion.
-    final bool reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduceMotion) {
-      if (_controller.isAnimating) _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
     return ListView(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -479,20 +421,20 @@ class _RecordsSkeletonState extends State<_RecordsSkeleton> with SingleTickerPro
   }
 
   Widget _summaryBone() {
-    return Card(
+    return const Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(16),
         child: Row(
           children: [
-            _Bone(animation: _controller, width: 44, height: 44, shape: BoxShape.circle),
-            const SizedBox(width: 14),
+            _Bone(width: 20, height: 20, shape: BoxShape.circle),
+            SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Bone(animation: _controller, width: 150, height: 15),
-                  const SizedBox(height: 10),
-                  _Bone(animation: _controller, width: double.infinity, height: 11),
+                  _Bone(width: 150, height: 15),
+                  SizedBox(height: 10),
+                  _Bone(width: double.infinity, height: 11),
                 ],
               ),
             ),
@@ -503,29 +445,29 @@ class _RecordsSkeletonState extends State<_RecordsSkeleton> with SingleTickerPro
   }
 
   Widget _cardBone() {
-    return Card(
+    return const Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Bone(animation: _controller, width: 44, height: 44),
-            const SizedBox(width: 14),
+            _Bone(width: 40, height: 40, radius: 10),
+            SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Bone(animation: _controller, width: 96, height: 20, radius: 20),
-                  const SizedBox(height: 12),
-                  _Bone(animation: _controller, width: double.infinity, height: 13),
-                  const SizedBox(height: 8),
-                  _Bone(animation: _controller, width: 170, height: 13),
-                  const SizedBox(height: 12),
+                  _Bone(width: 96, height: 20, radius: 6),
+                  SizedBox(height: 12),
+                  _Bone(width: double.infinity, height: 13),
+                  SizedBox(height: 8),
+                  _Bone(width: 170, height: 13),
+                  SizedBox(height: 12),
                   Row(
                     children: [
-                      _Bone(animation: _controller, width: 92, height: 11),
-                      const SizedBox(width: 12),
-                      _Bone(animation: _controller, width: 72, height: 11),
+                      _Bone(width: 92, height: 11),
+                      SizedBox(width: 12),
+                      _Bone(width: 72, height: 11),
                     ],
                   ),
                 ],

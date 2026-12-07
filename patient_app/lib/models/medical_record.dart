@@ -1,25 +1,14 @@
 import 'package:intl/intl.dart';
 
-// ---------------------------------------------------------------------------------------------
-// Server date/time helpers
-// ---------------------------------------------------------------------------------------------
-
 final RegExp _timeZoneSuffix = RegExp(r'(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$');
 final RegExp _dateTimeSeparator = RegExp('[Tt ]');
 
-/// Parses a timestamp sent by the NHRS API and returns it in the device's local time.
-///
-/// The API stores naive UTC datetimes and serialises them as ISO-8601 strings WITHOUT an
-/// offset (e.g. `2026-01-02T09:30:00.123456`), so a value with no `Z` / `+hh:mm` suffix is
-/// treated as UTC. A value that already carries an offset is honoured as-is. Returns null for
-/// null, empty or malformed input.
 DateTime? tryParseServerDateTime(Object? value) {
   if (value == null) return null;
   final text = value.toString().trim();
   if (text.isEmpty) return null;
   final separator = text.indexOf(_dateTimeSeparator);
   if (separator < 0) {
-    // A bare calendar date (YYYY-MM-DD) has no time of day, so it is not shifted.
     return DateTime.tryParse(text);
   }
   final timePart = text.substring(separator + 1);
@@ -27,7 +16,6 @@ DateTime? tryParseServerDateTime(Object? value) {
   return DateTime.tryParse(normalized)?.toLocal();
 }
 
-/// Strict variant of [tryParseServerDateTime]; throws [FormatException] for invalid input.
 DateTime parseServerDateTime(String value) {
   final parsed = tryParseServerDateTime(value);
   if (parsed == null) {
@@ -36,20 +24,16 @@ DateTime parseServerDateTime(String value) {
   return parsed;
 }
 
-/// "3 Dec 2026, 4:05 PM" in local time, or [fallback] when the value is missing.
 String formatDateTimeLabel(DateTime? value, {String fallback = '-'}) {
   if (value == null) return fallback;
   return DateFormat('d MMM yyyy, h:mm a').format(value);
 }
 
-/// "3 Dec 2026", or [fallback] when the value is missing.
 String formatDateLabel(DateTime? value, {String fallback = '-'}) {
   if (value == null) return fallback;
   return DateFormat('d MMM yyyy').format(value);
 }
 
-/// Formats a YYYY-MM-DD calendar date (date of birth, scheduled surgery date) as "15 June 2014".
-/// Unparseable values are returned unchanged.
 String formatCalendarDate(String? isoDate, {String fallback = '-'}) {
   final raw = isoDate?.trim() ?? '';
   if (raw.isEmpty) return fallback;
@@ -58,8 +42,6 @@ String formatCalendarDate(String? isoDate, {String fallback = '-'}) {
   return DateFormat('d MMMM yyyy').format(parsed);
 }
 
-/// Formats a 24-hour "HH:MM" clock value (chamber hours) as "4:00 PM". Unparseable values are
-/// returned unchanged.
 String formatClockTime(String value) {
   final match = RegExp(r'^\s*(\d{1,2}):(\d{2})').firstMatch(value);
   if (match == null) return value.trim();
@@ -69,7 +51,6 @@ String formatClockTime(String value) {
   return DateFormat('h:mm a').format(DateTime(2000, 1, 1, hour, minute));
 }
 
-/// "pending_assignment" -> "Pending Assignment" (fallback when the server sends no label).
 String humanizeCode(String code) {
   return code
       .split(RegExp(r'[_\s]+'))
@@ -78,14 +59,6 @@ String humanizeCode(String code) {
       .join(' ');
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tolerant JSON readers
-// ---------------------------------------------------------------------------------------------
-
-/// Null-safe, type-tolerant accessors for decoded JSON objects.
-///
-/// Every reader accepts a missing key or an unexpected type and falls back instead of
-/// throwing, so a newer or older API version never crashes the app.
 extension JsonReader on Map<String, dynamic> {
   int? readIntOrNull(String key) {
     final Object? value = this[key];
@@ -106,7 +79,6 @@ extension JsonReader on Map<String, dynamic> {
 
   String readString(String key, {String fallback = ''}) => readStringOrNull(key) ?? fallback;
 
-  /// The trimmed string value, or null when it is missing or blank.
   String? readNonEmptyString(String key) {
     final value = readStringOrNull(key)?.trim();
     if (value == null || value.isEmpty) return null;
@@ -148,7 +120,6 @@ extension JsonReader on Map<String, dynamic> {
   }
 }
 
-/// Returns [value] as a JSON object, or null when it is not a map.
 Map<String, dynamic>? asJsonObject(Object? value) {
   if (value is Map<String, dynamic>) return value;
   if (value is Map<Object?, Object?>) {
@@ -157,7 +128,6 @@ Map<String, dynamic>? asJsonObject(Object? value) {
   return null;
 }
 
-/// Decodes a JSON array of objects, skipping entries that are not objects.
 List<T> decodeObjectList<T>(Object? value, T Function(Map<String, dynamic> json) fromJson) {
   if (value is! List<Object?>) return <T>[];
   final result = <T>[];
@@ -168,10 +138,6 @@ List<T> decodeObjectList<T>(Object? value, T Function(Map<String, dynamic> json)
   return result;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Medical records
-// ---------------------------------------------------------------------------------------------
-
 const Map<String, String> kRecordTypeLabels = {
   'prescription': 'Prescription',
   'lab_report': 'Lab Report',
@@ -181,10 +147,6 @@ const Map<String, String> kRecordTypeLabels = {
 
 String recordTypeLabelFor(String recordType) => kRecordTypeLabels[recordType] ?? humanizeCode(recordType);
 
-/// A blockchain-anchored medical document.
-///
-/// Built from both `MedicalRecordSummary` (list endpoint) and `MedicalRecordDetail` (detail
-/// endpoint); detail-only fields default to empty values when parsing a summary.
 class MedicalRecord {
   final int id;
   final int? patientId;
@@ -250,7 +212,6 @@ class MedicalRecord {
 
   bool get isAnchored => blockchainBlockIndex != null;
 
-  /// "PDF document", "PNG image", "JPEG image" ...
   String get fileKindLabel {
     final lower = fileType.toLowerCase();
     if (isPdf) return 'PDF document';
@@ -261,7 +222,6 @@ class MedicalRecord {
   }
 }
 
-/// Result of GET /api/patients/me/records/{id}/verify (IntegrityVerificationResponse).
 class IntegrityResult {
   final bool valid;
   final int recordId;
@@ -315,16 +275,10 @@ class IntegrityResult {
     );
   }
 
-  /// True when both hashes are known and differ (the stored file was modified).
   bool get fileHashMismatch =>
       storedDataHash != null && computedFileHash != null && storedDataHash != computedFileHash;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Items anchored inside prescription records
-// ---------------------------------------------------------------------------------------------
-
-/// A structured medicine line of a digitally signed prescription (PrescriptionItemResponse).
 class PrescriptionItemModel {
   final int id;
   final int recordId;
@@ -374,7 +328,6 @@ class PrescriptionItemModel {
     );
   }
 
-  /// When the medicine was prescribed (prescription upload time, else row creation time).
   DateTime? get issuedAt => prescribedAt ?? createdAt;
 }
 
@@ -390,7 +343,6 @@ const Map<String, String> kSurgeryStatusLabels = {
   'completed': 'Completed',
 };
 
-/// A surgical procedure recommended by a doctor (SurgeryOrderResponse).
 class SurgeryOrderModel {
   final int id;
   final String procedureName;

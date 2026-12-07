@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}New Prescription - {{ patient.full_name }}{% endblock %}
+{% block title %}New prescription - {{ patient.full_name }}{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -29,17 +29,17 @@
     background: linear-gradient(135deg, var(--nhrs-navy), var(--nhrs-blue));
     color: #fff;
     font-size: 1.1rem;
-    font-weight: 800;
+    font-weight: 500;
     flex-shrink: 0;
   }
   .patient-banner.is-minor .patient-banner-avatar { background: linear-gradient(135deg, var(--nhrs-pink), #d81b60); }
-  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 800; }
+  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 500; }
   .patient-banner-facts { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.35rem; color: var(--nhrs-muted); font-size: 0.86rem; }
   .patient-banner-facts strong { color: var(--nhrs-text); font-weight: 600; }
   .rx-pad-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--nhrs-border); }
   .rx-pad .form-control { background-color: rgba(255, 255, 255, 0.92); }
   .repeat-row-head { display: flex; align-items: center; margin-bottom: 0.55rem; }
-  .repeat-row-title { color: var(--nhrs-navy); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .repeat-row-title { color: var(--nhrs-navy); font-size: 0.82rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .surgery-row { border-left-color: var(--nhrs-violet); }
   .repeat-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.85rem; }
   .report-list { display: flex; flex-direction: column; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
@@ -147,8 +147,8 @@
 
 <div class="page-header u-rise-in">
   <div>
-    <span class="page-eyebrow">Digitally signed prescription</span>
-    <h1 class="page-title">New Prescription</h1>
+    <span class="page-eyebrow">Sealed prescription</span>
+    <h1 class="page-title">New prescription</h1>
     <p class="page-subtitle">
       Structured medicines and recommended surgeries are printed into a prescription PDF that is sealed with SHA-256 and
       anchored on the blockchain in a single transaction.
@@ -199,8 +199,8 @@
           <div class="d-flex align-items-center gap-3">
             <span class="rx-symbol" aria-hidden="true">&#8478;</span>
             <div>
-              <h2 class="h5 fw-bold text-navy mb-0">Diagnosis &amp; clinical notes</h2>
-              <div class="small text-secondary">Signed by {{ prescriber.full_name }}{% if prescriber.specialty %} &middot; {{ prescriber.specialty }}{% endif %}</div>
+              <h2 class="h5 fw-medium text-navy mb-0">Diagnosis &amp; clinical notes</h2>
+              <div class="small text-secondary">Prescribed by {{ prescriber.full_name }}{% if prescriber.specialty %} &middot; {{ prescriber.specialty }}{% endif %}</div>
             </div>
           </div>
           {% if prescriber.bmdc_number %}<span class="badge-bmdc">{{ prescriber.bmdc_number }}</span>{% endif %}
@@ -349,7 +349,7 @@
       <div class="form-actions">
         <a class="btn btn-outline-secondary" href="{{ chart_url }}">Cancel</a>
         <button type="submit" class="btn btn-teal btn-lg u-press">
-          <i class="fa-solid fa-signature me-2" aria-hidden="true"></i>Sign &amp; Issue Prescription
+          <i class="fa-solid fa-signature me-2" aria-hidden="true"></i>Seal &amp; issue prescription
         </button>
       </div>
     </form>
@@ -368,10 +368,10 @@
 
     <section class="section-card u-rise-in" aria-labelledby="prescriber-title">
       <div class="section-card-header">
-        <h2 class="section-card-title" id="prescriber-title"><i class="fa-solid fa-signature" aria-hidden="true"></i>Signing physician</h2>
+        <h2 class="section-card-title" id="prescriber-title"><i class="fa-solid fa-signature" aria-hidden="true"></i>Prescribing physician</h2>
       </div>
       <div class="section-card-body">
-        <div class="fw-bold text-navy">{{ prescriber.full_name }}</div>
+        <div class="fw-medium text-navy">{{ prescriber.full_name }}</div>
         <div class="d-flex flex-wrap gap-1 my-2">
           <span class="role-pill {{ role_badge_class(prescriber.role) }}">{{ prescriber.role_label }}</span>
           {% if prescriber.specialty %}<span class="badge-specialty">{{ prescriber.specialty }}</span>{% endif %}
@@ -449,7 +449,6 @@
     }
     var MAX_BYTES = {{ max_upload_mb|int }} * 1024 * 1024;
 
-    /* ---------- repeating medicine / surgery rows ---------- */
     function renumber(container, noun) {
       var rows = container.querySelectorAll("[data-repeat-row]");
       rows.forEach(function (row, position) {
@@ -538,7 +537,6 @@
     setupRepeater({ container: "medicine-rows", template: "medicine-row-template", add: "add-medicine", noun: "medicine", min: 1 });
     setupRepeater({ container: "surgery-rows", template: "surgery-row-template", add: "add-surgery", noun: "surgery", min: 0, empty: "surgery-empty" });
 
-    /* ---------- appointment link ---------- */
     var appointmentSelect = document.getElementById("appointment_id");
     var completeBox = document.getElementById("complete_appointment");
     var symptomsWrap = document.getElementById("appointment-symptoms-wrap");
@@ -565,7 +563,6 @@
       syncAppointment();
     }
 
-    /* ---------- optional signed PDF: size + %PDF- signature check ---------- */
     var pdfInput = document.getElementById("prescription_file");
     var pdfStatus = document.getElementById("prescription-file-status");
 
@@ -648,7 +645,6 @@
       });
     }
 
-    /* ---------- client-side checks mirroring the server rules ---------- */
     var errorBox = document.getElementById("rx-client-errors");
     var errorList = document.getElementById("rx-client-error-list");
     var diagnosis = document.getElementById("diagnosis");

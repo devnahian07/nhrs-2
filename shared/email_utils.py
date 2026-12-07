@@ -1,23 +1,3 @@
-"""Diagnostic report e-mail delivery.
-
-After a lab report, scan or diagnostic image is anchored on the blockchain, the assistant can
-e-mail it to the patient. The message carries the original PDF/JPG/PNG (MIME type verified from
-the file's magic bytes) plus a plain-text and HTML summary with the blockchain fingerprint, so the
-patient can later prove the attachment is byte-for-byte what the diagnostic center recorded.
-
-Delivery modes:
-* ``smtp``        - SMTP_HOST is configured and EMAIL_DRY_RUN is false: sent through smtplib.SMTP
-                    (STARTTLS when SMTP_USE_TLS is true, login when SMTP_USER is set).
-* ``outbox_eml``  - no SMTP server configured or EMAIL_DRY_RUN is true: the complete RFC 5322
-                    message is written to uploads/_email_outbox/ as a .eml file (opens in any
-                    mail client). Reported as sent.
-* ``smtp_failed`` - SMTP was configured but delivery failed: the message is still saved to the
-                    outbox for manual follow-up, and reported as NOT sent.
-* ``skipped``     - the patient has no valid e-mail address on file.
-
-Outbox filename: <UTC yyyymmddHHMMSS>_<HEALTH_ID>_record<record id>_<8 hex>.eml
-"""
-
 import html
 import logging
 import os
@@ -49,7 +29,6 @@ def _env_flag(name: str, default: bool) -> bool:
 
 
 def email_settings() -> dict:
-    """Current SMTP settings, read from the environment on every call."""
     try:
         port = int(os.getenv("SMTP_PORT", "587") or "587")
     except ValueError:
@@ -207,11 +186,7 @@ def send_diagnostic_report_email(
     filename: str,
     block,
 ) -> dict:
-    """E-mail a diagnostic report (attachment + blockchain summary) to the patient.
 
-    ``record`` is the MedicalRecord and ``block`` its BlockchainBlock. Returns
-    {"sent", "mode", "recipient", "subject", "message_id", "outbox_path", "error", "sent_at"}.
-    """
     recipient = (recipient_email or "").strip()
     record_id = _record_attr(record, "id")
     sent_at = utcnow()

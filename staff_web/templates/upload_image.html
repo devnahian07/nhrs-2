@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Upload Diagnostic Report - {{ patient.full_name }}{% endblock %}
+{% block title %}Upload diagnostic report - {{ patient.full_name }}{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -29,11 +29,11 @@
     background: linear-gradient(135deg, var(--nhrs-navy), var(--nhrs-blue));
     color: #fff;
     font-size: 1.1rem;
-    font-weight: 800;
+    font-weight: 500;
     flex-shrink: 0;
   }
   .patient-banner.is-minor .patient-banner-avatar { background: linear-gradient(135deg, var(--nhrs-pink), #d81b60); }
-  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 800; }
+  .patient-banner-name { margin: 0; color: var(--nhrs-navy); font-size: 1.15rem; font-weight: 500; }
   .patient-banner-facts { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.35rem; color: var(--nhrs-muted); font-size: 0.86rem; }
   .patient-banner-facts strong { color: var(--nhrs-text); font-weight: 600; }
   .type-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; }
@@ -62,7 +62,7 @@
     color: var(--nhrs-blue);
     flex-shrink: 0;
   }
-  .type-option-title { display: block; color: var(--nhrs-navy); font-weight: 700; }
+  .type-option-title { display: block; color: var(--nhrs-navy); font-weight: 500; }
   .type-option-hint { display: block; color: var(--nhrs-muted); font-size: 0.78rem; line-height: 1.35; }
   .btn-check:checked + .type-option { border-color: var(--nhrs-blue); background: #eefaff; box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.18); }
   .btn-check:focus-visible + .type-option { outline: 3px solid rgba(0, 180, 216, 0.55); outline-offset: 2px; }
@@ -120,7 +120,7 @@
 <div class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow">Diagnostic center</span>
-    <h1 class="page-title">Upload Diagnostic Report</h1>
+    <h1 class="page-title">Upload diagnostic report</h1>
     <p class="page-subtitle">
       Lab reports, scans and diagnostic images are verified by their file signature, sealed with SHA-256 on the blockchain
       and delivered to the patient.
@@ -265,7 +265,7 @@
         <div class="form-actions">
           <a class="btn btn-outline-secondary" href="{{ chart_url }}">Cancel</a>
           <button type="submit" class="btn btn-teal btn-lg u-press">
-            <i class="fa-solid fa-link me-2" aria-hidden="true"></i>Upload &amp; Anchor on Blockchain
+            <i class="fa-solid fa-link me-2" aria-hidden="true"></i>Upload &amp; anchor on the ledger
           </button>
         </div>
       </div>
@@ -505,7 +505,6 @@
       handleFile();
     });
 
-    /* Diagnostic order hints: default description and the doctor's instructions. */
     var orderNote = document.getElementById("order-note");
     var orderNoteTitle = document.getElementById("order-note-title");
     var orderNoteText = document.getElementById("order-note-text");
@@ -544,7 +543,6 @@
       });
     });
 
-    /* Client-side checks mirroring the server rules. */
     var errorBox = document.getElementById("upload-client-errors");
     var errorList = document.getElementById("upload-client-error-list");
     form.addEventListener("submit", function (event) {

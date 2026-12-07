@@ -1,97 +1,3 @@
-"""NHRS 2.0 - Staff, Diagnostic Center, Pharmacy & Admin Web Portal (Flask, port 5000).
-
-Run from the project root with any of:
-
-    python staff_web/app.py
-    python -m staff_web.app
-    waitress-serve --port=8080 wsgi:application      (wsgi.py also mounts the FastAPI patient API)
-
-Security model
---------------
-* Session authentication. Session keys: staff_id, username, full_name, role, _csrf_token.
-  The session is rotated on sign-in (only the CSRF token survives).
-* CSRF: every POST - including the public doctor-registration form and logout - must carry a
-  ``csrf_token`` form field equal to session['_csrf_token'] (constant-time comparison). Anything
-  else is rejected by a before_request hook with a flash message and a 302 back to the form.
-* RBAC: ``@login_required`` reloads the Staff row from the database on every request (g.staff)
-  and signs the user out as soon as the account or its facility is no longer approved
-  (Staff.approval_block_reason). ``@role_required(*roles)`` checks g.staff.role from the
-  database, never the session. Always stack ``@login_required`` above ``@role_required``.
-* Documents: the file type comes from magic bytes (shared.database.detect_mime), never from the
-  client. Files live in uploads/<HEALTH_ID>/ and are anchored on the SHA-256 hash-linked ledger in
-  the same database transaction as their MedicalRecord (shared.blockchain.store_record_with_block).
-* Jinja autoescaping stays on; user data is never marked |safe.
-
-TEMPLATE CONTRACT
------------------
-This module is the single source of truth for the Jinja templates in staff_web/templates/.
-Every view docstring names the template it renders and lists every context variable it passes
-(name, type, meaning) plus the form fields its POST handler reads.
-
-URL parameters for url_for():
-    patient pages ............ health_id      url_for('patient_detail', health_id=patient.health_id)
-    record pages ............. record_id      url_for('record_file', record_id=r.id, download=1)
-    appointment actions ...... appointment_id url_for('assign_appointment', appointment_id=a.id)
-    pharmacy shop ............ product_id / bill_id   url_for('pharmacy_product', product_id=p.id)
-                               (the pharmacy site lives in staff_web/pharmacy.py)
-    approvals ................ target_type ('center' | 'staff'), target_id
-
-Available in EVERY template (see inject_globals()):
-    csrf_token()                    callable -> str; every POST form needs
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    current_staff                   Staff | None    signed-in, approved staff member
-    current_role                    str | None      'admin' | 'doctor' | 'assistant' | 'pharmacist'
-    current_user_name               str | None      current_staff.full_name
-    current_center                  MedicalCenter | None   current_staff.center
-    app_name                        'NHRS'
-    app_full_name                   'National Digital Health Record System'
-    now_year                        int
-    max_upload_mb                   int (10)
-    record_type_labels              dict record_type -> label ('lab_report' -> 'Lab Report')
-    record_type_icons               dict record_type -> Font Awesome class ('fa-x-ray', ...)
-    role_labels                     dict role -> label ('assistant' -> 'Medical Assistant')
-    role_icons                      dict role -> Font Awesome class
-    center_type_labels              dict center_type -> label ('diagnostic_center' -> 'Diagnostic Center')
-    appointment_status_labels       dict status -> label ('in_consultation' -> 'In Consultation')
-    diagnostic_order_status_labels  dict 'ordered' / 'completed' -> label
-    surgery_urgency_labels          dict 'elective' / 'urgent' / 'emergency' -> label
-    surgery_status_labels           dict 'recommended' / 'scheduled' / 'completed' -> label
-    weekdays                        tuple ('Saturday', ..., 'Friday')  (Bangladesh week order)
-    specialties                     tuple of the 9 triage specialties (shared.symptom_triage)
-    genders                         tuple ('Male', 'Female', 'Other')
-    status_badge_class(status)      -> CSS badge class for any appointment / diagnostic-order /
-                                       surgery status ('badge-pending', 'badge-assigned',
-                                       'badge-consultation', 'badge-completed', 'badge-ordered',
-                                       'badge-recommended', 'badge-scheduled')
-    urgency_badge_class(urgency)    -> 'badge-elective' | 'badge-urgent' | 'badge-emergency'
-    role_badge_class(role)          -> 'role-admin' | 'role-doctor' | 'role-assistant' | 'role-pharmacist'
-    doctor_label(doctor)            -> 'Dr. X - Cardiologist @ Dhaka Central ...' (select option text)
-
-Template filters:
-    {{ value|dt }}            datetime or ISO string -> '03 Dec 2026, 14:05 UTC'   (None -> '-')
-    {{ value|dt('%d %b %Y, %H:%M:%S') }}   custom strftime ('UTC' appended when it shows a time)
-    {{ value|date_only }}     datetime, date or 'YYYY-MM-DD' -> '03 Dec 2026'      (None -> '-')
-    {{ value|short_hash }}    hash -> first 16 chars + '...' + last 6              (None -> '-')
-
-Behaviour helpers shipped in base.html (usable by every template, no extra JS needed):
-    <form data-confirm="Really revoke?">      asks for confirmation before submitting
-    <button data-confirm="...">               same, for a single submit button
-    <form data-submit-once>                   disables its submit buttons after the first submit
-    <button data-copy="{{ hash }}">           copies the text to the clipboard
-    <section data-live-region="name">         LIVE UPDATES: static/js/nhrs.js polls /live/version and,
-                                            when data changed anywhere, re-fetches the page and swaps
-                                            the inner HTML of every region with the same name (skipping
-                                            a region while the user is typing in it).
-    <form data-live-form>                     submits with fetch() (no page reload); regions and flash
-                                            messages are updated in place from the response.
-    data-bs-toggle="tooltip" + title          Bootstrap tooltips are initialised automatically
-    Chamber editor rows: <tr class="chamber-row"> containing
-        <input type="checkbox" data-chamber-toggle name="chamber_<Day>_available" value="1">
-        and inputs/selects marked data-chamber-field -> the row gets .is-off and its fields are
-        disabled while the day is unticked.
-Styling: staff_web/static/css/style.css starts with a COMPONENT INDEX of every CSS class.
-"""
-
 import hmac
 import io
 import json
@@ -110,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from flask import (  # noqa: E402
+from flask import (
     Flask,
     abort,
     flash,
@@ -124,12 +30,12 @@ from flask import (  # noqa: E402
     session,
     url_for,
 )
-from sqlalchemy import func, or_, select  # noqa: E402
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError  # noqa: E402
-from sqlalchemy.orm import joinedload, selectinload  # noqa: E402
-from werkzeug.exceptions import RequestEntityTooLarge  # noqa: E402
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import joinedload, selectinload
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from shared.auth_utils import (  # noqa: E402
+from shared.auth_utils import (
     ADULT_AGE,
     EMAIL_PATTERN,
     MAX_PASSWORD_LENGTH,
@@ -143,15 +49,15 @@ from shared.auth_utils import (  # noqa: E402
     normalize_bmdc_number,
     verify_password,
 )
-from shared.auth_utils import register_patient as create_patient_account  # noqa: E402
-from shared.blockchain import (  # noqa: E402
+from shared.auth_utils import register_patient as create_patient_account
+from shared.blockchain import (
     block_link_report,
     chain_summary,
     ensure_genesis_block,
     store_record_with_block,
     verify_record,
 )
-from shared.database import (  # noqa: E402
+from shared.database import (
     MAX_CONTENT_LENGTH,
     SessionLocal,
     detect_mime,
@@ -163,9 +69,9 @@ from shared.database import (  # noqa: E402
     unique_filename,
     utcnow,
 )
-from shared import notifications  # noqa: E402
-from shared.email_utils import send_diagnostic_report_email, smtp_enabled  # noqa: E402
-from shared.models import (  # noqa: E402
+from shared import notifications
+from shared.email_utils import send_diagnostic_report_email, smtp_enabled
+from shared.models import (
     APPOINTMENT_STATUS_LABELS,
     APPOINTMENT_STATUSES,
     CENTER_TYPE_LABELS,
@@ -199,12 +105,12 @@ from shared.models import (  # noqa: E402
     calculate_age,
     format_taka,
 )
-from shared.pdf_generator import (  # noqa: E402
+from shared.pdf_generator import (
     build_prescription_pdf,
     format_medication_lines,
     format_surgery_lines,
 )
-from shared.symptom_triage import (  # noqa: E402
+from shared.symptom_triage import (
     SPECIALTIES,
     analyze_symptoms,
     EMERGENCY_NUMBER,
@@ -212,8 +118,6 @@ from shared.symptom_triage import (  # noqa: E402
     doctor_visit_center,
     is_doctor_listable,
 )
-
-# --------------------------------------------------------------------------- application
 
 app = Flask(__name__)
 app.config.update(
@@ -302,11 +206,8 @@ ERROR_PAGE_TEMPLATE = """{% extends "base.html" %}
 {% endblock %}"""
 
 
-# --------------------------------------------------------------------------- database session
-
 
 def get_db():
-    """Per-request SQLAlchemy session stored on flask.g and closed on teardown."""
     db = g.get("db")
     if db is None:
         db = SessionLocal()
@@ -325,16 +226,8 @@ def close_db(exception=None):
             db.close()
 
 
-# --------------------------------------------------------------------------- small helpers
-
 
 class ViewData:
-    """Read-only bag of template values usable as ``obj.key`` and ``obj["key"]`` in Jinja and Python.
-
-    A plain dict is not safe for grouped view data: Jinja resolves ``group.items`` to the dict's
-    built-in ``items()`` method before it looks at the key, so a key named ``items`` (or ``keys``,
-    ``values``, ``get`` ...) would silently break templates. Used for prescription groups and totals.
-    """
 
     __slots__ = ("_values",)
 
@@ -367,7 +260,6 @@ class ViewData:
 
 
 def _clean(value, max_length: Optional[int] = None) -> str:
-    """Strip a query-string value; optionally cap its length (used for search boxes only)."""
     text = str(value if value is not None else "").strip()
     if max_length is not None:
         text = text[:max_length]
@@ -375,7 +267,6 @@ def _clean(value, max_length: Optional[int] = None) -> str:
 
 
 def _form_value(name: str) -> str:
-    """A stripped form field ('' when absent). Length limits are validated by each view."""
     return str(request.form.get(name, "") or "").strip()
 
 
@@ -388,7 +279,6 @@ def _valid_db_id(value) -> bool:
 
 
 def _parse_int(raw) -> Optional[int]:
-    """Positive database id from user input, or None (never raises, never overflows SQLite)."""
     text = str(raw if raw is not None else "").strip()
     if not INT_PATTERN.match(text):
         return None
@@ -410,7 +300,6 @@ def _parse_iso_date(raw) -> Optional[date]:
 
 
 def _normalize_time(raw) -> Optional[str]:
-    """'9:5' is rejected; '9:05', '09:05' and '09:05:00' become '09:05'."""
     match = TIME_PATTERN.match(str(raw if raw is not None else "").strip())
     if not match:
         return None
@@ -432,7 +321,6 @@ def _patient_search_clause(query: str):
 
 
 def _safe_redirect_target(target, allow_absolute: bool = True) -> Optional[str]:
-    """Return a same-site path (with query/fragment) for redirects, or None when unsafe."""
     if not target or not isinstance(target, str):
         return None
     target = target.strip()
@@ -458,7 +346,6 @@ def _safe_redirect_target(target, allow_absolute: bool = True) -> Optional[str]:
 
 
 def _safe_next(target) -> Optional[str]:
-    """A relative ?next= target that is not the login/logout page itself."""
     candidate = _safe_redirect_target(target, allow_absolute=False)
     if candidate is None:
         return None
@@ -472,8 +359,6 @@ def _current_path() -> str:
 
 
 def _redirect_back_target(default_endpoint: str = "index") -> str:
-    """Where to send the user after a rejected POST: the referring page, the same URL when it
-    supports GET, or a safe default."""
     referrer = _safe_redirect_target(request.referrer)
     if referrer:
         return referrer
@@ -527,11 +412,8 @@ def _canonical_specialty(raw: str) -> Optional[str]:
     return next((specialty for specialty in SPECIALTIES if specialty.lower() == wanted), None)
 
 
-# --------------------------------------------------------------------------- template helpers
-
 
 def status_badge_class(status: Optional[str]) -> str:
-    """CSS badge class for appointment, diagnostic-order and surgery statuses."""
     return STATUS_BADGE_CLASSES.get(status or "", "badge-soft")
 
 
@@ -544,7 +426,6 @@ def role_badge_class(role: Optional[str]) -> str:
 
 
 def doctor_label(doctor: Optional[Staff]) -> str:
-    """Plain-text option label: 'Dr. X - Cardiologist @ Dhaka Central Medical & Diagnostic Center'."""
     if doctor is None:
         return "-"
     label = doctor.full_name
@@ -556,7 +437,6 @@ def doctor_label(doctor: Optional[Staff]) -> str:
 
 
 def _coerce_datetime(value):
-    """datetime / date / ISO string -> datetime or date (naive UTC), else None."""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -584,7 +464,6 @@ def _coerce_datetime(value):
 
 @app.template_filter("dt")
 def format_datetime(value, fmt: str = "%d %b %Y, %H:%M") -> str:
-    """'03 Dec 2026, 14:05 UTC'. Plain dates render as '03 Dec 2026'; None renders as '-'."""
     parsed = _coerce_datetime(value)
     if parsed is None:
         return "-" if value in (None, "") else str(value)
@@ -596,7 +475,6 @@ def format_datetime(value, fmt: str = "%d %b %Y, %H:%M") -> str:
 
 @app.template_filter("date_only")
 def format_date_only(value, fmt: str = "%d %b %Y") -> str:
-    """'03 Dec 2026' from a datetime, date or 'YYYY-MM-DD' string; None renders as '-'."""
     parsed = _coerce_datetime(value)
     if parsed is None:
         return "-" if value in (None, "") else str(value)
@@ -605,7 +483,6 @@ def format_date_only(value, fmt: str = "%d %b %Y") -> str:
 
 @app.template_filter("short_hash")
 def short_hash(value, length: int = 16) -> str:
-    """First ``length`` characters + '...' + last 6 characters of a hash."""
     if not value:
         return "-"
     text = str(value)
@@ -616,15 +493,11 @@ def short_hash(value, length: int = 16) -> str:
 
 @app.template_filter("red_flags")
 def red_flags_filter(symptoms) -> list:
-    """Emergency red-flag terms in a symptom description (shared.symptom_triage)."""
     return detect_red_flags(symptoms)
 
 
-# --------------------------------------------------------------------------- CSRF
-
 
 def get_csrf_token() -> str:
-    """The per-session CSRF token (created on first use)."""
     token = session.get(CSRF_SESSION_KEY)
     if not token or not isinstance(token, str):
         token = secrets.token_urlsafe(32)
@@ -641,7 +514,6 @@ def _csrf_token_matches(sent) -> bool:
 
 @app.before_request
 def csrf_protect():
-    """Reject every POST without the session's CSRF token; make sure GETs always have one."""
     if request.endpoint == "static":
         return None
     if request.method == "POST":
@@ -658,11 +530,8 @@ def csrf_protect():
     return None
 
 
-# --------------------------------------------------------------------------- authentication & RBAC
-
 
 def get_current_staff() -> Optional[Staff]:
-    """The signed-in, approved Staff row for this request, or None (cached on g)."""
     if g.get("staff_resolved"):
         return g.get("staff")
     staff = None
@@ -677,7 +546,6 @@ def get_current_staff() -> Optional[Staff]:
 
 
 def login_required(view):
-    """Require a signed-in staff member whose account and facility are approved (g.staff)."""
 
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -705,11 +573,6 @@ def login_required(view):
 
 
 def role_required(*allowed_roles: str):
-    """Allow only the given roles (checked against g.staff.role from the database).
-
-    Denied users get an 'Access denied...' flash and a 302 to their home page
-    (pharmacists -> pharmacy_home, everyone else -> dashboard).
-    """
 
     def decorator(view):
         @wraps(view)
@@ -730,14 +593,11 @@ def role_required(*allowed_roles: str):
     return decorator
 
 
-# --------------------------------------------------------------------------- context, headers, errors
-
 
 NOTIFICATION_MENU_LIMIT = 6
 
 
 def _bell(staff: Optional[Staff]) -> Optional[dict]:
-    """Unread count + latest notifications for the navbar bell (None for pharmacists / guests)."""
     if staff is None or staff.role == "pharmacist":
         return None
     db = get_db()
@@ -752,7 +612,6 @@ def _bell(staff: Optional[Staff]) -> Optional[dict]:
 
 
 def _live_version_now() -> int:
-    """Live-update version for <body data-live-version> (0 when unavailable)."""
     try:
         return live_version(get_db())
     except SQLAlchemyError:
@@ -761,7 +620,6 @@ def _live_version_now() -> int:
 
 @app.context_processor
 def inject_globals() -> dict:
-    """Globals available in every template (documented in the module docstring)."""
     try:
         staff = get_current_staff()
     except SQLAlchemyError:
@@ -808,7 +666,6 @@ def apply_security_headers(response):
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     if request.endpoint != "static" and "staff_id" in session and "Cache-Control" not in response.headers:
-        # Signed-in pages carry patient data: never keep them in shared or back-button caches.
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -863,11 +720,8 @@ def handle_server_error(_error):
     )
 
 
-# --------------------------------------------------------------------------- shared data helpers
-
 
 def intake_centers(db) -> List[MedicalCenter]:
-    """Approved medical centers + diagnostic centers (chamber, intake and assignment choices)."""
     return (
         db.query(MedicalCenter)
         .filter(MedicalCenter.is_approved.is_(True), MedicalCenter.center_type.in_(INTAKE_CENTER_TYPES))
@@ -877,7 +731,6 @@ def intake_centers(db) -> List[MedicalCenter]:
 
 
 def assignable_doctors(db) -> List[Staff]:
-    """Approved, listable doctors (primary center approved), ordered by specialty then name."""
     doctors = (
         db.query(Staff)
         .options(joinedload(Staff.center))
@@ -905,7 +758,6 @@ def _staff_intake_center(staff: Optional[Staff]) -> Optional[MedicalCenter]:
 
 
 def _doctor_intake_center(doctor: Optional[Staff]) -> Optional[MedicalCenter]:
-    """The doctor's primary center, else the center of their first available chamber."""
     return doctor_visit_center(doctor)
 
 
@@ -919,7 +771,6 @@ def _listable_doctor(db, doctor_id: Optional[int]) -> Optional[Staff]:
 
 
 def _recommended_doctor_ids(appointments: Sequence[Appointment], doctors: Sequence[Staff]) -> Dict[int, List[int]]:
-    """appointment.id -> ids of doctors whose specialty matches the triage suggestions."""
     result: Dict[int, List[int]] = {}
     for appointment in appointments:
         wanted = {name.lower() for name in appointment.suggested_specialty_list}
@@ -940,7 +791,6 @@ def _patient_appointment(db, patient: Patient, raw_id) -> Optional[Appointment]:
 
 
 def _active_appointments(db, patient: Patient) -> List[Appointment]:
-    """The patient's non-completed appointments, newest first."""
     return (
         db.query(Appointment)
         .options(joinedload(Appointment.doctor), joinedload(Appointment.center))
@@ -951,7 +801,6 @@ def _active_appointments(db, patient: Patient) -> List[Appointment]:
 
 
 def _my_active_appointments(appointments: Sequence[Appointment], staff: Staff) -> List[Appointment]:
-    """Doctors: their own assigned / in-consultation appointments. Admins: every active one."""
     if staff.role == "doctor":
         return [a for a in appointments if a.doctor_id == staff.id and a.status in QUEUE_STATUSES]
     if staff.role == "admin":
@@ -960,7 +809,6 @@ def _my_active_appointments(appointments: Sequence[Appointment], staff: Staff) -
 
 
 def _default_appointment_id(appointments: Sequence[Appointment]) -> str:
-    """Pre-selects the consultation in progress, else the first assigned appointment."""
     for wanted in ("in_consultation", "assigned"):
         for appointment in appointments:
             if appointment.status == wanted:
@@ -969,7 +817,6 @@ def _default_appointment_id(appointments: Sequence[Appointment]) -> str:
 
 
 def _pending_orders(db, patient: Patient) -> List[DiagnosticOrder]:
-    """The patient's diagnostic orders still waiting for a result (status 'ordered'), oldest first."""
     return (
         db.query(DiagnosticOrder)
         .options(joinedload(DiagnosticOrder.doctor))
@@ -980,7 +827,6 @@ def _pending_orders(db, patient: Patient) -> List[DiagnosticOrder]:
 
 
 def _prescription_group(record: MedicalRecord, items: Sequence[PrescriptionItem], verification: dict) -> ViewData:
-    """One prescription record with its medicines (ViewData: group.items is the list of items)."""
     verified = bool(verification.get("valid"))
     dispensed = sum(1 for item in items if item.is_dispensed)
     doctor = items[0].doctor if items and items[0].doctor is not None else record.uploaded_by
@@ -998,7 +844,6 @@ def _prescription_group(record: MedicalRecord, items: Sequence[PrescriptionItem]
 
 
 def _pharmacy_prescriptions(db, patient: Patient) -> List[ViewData]:
-    """All PrescriptionItems of a patient grouped by prescription record, newest record first."""
     items = (
         db.query(PrescriptionItem)
         .options(
@@ -1023,18 +868,7 @@ def _pharmacy_prescriptions(db, patient: Patient) -> List[ViewData]:
 
 
 def _patient_history(db, patient: Patient) -> ViewData:
-    """The patient's complete past history as one newest-first timeline plus a summary.
 
-    ViewData fields:
-        events (list[ViewData]): kind ('visit' | 'prescription' | 'test' | 'report' | 'surgery' |
-            'purchase'), icon (Font Awesome class), when (datetime), title (str), subtitle (str),
-            lines (list[str]), badge (str), badge_class (str), anchor (str | None: in-chart link),
-            record_id (int | None).
-        visit_count (int), last_visit (Appointment | None),
-        current_medicines (list[PrescriptionItem]): prescribed in the last 90 days, newest first,
-        pending_tests (list[DiagnosticOrder]), open_surgeries (list[SurgeryOrder]),
-        purchase_count (int), doctors_seen (list[str]).
-    """
     appointments = (
         db.query(Appointment)
         .options(joinedload(Appointment.doctor), joinedload(Appointment.center))
@@ -1213,7 +1047,6 @@ def _blank_chamber_form() -> Dict[str, dict]:
 
 
 def chamber_form_from_doctor(doctor: Staff) -> Dict[str, dict]:
-    """chamber_form pre-filled from a doctor's saved chambers (first chamber per weekday)."""
     chamber_form = _blank_chamber_form()
     for chamber in doctor.sorted_chambers:
         entry = chamber_form.get(chamber.day_of_week)
@@ -1230,23 +1063,7 @@ def chamber_form_from_doctor(doctor: Staff) -> Dict[str, dict]:
 
 
 def parse_chamber_form(form, db=None) -> Tuple[List[dict], List[str], Dict[str, dict]]:
-    """Read and validate the 7-day chamber editor shared by doctor registration and profile.
 
-    Reads, for every day D in WEEKDAYS: chamber_<D>_available ('1' when ticked),
-    chamber_<D>_center_id, chamber_<D>_start ('HH:MM'), chamber_<D>_end ('HH:MM'),
-    chamber_<D>_room.
-
-    Returns (chambers, errors, chamber_form):
-        chambers      list of dicts for the valid available days, Saturday -> Friday:
-                      {day_of_week, center_id (int), center (MedicalCenter), start_time,
-                       end_time, room_or_floor (str | None)}
-        errors        list of user-facing error messages (empty when everything is valid)
-        chamber_form  dict day -> {available (bool), center_id (str), start, end, room} holding the
-                      submitted values, for re-rendering the editor.
-    Rules: at least one available day; every available day needs an approved medical or
-    diagnostic center, valid 24-hour HH:MM times with end later than start, and a room / floor
-    of at most 100 characters.
-    """
     db = db if db is not None else get_db()
     centers = {center.id: center for center in intake_centers(db)}
     chambers: List[dict] = []
@@ -1323,7 +1140,6 @@ def _validate_doctor_profile_fields(form: dict) -> List[str]:
 
 
 def _resolve_primary_center(db, raw_center_id: str, chambers: Sequence[dict]):
-    """(center, errors): the chosen approved medical/diagnostic center, else the first chamber's."""
     if raw_center_id:
         center = _approved_intake_center(db, _parse_int(raw_center_id))
         if center is None:
@@ -1336,28 +1152,16 @@ def _username_taken(db, username: str) -> bool:
     return db.query(Staff.id).filter(func.lower(Staff.username) == username.lower()).first() is not None
 
 
-# --------------------------------------------------------------------------- auth routes
-
 
 @app.route("/")
 def index():
-    """Redirect to the signed-in user's home (dashboard / pharmacy dashboard) or to the login page."""
     staff = get_current_staff()
     return redirect(url_for(_home_endpoint(staff)))
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    """Staff sign-in.
 
-    Template: login.html (GET 200; POST bad credentials 401; POST correct password but account or
-    facility not approved 403 with the exact Staff.approval_block_reason flashed as 'danger').
-    Context:
-        username (str): the username to pre-fill ('' on first visit).
-    Form fields (POST): csrf_token, username, password; optional ?next=<relative path>.
-    Success: rotates the session (keeps the CSRF token), stores staff_id, username, full_name, role
-    and redirects pharmacists to /pharmacy/dashboard, everyone else to /dashboard (or ?next=).
-    """
     db = get_db()
     if request.method == "GET":
         staff_id = session.get("staff_id")
@@ -1383,7 +1187,7 @@ def login():
                 .first()
             )
     if staff is None:
-        verify_password(password, None)  # equalise timing for unknown usernames
+        verify_password(password, None)
         password_ok = False
     else:
         password_ok = verify_password(password, staff.password_hash)
@@ -1405,7 +1209,6 @@ def login():
     session["full_name"] = staff.full_name
     session["role"] = staff.role
     session[CSRF_SESSION_KEY] = csrf_token if isinstance(csrf_token, str) and csrf_token else secrets.token_urlsafe(32)
-    flash(f"Welcome back, {staff.full_name}.", "success")
 
     next_target = _safe_next(request.args.get("next")) or _safe_next(request.form.get("next"))
     if next_target:
@@ -1415,15 +1218,12 @@ def login():
 
 @app.route("/logout", methods=["GET", "POST"])
 def logout():
-    """Clear the session and return to the login page (GET link or CSRF-protected POST form)."""
     was_signed_in = "staff_id" in session
     session.clear()
     if was_signed_in:
         flash("You have been signed out securely.", "info")
     return redirect(url_for("login"))
 
-
-# --------------------------------------------------------------------------- doctor self-registration & profile
 
 
 def _blank_doctor_form() -> dict:
@@ -1455,26 +1255,7 @@ def _render_doctor_registration(form: dict, chamber_form: dict, status_code: int
 
 @app.route("/doctors/register", methods=["GET", "POST"])
 def register_doctor():
-    """Public doctor self-registration with BMDC number and 7-day chamber schedule (no login).
 
-    Template: register_doctor.html (GET 200; validation failure 400 with the entered values kept).
-    Context:
-        form (dict): full_name, username, bmdc_number, specialty, qualification, center_id - str
-            values to pre-fill (passwords are never echoed back).
-        specialties (tuple[str]): allowed specialties (SPECIALTIES).
-        chamber_centers (list[MedicalCenter]): approved medical + diagnostic centers for the
-            primary-center select and every chamber row.
-        weekdays (tuple[str]): Saturday .. Friday.
-        chamber_form (dict): day -> {available (bool), center_id (str), start (str 'HH:MM'),
-            end (str), room (str)} for the 7-day editor.
-        min_password_length (int): 8.
-    Form fields (POST): csrf_token, full_name, username, password, confirm_password, bmdc_number,
-        specialty, qualification, center_id (optional primary center; default = center of the
-        first available chamber) and, for every day D in weekdays: chamber_<D>_available ('1'),
-        chamber_<D>_center_id, chamber_<D>_start, chamber_<D>_end, chamber_<D>_room.
-    Success: Staff(role='doctor', is_approved=False) + all DoctorChamber rows in ONE commit,
-    flash 'success' and 302 to login.
-    """
     if request.method == "GET":
         return _render_doctor_registration(_blank_doctor_form(), _blank_chamber_form())
 
@@ -1579,20 +1360,7 @@ def _render_doctor_profile(doctor: Staff, form: dict, chamber_form: dict, status
 @login_required
 @role_required("doctor")
 def doctor_profile():
-    """A signed-in doctor's profile and 7-day chamber schedule (BMDC number is read-only).
 
-    Template: doctor_profile.html (GET 200; validation failure 400 with the entered values kept).
-    Context:
-        doctor (Staff): the signed-in doctor (doctor.bmdc_number shown read-only,
-            doctor.sorted_chambers = saved schedule, doctor.center = primary center).
-        form (dict): full_name, specialty, qualification, center_id (str values).
-        specialties (tuple[str]), chamber_centers (list[MedicalCenter]), weekdays (tuple[str]),
-        chamber_form (dict day -> {available, center_id, start, end, room}) - exactly as for
-            register_doctor.html.
-    Form fields (POST): csrf_token, full_name, specialty, qualification, center_id and the
-        chamber_<D>_* fields (see register_doctor). Saving replaces the doctor's whole chamber set
-        atomically (at least one available day is required); then flash 'success' + 302 back here.
-    """
     db = get_db()
     doctor = g.staff
     if request.method == "GET":
@@ -1645,17 +1413,10 @@ def doctor_profile():
     return redirect(url_for("doctor_profile"))
 
 
-# --------------------------------------------------------------------------- dashboard
-
 
 @app.route("/live/version")
 def live_version_endpoint():
-    """Live-update poll target: {"v": <int>} for signed-in staff, 401 JSON otherwise.
 
-    The number increases with every committed change made by anyone (staff portal, pharmacy
-    site or patient app). static/js/nhrs.js polls it every few seconds and refreshes the
-    page's data-live-region blocks in place when it moves.
-    """
     staff = get_current_staff()
     if staff is None:
         response = jsonify({"error": "not signed in"})
@@ -1669,38 +1430,7 @@ def live_version_endpoint():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    """Clinical dashboard for admins, doctors and assistants (pharmacists -> 302 pharmacy_home).
 
-    Template: dashboard.html
-    Context:
-        query (str): the ?q= patient search text ('' when not searching).
-        search_results (list[Patient]): up to 50 patients whose national_id, unique_id or
-            full_name contains query (case-insensitive); [] without a query.
-        metrics (dict): total_patients (int), total_records (int), total_blocks (int),
-            chain_valid (bool), chain_errors (list[str]), pending_intakes (int, all
-            pending_assignment appointments), my_queue (int, the doctor's queue length, else 0),
-            pending_doctor_approvals (int, unapproved doctors - meaningful for admins).
-        doctor_queue (list[Appointment]): doctors only - "My Queue":
-            appointments with doctor_id == current doctor and status assigned / in_consultation,
-            oldest first (appointment.patient, .center, .symptoms, .status_label,
-            .suggested_specialty_list, .assigned_at are ready to use); [] for other roles.
-        pending_intakes (list[Appointment]): assistants and admins only - status
-            pending_assignment, oldest first, each rendered with an inline "Book" form (the doctor the PATIENT chose; nothing pre-selected)
-            (POST url_for('assign_appointment', appointment_id=a.id) with doctor_id, optional
-            center_id, next=url_for('dashboard')); [] for doctors.
-        assignable_doctors (list[Staff]): approved listable doctors (use doctor_label(d) for the
-            option text: name, specialty and primary center).
-        recommended_doctor_ids (dict[int, list[int]]): appointment.id -> ids of doctors whose
-            specialty matches the triage suggestions (pre-select / mark "recommended").
-        recent_records (list[MedicalRecord]): the 10 most recent medical records (record.patient,
-            record.uploaded_by_name, record.blockchain_block_index, record.record_type_label).
-            Doctors only see records of patients who were assigned to THEM (any appointment
-            with doctor_id == the doctor); everyone else sees all records.
-        metrics also carries, for doctors: my_patients (distinct assigned patients),
-            my_patient_records (records of those patients), in_consultation (int).
-        is_doctor (bool), can_assign (bool: assistant/admin), can_register_patients (bool:
-            assistant/admin - doctors no longer register patients), can_audit (bool: admin).
-    """
     staff = g.staff
     if staff.role == "pharmacist":
         return redirect(url_for("pharmacy_home"))
@@ -1746,7 +1476,6 @@ def dashboard():
     )
     my_patient_ids = None
     if staff.role == "doctor":
-        # A doctor only sees records of patients who were assigned to them.
         my_patient_ids = select(Appointment.patient_id).where(Appointment.doctor_id == staff.id).distinct()
         records_query = records_query.filter(MedicalRecord.patient_id.in_(my_patient_ids))
     recent_records = (
@@ -1801,8 +1530,6 @@ def dashboard():
         can_audit=staff.role == "admin",
     )
 
-
-# --------------------------------------------------------------------------- appointments (intake & assignment)
 
 
 def _blank_intake_form(staff: Staff) -> dict:
@@ -1869,7 +1596,6 @@ def _render_appointments_page(form: Optional[dict] = None, status_code: int = 20
 
 
 def _handle_create_appointment():
-    """Shared POST handler of /appointments and /appointments/create (walk-in symptom intake)."""
     db = get_db()
     staff = g.staff
     form = {key: _form_value(key) for key in ("health_id", "symptoms", "center_id", "doctor_id", "next")}
@@ -1920,7 +1646,6 @@ def _handle_create_appointment():
         status="pending_assignment",
     )
     if doctor is not None:
-        # The doctor the patient asked for at the front desk (never chosen automatically).
         appointment.doctor = doctor
         appointment.assigned_by_id = staff.id
         appointment.assigned_at = utcnow()
@@ -1940,7 +1665,6 @@ def _handle_create_appointment():
     flash(message, "success")
     flags = detect_red_flags(form["symptoms"])
     if flags:
-        # Stays on screen until closed (see base.html / nhrs.js).
         flash(
             f"Possible emergency for {patient.full_name}: reported {', '.join(flags)}. Send the patient to the "
             f"emergency department or call {EMERGENCY_NUMBER} now; do not wait for the appointment.",
@@ -1953,32 +1677,7 @@ def _handle_create_appointment():
 @login_required
 @role_required("assistant", "admin")
 def appointments():
-    """All appointments with filters, walk-in symptom intake and doctor assignment.
 
-    Template: appointments.html (GET 200; a POST behaves exactly like create_appointment and
-    re-renders this page with 400 on validation errors).
-    Context:
-        appointments (list[Appointment]): newest first, at most list_limit rows, filtered by
-            ?status= and ?q= (appointment.patient, .doctor, .doctor.center, .center,
-            .assigned_by, .symptoms, .suggested_specialty_list, .status, .status_label,
-            .created_at, .assigned_at, .completed_at).
-        status_filter (str): '' (all), 'active' (not completed) or one of APPOINTMENT_STATUSES.
-        query (str): ?q= text matched against NID, Unique ID or patient name.
-        status_labels (dict): APPOINTMENT_STATUS_LABELS.
-        status_counts (dict): status -> int for every status, plus 'all' and 'active'.
-        assignable_doctors (list[Staff]): approved listable doctors (doctor_label(d) for options).
-        recommended_doctor_ids (dict[int, list[int]]): appointment.id -> matching doctor ids.
-        intake_centers (list[MedicalCenter]): approved medical + diagnostic centers.
-        form (dict): walk-in intake values health_id, symptoms, center_id, doctor_id, next
-            (center_id defaults to the staff member's own medical/diagnostic center; ?health_id=
-            pre-fills the patient).
-        my_center (MedicalCenter | None): the signed-in staff member's facility.
-        list_limit (int): maximum rows listed (200).
-    Walk-in form: POST url_for('create_appointment') (or this URL) with health_id, symptoms,
-        center_id (optional), doctor_id (optional -> assigned immediately), next (optional).
-    Assign form: POST url_for('assign_appointment', appointment_id=a.id) with doctor_id,
-        center_id (optional), next (optional).
-    """
     if request.method == "POST":
         return _handle_create_appointment()
     return _render_appointments_page()
@@ -1988,15 +1687,7 @@ def appointments():
 @login_required
 @role_required("assistant", "admin")
 def create_appointment():
-    """Walk-in symptom intake (assistant / admin).
 
-    Form fields: csrf_token, health_id (NID or Unique ID), symptoms (3-2000 chars), center_id
-    (optional approved medical/diagnostic center; default = the staff member's own center when it
-    is medical/diagnostic), doctor_id (optional approved doctor -> status 'assigned' immediately),
-    next (optional safe relative URL to return to).
-    suggested_specialties = JSON list of analyze_symptoms(symptoms, patient.age) specialty names.
-    Success: flash + 302 to next or appointments. Errors: appointments.html re-rendered with 400.
-    """
     return _handle_create_appointment()
 
 
@@ -2004,15 +1695,7 @@ def create_appointment():
 @login_required
 @role_required("assistant", "admin")
 def assign_appointment(appointment_id):
-    """Book (or change) the doctor the patient chose for an appointment (never chosen automatically).
 
-    Form fields: csrf_token, doctor_id (required; approved listable doctor), center_id (optional
-    approved medical/diagnostic center), next (optional safe relative URL, e.g. the dashboard).
-    Sets doctor_id, assigned_by_id, assigned_at and status 'assigned'; center = the one given,
-    else the existing one, else the staff member's center, else the doctor's primary center.
-    Completed appointments cannot be reassigned (warning flash). Unknown appointment -> 404.
-    Success: flash + 302 to next or appointments. Invalid input: appointments.html with 400.
-    """
     db = get_db()
     appointment = _get_or_404(Appointment, appointment_id, f"Appointment #{appointment_id} was not found.")
     next_target = _safe_redirect_target(request.form.get("next"), allow_absolute=False)
@@ -2069,12 +1752,7 @@ def _appointment_action_target(appointment: Appointment) -> str:
 @login_required
 @role_required("doctor", "admin")
 def start_consultation(appointment_id):
-    """Mark an assigned appointment 'in_consultation'.
 
-    Form fields: csrf_token, next (optional safe relative URL; default = the patient's chart).
-    Only the assigned doctor (or an admin) may start it; completed appointments and appointments
-    without a doctor are refused with a flash. Unknown appointment -> 404.
-    """
     db = get_db()
     staff = g.staff
     appointment = _get_or_404(Appointment, appointment_id, f"Appointment #{appointment_id} was not found.")
@@ -2107,11 +1785,7 @@ def start_consultation(appointment_id):
 @login_required
 @role_required("doctor", "admin")
 def complete_appointment(appointment_id):
-    """Mark an appointment 'completed' and stamp completed_at.
 
-    Form fields: csrf_token, next (optional safe relative URL; default = the patient's chart).
-    Only the assigned doctor (or an admin) may complete it. Unknown appointment -> 404.
-    """
     db = get_db()
     staff = g.staff
     appointment = _get_or_404(Appointment, appointment_id, f"Appointment #{appointment_id} was not found.")
@@ -2131,8 +1805,6 @@ def complete_appointment(appointment_id):
     flash(f"Appointment #{appointment.id} for {appointment.patient.full_name} marked as completed.", "success")
     return redirect(target)
 
-
-# --------------------------------------------------------------------------- patients
 
 
 def _render_register_patient(form: dict, status_code: int = 200):
@@ -2160,22 +1832,7 @@ def _render_register_patient(form: dict, status_code: int = 200):
 @login_required
 @role_required("admin", "assistant")
 def register_patient():
-    """Register a patient at the clinic desk (age-dynamic NID / Unique ID rules).
 
-    Template: register_patient.html (GET 200; validation errors 400; duplicate NID / e-mail 409).
-    Context:
-        form (dict): full_name, date_of_birth ('YYYY-MM-DD'), gender, phone, email, national_id
-            (str values; passwords are never echoed back).
-        genders (tuple[str]): ('Male', 'Female', 'Other').
-        adult_age (int): 18 - aged >= 18 must enter a National ID; < 18 shows the notice
-            "Unique ID will be auto-generated" (toggle with JS on the date-of-birth field).
-        today_iso (str): today's date 'YYYY-MM-DD' (max attribute of the date input).
-        age_preview (int | None): age computed from the submitted date of birth (re-render only).
-        min_password_length (int): 8.
-    Form fields (POST): csrf_token, full_name, date_of_birth, gender, phone (optional), email,
-        national_id (adults only; ignored for minors), password, confirm_password.
-    Success: flash showing the generated Unique ID (or the NID) and 302 to patient_detail.
-    """
     form = {key: "" for key in ("full_name", "date_of_birth", "gender", "phone", "email", "national_id")}
     if request.method == "GET":
         return _render_register_patient(form)
@@ -2247,7 +1904,6 @@ def _render_patient_chart(
     surgery_form: Optional[dict] = None,
     open_form: Optional[str] = None,
 ):
-    """Build the central chart context (see patient_detail for the full contract)."""
     db = get_db()
     staff = g.staff
     role = staff.role
@@ -2362,68 +2018,7 @@ def _render_patient_chart(
 @login_required
 @role_required("admin", "doctor", "assistant")
 def patient_detail(health_id):
-    """Central patient chart, resolved by National ID or Unique ID (unknown -> flash + 302 dashboard).
 
-    Template: patient_detail.html (also re-rendered with 400 by order_diagnosis / order_surgery).
-    Context:
-        patient (Patient): .full_name, .health_id, .id_label ('NID' | 'UID'), .id_type,
-            .national_id, .unique_id, .age, .is_minor, .date_of_birth, .gender, .phone, .email,
-            .created_at.
-        Section 2 - appointments & reported symptoms:
-        appointments (list[Appointment]): all of the patient's appointments, newest first.
-        active_appointments (list[Appointment]): the non-completed ones.
-        my_active_appointments (list[Appointment]): doctors - their own assigned / in-consultation
-            appointments with this patient; admins - every active appointment; else [].
-        appointment_permissions (dict[int, dict]): appointment.id -> {can_start, can_complete,
-            can_assign} booleans. Start: POST url_for('start_consultation', appointment_id=a.id);
-            complete: POST url_for('complete_appointment', appointment_id=a.id); assign: POST
-            url_for('assign_appointment', appointment_id=a.id) with doctor_id (+ next).
-        Section 3 - diagnostic orders:
-        diagnostic_orders (list[DiagnosticOrder]): newest first (.test_name, .instructions,
-            .status, .status_label, .doctor, .created_at, .completed_at, .result_record).
-        pending_orders (list[DiagnosticOrder]): status 'ordered' only.
-        order_form (dict): test_name, instructions, appointment_id - values for the "Order
-            Diagnostic Test" form (POST url_for('order_diagnosis', health_id=...)).
-        Section 4 - medical records & diagnostic images:
-        records (list[MedicalRecord]): newest first (.record_type_label, .description,
-            .is_image, .is_pdf, .filename, .file_type, .uploaded_at, .uploaded_by_name,
-            .blockchain_block_index, .email_sent, .email_sent_at, .email_recipient,
-            .linked_test_names). Preview: url_for('record_file', record_id=r.id); download:
-            url_for('record_file', record_id=r.id, download=1); verify:
-            url_for('verify_record_route', record_id=r.id) (add format='json' for fetch()).
-            verify_record_route redirects back to this chart with the fragment #record-<id>.
-        diagnostic_records / prescription_records (list[MedicalRecord]): records split by type.
-        verifications (dict[int, dict]): record.id -> verify_record() result (valid, block_index,
-            stored_data_hash, computed_file_hash, block_hash, previous_hash, checked_at,
-            file_intact, block_intact, link_intact, error?) -> VERIFIED / TAMPERED badges.
-        integrity_summary (dict): total, verified, tampered record counts.
-        Section 5 - prescribed medicines:
-        prescription_groups (list[ViewData] - attribute access, so group.items is the medicine
-            list): one per prescription record, newest first: record,
-            items (list[PrescriptionItem]), verification (dict), verified (bool),
-            integrity_label ('VERIFIED' | 'TAMPERED'), doctor (Staff), dispensed_count,
-            pending_count, all_dispensed.
-        prescription_items (list[PrescriptionItem]): every medicine of the patient, newest first
-            (.is_dispensed, .dispensed_by, .dispensed_at).
-        Section 6 - recommended surgeries:
-        surgery_orders (list[SurgeryOrder]): newest first (.procedure_name, .urgency,
-            .urgency_label, .status, .status_label, .scheduled_date, .notes, .doctor, .record_id).
-        surgery_urgencies (dict): SURGERY_URGENCY_LABELS; surgery_statuses (dict).
-        surgery_form (dict): procedure_name, urgency, notes, scheduled_date for the "Recommend
-            Surgery" form (POST url_for('order_surgery', health_id=...)).
-        open_form (str | None): 'order' or 'surgery' when that form was re-rendered with errors.
-        Permissions & choices:
-        can_order (bool, doctor/admin), can_prescribe (bool, doctor/admin -> link
-            url_for('new_prescription', health_id=...)), can_upload (bool, assistant/admin -> link
-            url_for('upload_image', health_id=...)), can_assign (bool, assistant/admin).
-        assignable_doctors (list[Staff]) and intake_centers (list[MedicalCenter]) for assign /
-            walk-in forms (assistant/admin only, else []).
-        Past history (loaded for every consultation):
-        history (ViewData): _patient_history() - newest-first timeline of visits, prescriptions,
-            tests, reports, surgeries and pharmacy purchases plus a summary.
-        active_visit (Appointment | None): the doctor's own consultation in progress / assigned
-            visit with this patient (the single 'Write prescription' button links to it).
-    """
     patient = lookup_patient_by_health_id(get_db(), health_id)
     if patient is None:
         flash(f"No patient found with NID or Unique ID {health_id}.", "warning")
@@ -2432,7 +2027,6 @@ def patient_detail(health_id):
 
 
 def _patient_or_redirect(health_id: str):
-    """(patient, None) or (None, redirect response) for patient-scoped actions."""
     patient = lookup_patient_by_health_id(get_db(), health_id)
     if patient is None:
         flash(f"No patient found with NID or Unique ID {health_id}.", "warning")
@@ -2444,13 +2038,7 @@ def _patient_or_redirect(health_id: str):
 @login_required
 @role_required("doctor", "admin")
 def order_diagnosis(health_id):
-    """Order a diagnostic test for the patient (doctor / admin).
 
-    Form fields: csrf_token, test_name (2-150 chars), instructions (optional, <= 2000 chars),
-    appointment_id (optional; must belong to this patient).
-    Creates DiagnosticOrder(doctor_id=current staff, status 'ordered'); flash + 302 to the chart.
-    Validation errors: patient_detail.html re-rendered with 400, order_form kept, open_form='order'.
-    """
     patient, response = _patient_or_redirect(health_id)
     if response is not None:
         return response
@@ -2493,14 +2081,7 @@ def order_diagnosis(health_id):
 @login_required
 @role_required("doctor", "admin")
 def order_surgery(health_id):
-    """Recommend a surgical procedure for the patient (doctor / admin).
 
-    Form fields: csrf_token, procedure_name (2-200 chars), urgency ('elective' | 'urgent' |
-    'emergency'), notes (optional, <= 2000 chars), scheduled_date (optional 'YYYY-MM-DD').
-    status = 'scheduled' when a date is given, else 'recommended'; flash + 302 to the chart.
-    Validation errors: patient_detail.html re-rendered with 400, surgery_form kept,
-    open_form='surgery'.
-    """
     patient, response = _patient_or_redirect(health_id)
     if response is not None:
         return response
@@ -2540,8 +2121,6 @@ def order_surgery(health_id):
     return redirect(url_for("patient_detail", health_id=patient.health_id))
 
 
-# --------------------------------------------------------------------------- prescriptions
-
 
 def _blank_medicine_row() -> dict:
     return {"medicine_name": "", "dosage": "", "frequency": "", "duration": "", "instructions": ""}
@@ -2552,7 +2131,6 @@ def _blank_surgery_row() -> dict:
 
 
 def _parse_medicine_rows(form) -> Tuple[List[dict], List[str]]:
-    """Repeated medicine rows -> (rows as entered, errors). Rows with a blank name are ignored."""
     columns = (
         form.getlist("medicine_name"),
         form.getlist("dosage"),
@@ -2589,7 +2167,6 @@ def _parse_medicine_rows(form) -> Tuple[List[dict], List[str]]:
 
 
 def _parse_surgery_rows(form) -> Tuple[List[dict], List[str]]:
-    """Repeated surgery rows -> (rows as entered, errors). Rows with a blank procedure are ignored."""
     columns = (
         form.getlist("surgery_procedure"),
         form.getlist("surgery_urgency"),
@@ -2662,37 +2239,7 @@ def _render_prescription_form(
 @login_required
 @role_required("doctor", "admin")
 def new_prescription(health_id):
-    """Digitally signed prescription: structured medicines + surgeries -> PDF anchored on the chain.
 
-    Template: new_prescription.html (GET 200; validation errors 400; storage failure 500).
-    Context:
-        patient (Patient): the patient being prescribed for.
-        form (dict): diagnosis, clinical_notes, follow_up, description (str), appointment_id (str;
-            on GET pre-selected from ?appointment_id= or the doctor's consultation in progress),
-            complete_appointment (bool).
-        medicine_rows (list[dict]): at least one row; keys medicine_name, dosage, frequency,
-            duration, instructions. Render each row with the REPEATED form fields
-            medicine_name, dosage, frequency, duration, medicine_instructions.
-        surgery_rows (list[dict]): may be empty; keys procedure_name, urgency, notes,
-            scheduled_date. Repeated form fields: surgery_procedure, surgery_urgency,
-            surgery_notes, surgery_date.
-        blank_medicine_row / blank_surgery_row (dict): empty row templates for "Add row" JS.
-        surgery_urgencies (dict): SURGERY_URGENCY_LABELS.
-        active_appointments (list[Appointment]): the patient's non-completed appointments
-            (appointment_id select + "mark the appointment completed" checkbox).
-        recent_reports (list[MedicalRecord]): the patient's 10 latest diagnostic reports.
-        history (ViewData): the patient's past history (see _patient_history) shown beside the form.
-        prescriber (Staff): the signed-in doctor / admin (name, specialty, BMDC, qualification).
-        id_label (str): 'National ID' or 'Unique Health ID' (as printed on the PDF).
-    Form fields (POST, multipart/form-data): csrf_token, diagnosis, clinical_notes, follow_up,
-        description (optional summary), appointment_id (optional), complete_appointment ('1'),
-        repeated medicine and surgery fields above, prescription_file (optional genuine PDF).
-    Rules: at least one medicine row, one surgery row or an uploaded PDF; diagnosis required
-    unless a PDF is uploaded; a named medicine needs dosage, frequency and duration.
-    Without an upload the PDF is generated by build_prescription_pdf(). The record, its block,
-    every PrescriptionItem / SurgeryOrder and (optionally) the completed appointment are committed
-    in ONE transaction. Success: flash record id + block index + SHA-256 prefix, 302 to the chart.
-    """
     patient, response = _patient_or_redirect(health_id)
     if response is not None:
         return response
@@ -2855,7 +2402,7 @@ def new_prescription(health_id):
             mime_type="application/pdf",
             on_before_commit=attach_prescription_rows,
         )
-    except Exception as exc:  # noqa: BLE001 - everything was rolled back by store_record_with_block
+    except Exception as exc:
         app.logger.exception("Saving a prescription for %s failed", patient.health_id)
         flash(
             f"The prescription could not be saved and nothing was recorded ({exc.__class__.__name__}). "
@@ -2874,8 +2421,6 @@ def new_prescription(health_id):
     flash(message, "success")
     return redirect(url_for("patient_detail", health_id=patient.health_id))
 
-
-# --------------------------------------------------------------------------- diagnostic uploads
 
 
 def _render_upload_form(patient: Patient, form: dict, status_code: int = 200):
@@ -2899,28 +2444,7 @@ def _render_upload_form(patient: Patient, form: dict, status_code: int = 200):
 @login_required
 @role_required("assistant", "admin")
 def upload_image(health_id):
-    """Upload a lab report, scan or diagnostic image, anchor it and e-mail it to the patient.
 
-    Template: upload_image.html (GET 200; validation errors 400; storage failure 500).
-    Context:
-        patient (Patient): the patient the report belongs to.
-        form (dict): record_type (str, default 'lab_report'), description (str),
-            diagnostic_order_id (str; on GET pre-selected from ?diagnostic_order_id= or
-            ?order_id=), send_email (bool - True on GET, so the checkbox is CHECKED by default).
-        record_types (dict): 'lab_report' / 'scan' / 'diagnostic_image' -> label.
-        pending_orders (list[DiagnosticOrder]): the patient's 'ordered' diagnostic orders, oldest
-            first (.id, .test_name, .instructions, .doctor, .created_at).
-        patient_email (str | None): where the report will be e-mailed.
-        max_upload_mb (int): 10.
-        email_transport (str): 'smtp' (real SMTP configured) or 'outbox' (.eml outbox mode).
-    Form fields (POST, multipart/form-data): csrf_token, record_type, description (required
-        unless a diagnostic order is chosen -> default '<test name> report'), file (JPG / PNG /
-        PDF, verified by magic bytes; empty or unsupported -> 400), diagnostic_order_id
-        (optional; must be this patient's 'ordered' order), send_email ('1').
-    The record + block (+ the completed diagnostic order) commit as ONE transaction; the e-mail is
-    sent afterwards and, when delivered, record.email_sent / email_sent_at / email_recipient are
-    saved. Success: flash block index + SHA-256 + e-mail delivery, 302 to the chart.
-    """
     patient, response = _patient_or_redirect(health_id)
     if response is not None:
         return response
@@ -2946,7 +2470,7 @@ def upload_image(health_id):
     }
     errors: List[str] = []
     if form["record_type"] not in DIAGNOSTIC_RECORD_TYPES:
-        errors.append("Choose a valid record type: Lab Report, Scan or Diagnostic Image.")
+        errors.append("Choose a valid record type: lab report, scan or diagnostic image.")
 
     order = None
     order_problem = False
@@ -3010,7 +2534,7 @@ def upload_image(health_id):
             mime_type=mime_type,
             on_before_commit=complete_diagnostic_order,
         )
-    except Exception as exc:  # noqa: BLE001 - everything was rolled back by store_record_with_block
+    except Exception as exc:
         app.logger.exception("Saving a diagnostic upload for %s failed", patient.health_id)
         flash(
             f"The upload could not be saved and nothing was recorded ({exc.__class__.__name__}). Please try again.",
@@ -3040,7 +2564,7 @@ def upload_image(health_id):
                     filename,
                     block,
                 )
-            except Exception as exc:  # noqa: BLE001 - delivery must never undo a committed upload
+            except Exception as exc:
                 app.logger.exception("E-mailing record #%s failed", record.id)
                 result = {"sent": False, "mode": "error", "error": f"{exc.__class__.__name__}: {exc}"}
             if result.get("sent"):
@@ -3069,18 +2593,12 @@ def upload_image(health_id):
     return redirect(url_for("patient_detail", health_id=patient.health_id))
 
 
-# --------------------------------------------------------------------------- record files & verification
-
 
 @app.route("/records/file/<int:record_id>")
 @login_required
 @role_required("admin", "doctor", "assistant", "pharmacist")
 def record_file(record_id):
-    """Stream a stored document with its verified MIME type (inline; ?download=1 -> attachment).
 
-    Pharmacists may open prescriptions only. Unknown record, a path outside UPLOAD_ROOT or a
-    missing file -> 404. Headers: Cache-Control: private, no-store; X-Content-Type-Options: nosniff.
-    """
     record = _get_or_404(MedicalRecord, record_id, f"Medical record #{record_id} was not found.")
     if g.staff.role == "pharmacist" and record.record_type != "prescription":
         flash("Access denied. Pharmacists can only open prescription documents.", "danger")
@@ -3113,12 +2631,7 @@ def record_file(record_id):
 @login_required
 @role_required("admin", "doctor", "assistant")
 def verify_record_route(record_id):
-    """Re-verify one record against the blockchain.
 
-    ?format=json (or Accept: application/json) -> JSON verify_record() result (HTTP 404 when the
-    record does not exist). Otherwise flash 'VERIFIED' (success) or 'TAMPERING DETECTED' (danger)
-    and 302 to the patient's chart (fragment #record-<id>).
-    """
     db = get_db()
     record = db.get(MedicalRecord, record_id) if _valid_db_id(record_id) else None
     if record is None:
@@ -3161,10 +2674,6 @@ def verify_record_route(record_id):
     return redirect(url_for("patient_detail", health_id=record.patient.health_id) + f"#record-{record_id}")
 
 
-# --------------------------------------------------------------------------- pharmacy
-
-
-# --------------------------------------------------------------------------- administration
 
 
 def _blank_center_form() -> dict:
@@ -3251,36 +2760,7 @@ def _render_admin_approvals(
 @login_required
 @role_required("admin")
 def admin_approvals():
-    """Facility and account approvals, BMDC verification and account creation (admin).
 
-    Template: admin_approvals.html (also re-rendered with 400 by admin_create_center /
-    admin_create_staff on validation errors).
-    Context:
-        centers_by_type (dict[str, list[MedicalCenter]]): 'medical_center', 'diagnostic_center',
-            'pharmacy' (always present, in that order) -> centers by name (.is_approved,
-            .address, .phone, .email, .center_type_label).
-        center_type_labels (dict): CENTER_TYPE_LABELS.
-        pending_doctors (list[Staff]): unapproved doctors, oldest registration first - show
-            .bmdc_number, .specialty, .qualification, .username, .created_at, .center and the
-            full schedule doctor.sorted_chambers (chamber.day_of_week, chamber.hours_label /
-            start_time / end_time, chamber.center.name, chamber.room_or_floor) + Approve button.
-        doctors (list[Staff]): every doctor (approved or not).
-        pharmacists (list[Staff]): every pharmacist (.center = their pharmacy).
-        staff_accounts (list[Staff]): every account ordered admin, doctor, assistant, pharmacist.
-        roles (dict): ROLE_LABELS (create-staff role select).
-        specialties (tuple[str]): SPECIALTIES.
-        all_centers (list[MedicalCenter]): every center ordered by type then name.
-        center_staff_counts (dict[int, int]): center.id -> number of linked staff accounts.
-        pending_counts (dict): doctors, staff, centers awaiting approval.
-        center_form (dict): name, center_type, address, phone, email (str), is_approved (bool).
-        staff_form (dict): username, full_name, role, center_id, specialty, bmdc_number,
-            qualification (str), is_approved (bool).
-        open_form (str | None): 'center' or 'staff' when that form was re-rendered with errors.
-        current_admin_id (int): the signed-in admin (their own account cannot be revoked).
-    Toggle form: POST url_for('toggle_approval', target_type='center'|'staff', target_id=x.id)
-        with csrf_token (optional next). Create forms: POST url_for('admin_create_center') and
-        url_for('admin_create_staff') - see those views for the field names.
-    """
     return _render_admin_approvals()
 
 
@@ -3288,14 +2768,7 @@ def admin_approvals():
 @login_required
 @role_required("admin")
 def admin_create_center():
-    """Create a medical center, diagnostic center or pharmacy (admin).
 
-    Form fields: csrf_token, name (3-150 chars, unique), center_type ('medical_center' |
-    'diagnostic_center' | 'pharmacy'), address (5-255 chars), phone (optional), email
-    (optional), is_approved ('1'; ignored for a pharmacy, which always starts pending and is sent
-    to its licensing review page). Success: flash + 302 to admin_approvals; errors:
-    admin_approvals.html with 400 and the values kept (center_form, open_form='center').
-    """
     db = get_db()
     form = {key: _form_value(key) for key in ("name", "center_type", "address", "phone", "email")}
     form["center_type"] = form["center_type"].lower()
@@ -3320,7 +2793,6 @@ def admin_create_center():
 
     pharmacy_needs_review = form["center_type"] == "pharmacy"
     if pharmacy_needs_review:
-        # A pharmacy is approved only after its six licensing requirements are verified.
         form["is_approved"] = False
     center = MedicalCenter(
         name=form["name"],
@@ -3351,15 +2823,7 @@ def admin_create_center():
 @login_required
 @role_required("admin")
 def admin_create_staff():
-    """Create a staff account (admin).
 
-    Form fields: csrf_token, username, full_name, password, role ('admin' | 'doctor' |
-    'assistant' | 'pharmacist'), center_id, specialty, bmdc_number, qualification,
-    is_approved ('1'). Doctors need a valid, unique BMDC number and a specialty from SPECIALTIES;
-    pharmacists need a pharmacy; doctors and assistants may only be linked to medical or
-    diagnostic centers. Success: flash + 302 to admin_approvals; errors: admin_approvals.html
-    with 400 and the values kept (staff_form, open_form='staff').
-    """
     db = get_db()
     form = {
         key: _form_value(key)
@@ -3449,15 +2913,7 @@ def admin_create_staff():
 @login_required
 @role_required("admin")
 def toggle_approval(target_type, target_id):
-    """Approve / revoke a facility ('center') or a staff account ('staff'); any other type -> 404.
 
-    A pharmacy (or the owner of a pending pharmacy) is approved only when all six Model Pharmacy
-    licensing requirements are verified (otherwise the request is refused with the open items).
-
-    Form fields: csrf_token, next (optional safe relative URL; default admin_approvals).
-    An admin can never revoke their own account (nor the facility their own account belongs to).
-    Unknown id -> 404. Always 302.
-    """
     if target_type not in ("center", "staff"):
         abort(404, description="Unknown approval target.")
     db = get_db()
@@ -3516,7 +2972,6 @@ def toggle_approval(target_type, target_id):
         and member.center.center_type == "pharmacy"
         and not member.center.is_approved
     ):
-        # A self-registered pharmacy owner: approving the owner opens their shop as well.
         member.center.is_approved = True
         approved_pharmacy = member.center.name
     if member.is_approved:
@@ -3540,8 +2995,6 @@ def toggle_approval(target_type, target_id):
     return redirect(target)
 
 
-# --------------------------------------------------------------------------- notifications
-
 
 def _own_notification(notification_id: int) -> Notification:
     note = _get_or_404(Notification, notification_id, "Notification not found.")
@@ -3553,11 +3006,7 @@ def _own_notification(notification_id: int) -> Notification:
 @app.route("/notifications")
 @login_required
 def notifications_page():
-    """The signed-in staff member's notifications, newest first (notifications.html).
 
-    Context: items (list[Notification]: .title, .body, .kind_label, .icon, .created_at, .is_read,
-    .link), unread (int), list_limit (int). Opening an item: url_for('notification_open', ...).
-    """
     db = get_db()
     items = (
         db.query(Notification)
@@ -3577,7 +3026,6 @@ def notifications_page():
 @app.route("/notifications/<int:notification_id>/open")
 @login_required
 def notification_open(notification_id):
-    """Mark one of my notifications as read and go to what it is about (else the list)."""
     note = _own_notification(notification_id)
     if note.read_at is None:
         note.read_at = utcnow()
@@ -3588,38 +3036,18 @@ def notification_open(notification_id):
 @app.route("/notifications/read-all", methods=["POST"])
 @login_required
 def notifications_read_all():
-    """Mark all my notifications as read. Form: csrf_token, next (optional safe relative URL)."""
     db = get_db()
     notifications.mark_read(db, staff_id=g.staff.id)
     db.commit()
     return redirect(_safe_redirect_target(request.form.get("next"), allow_absolute=False) or url_for("notifications_page"))
 
 
-# --------------------------------------------------------------------------- blockchain audit
-
 
 @app.route("/blockchain/audit")
 @login_required
 @role_required("admin")
 def blockchain_audit():
-    """Full blockchain explorer and audit (administrators only; hidden from doctors).
 
-    Template: blockchain_audit.html
-    Context:
-        chain_valid (bool): is_chain_valid() verdict.
-        chain_errors (list[str]): every problem found (empty when valid).
-        report (list[dict]): block_link_report() rows, genesis first: block (BlockchainBlock:
-            .index, .timestamp, .data_hash, .previous_hash, .block_hash, .record_id), hash_ok
-            (bool), link_ok (bool), recomputed_hash (str), is_genesis (bool), record
-            (MedicalRecord | None), patient_health_id (str | None), record_type_label (str).
-        total_blocks (int): number of blocks (genesis included).
-        summary (dict): chain_summary() - total_blocks, valid, errors, tip_index, tip_hash.
-        genesis_ok (bool): block #0 exists with a canonical hash and zero previous hash.
-        broken_blocks (int): blocks whose header hash or link is broken.
-        record_verifications (dict[int, dict]): record_id -> verify_record() result for every
-            anchored record (file-level tamper evidence per block: .valid, .file_intact).
-        tampered_files (int): anchored records whose file no longer verifies.
-    """
     db = get_db()
     summary = chain_summary(db)
     report = block_link_report(db)
@@ -3643,18 +3071,13 @@ def blockchain_audit():
     )
 
 
-# --------------------------------------------------------------------------- pharmacy site
-
-from staff_web.pharmacy import register_pharmacy_site  # noqa: E402
+from staff_web.pharmacy import register_pharmacy_site
 
 register_pharmacy_site(app, sys.modules[__name__])
 
 
-# --------------------------------------------------------------------------- startup
-
 
 def bootstrap() -> None:
-    """Create / migrate the schema and the upload folders, and make sure Genesis block #0 exists."""
     init_db()
     with session_scope() as db:
         ensure_genesis_block(db)

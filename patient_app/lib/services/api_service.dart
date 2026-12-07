@@ -11,12 +11,9 @@ import '../models/medical_record.dart';
 import '../models/patient.dart';
 import '../models/pharmacy_bill.dart';
 
-/// Typed error raised by every [ApiService] call.
 class ApiException implements Exception {
-  /// HTTP status code, or null when the server could not be reached at all.
   final int? statusCode;
 
-  /// Human-readable message, safe to show to the patient.
   final String message;
 
   const ApiException(this.statusCode, this.message);
@@ -36,13 +33,10 @@ class ApiException implements Exception {
 }
 
 enum _AuthMode {
-  /// Public endpoint: never sends the token (login, register).
   none,
 
-  /// Sends the token when one is stored (directory endpoints that may be public).
   optional,
 
-  /// Patient endpoint: a token is mandatory and a 401 ends the session.
   required,
 }
 
@@ -53,16 +47,6 @@ class _Payload {
   const _Payload(this.statusCode, this.data);
 }
 
-/// REST client for the NHRS FastAPI patient API (port 8000).
-///
-/// * Base URL: the hosted production server `https://nhrs.pythonanywhere.com` by default.
-///   `--dart-define=NHRS_API_BASE_URL=<url>` overrides it with any server (e.g. a LAN IP), and
-///   `--dart-define=NHRS_USE_LOCAL=true` targets a locally running API (`http://10.0.2.2:8000` on
-///   the Android emulator, `http://127.0.0.1:8000` on iOS simulator / web / desktop).
-/// * The JWT and the patient's identity are persisted with [FlutterSecureStorage].
-/// * Every request has a timeout and fails with a typed [ApiException].
-/// * A 401 on an authenticated call clears the session and emits on [sessionExpired]; the app
-///   root listens to it and returns to the login screen.
 class ApiService {
   ApiService({
     http.Client? client,
@@ -73,20 +57,14 @@ class ApiService {
         _storage = storage ?? const FlutterSecureStorage(),
         baseUrl = normalizeBaseUrl(baseUrl ?? resolveDefaultBaseUrl());
 
-  /// Compile-time override: `flutter run --dart-define=NHRS_API_BASE_URL=http://<LAN-IP>:8000`.
   static const String configuredBaseUrl = String.fromEnvironment('NHRS_API_BASE_URL');
 
-  /// The hosted NHRS production server (PythonAnywhere), used when nothing overrides it.
   static const String productionBaseUrl = 'https://nhrs.pythonanywhere.com';
 
-  /// Opt into a locally running API during development:
-  /// `flutter run --dart-define=NHRS_USE_LOCAL=true`.
   static const bool useLocalBackend = bool.fromEnvironment('NHRS_USE_LOCAL', defaultValue: false);
 
-  /// The Android emulator reaches the host machine through this alias.
   static const String androidEmulatorBaseUrl = 'http://10.0.2.2:8000';
 
-  /// iOS simulator, web browser and desktop builds run on the host itself.
   static const String localhostBaseUrl = 'http://127.0.0.1:8000';
 
   static const Duration defaultTimeout = Duration(seconds: 20);
@@ -100,14 +78,6 @@ class ApiService {
   static const String _isMinorKey = 'nhrs_is_minor';
   static const List<String> _sessionKeys = <String>[_tokenKey, _healthIdKey, _fullNameKey, _idTypeKey, _isMinorKey];
 
-  /// The base URL used when none is passed to the constructor. Resolution order:
-  /// 1. `--dart-define=NHRS_API_BASE_URL=<url>` always wins (any server / LAN IP).
-  /// 2. `--dart-define=NHRS_USE_LOCAL=true` targets a locally running API
-  ///    (`http://10.0.2.2:8000` on the Android emulator, `http://127.0.0.1:8000` elsewhere).
-  /// 3. In a browser served over HTTPS (the web/iPhone home-screen build hosted by the NHRS
-  ///    server at `/app/`), the page's own origin — the API lives on the same site, so calls
-  ///    are same-origin and need no CORS.
-  /// 4. Otherwise the hosted production server [productionBaseUrl].
   static String resolveDefaultBaseUrl() {
     final configured = configuredBaseUrl.trim();
     if (configured.isNotEmpty) return configured;
@@ -119,11 +89,8 @@ class ApiService {
     return productionBaseUrl;
   }
 
-  /// Matches an explicit `scheme://` prefix such as `http://` or `https://`.
   static final RegExp _schemePrefix = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://');
 
-  /// Trims the value, removes trailing slashes and prepends `http://` when no scheme is given,
-  /// so a common LAN mistake such as `192.168.0.105:8000` or `localhost:8765` still works.
   static String normalizeBaseUrl(String value) {
     var url = value.trim();
     if (url.isNotEmpty && !_schemePrefix.hasMatch(url)) {
@@ -135,43 +102,33 @@ class ApiService {
     return url;
   }
 
-  /// True when [value] parses as an `http`/`https` URL with a non-empty host.
   static bool isUsableBaseUrl(String value) {
     final uri = Uri.tryParse(value);
     if (uri == null) return false;
     return (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
   }
 
-  /// True when [baseUrl] can be used to build request URLs.
   bool get hasUsableBaseUrl => isUsableBaseUrl(baseUrl);
 
-  /// Message shown when the configured server address cannot be used.
   String get invalidBaseUrlMessage =>
       'Invalid NHRS server address "$baseUrl" - use e.g. http://192.168.0.105:8000';
 
   final http.Client _client;
   final FlutterSecureStorage _storage;
 
-  /// Root of the patient API, without a trailing slash.
   final String baseUrl;
 
-  /// Maximum time to wait for any single request.
   final Duration timeout;
 
   final StreamController<String> _sessionExpiredController = StreamController<String>.broadcast();
   String? _token;
   bool _tokenLoaded = false;
 
-  /// Emits a user-facing message whenever the server rejects the stored token (HTTP 401).
   Stream<String> get sessionExpired => _sessionExpiredController.stream;
 
-  // ------------------------------------------------------------------------------- session
-
-  /// The stored access token, or null when signed out.
   Future<String?> getToken() async {
     if (!_tokenLoaded) {
       final stored = await _safeRead(_tokenKey);
-      // A login that finished while storage was being read wins over the stored value.
       if (!_tokenLoaded) {
         _token = (stored == null || stored.trim().isEmpty) ? null : stored.trim();
         _tokenLoaded = true;
@@ -180,7 +137,6 @@ class ApiService {
     return _token;
   }
 
-  /// True when a non-expired token is stored. An expired token is removed.
   Future<bool> isLoggedIn() async {
     final token = await getToken();
     if (token == null) return false;
@@ -191,7 +147,6 @@ class ApiService {
     return true;
   }
 
-  /// Identity cached at sign-in (health ID, name, ID type), or null when signed out.
   Future<SessionIdentity?> getSessionIdentity() async {
     final token = await getToken();
     if (token == null) return null;
@@ -209,11 +164,8 @@ class ApiService {
     );
   }
 
-  /// Signs out: removes the token and the cached identity from this device.
   Future<void> logout() => _clearSession();
 
-  /// True when [token] is a JWT whose `exp` claim is in the past. Opaque or malformed tokens
-  /// return false so the server stays the authority on their validity.
   static bool isJwtExpired(String token, {DateTime? now}) {
     final parts = token.split('.');
     if (parts.length != 3) return false;
@@ -248,9 +200,6 @@ class ApiService {
     }
   }
 
-  /// Ends the session after the server rejected [usedToken]. Concurrent 401s (and a 401 for a
-  /// token that has already been replaced by a new sign-in) are ignored, so the app is
-  /// notified exactly once.
   Future<void> _expireSession(String usedToken) async {
     if (_token == null || _token != usedToken) return;
     _token = null;
@@ -272,21 +221,14 @@ class ApiService {
   Future<void> _safeWrite(String key, String value) async {
     try {
       await _storage.write(key: key, value: value);
-    } on Exception {
-      // Secure storage can be unavailable (e.g. a reset Android keystore). The in-memory
-      // token still keeps this session working; the patient simply signs in again next launch.
-    }
+    } on Exception catch (_) {}
   }
 
   Future<void> _safeDelete(String key) async {
     try {
       await _storage.delete(key: key);
-    } on Exception {
-      // Nothing more can be done if the platform store refuses the delete.
-    }
+    } on Exception catch (_) {}
   }
-
-  // ------------------------------------------------------------------------------- HTTP
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final uri = Uri.parse('$baseUrl$path');
@@ -360,7 +302,6 @@ class ApiService {
     return _Payload(status, _decodeBody(response));
   }
 
-  /// "20 seconds", "1 second" or "500 ms".
   static String _describeDuration(Duration value) {
     final seconds = value.inSeconds;
     if (seconds < 1) return '${value.inMilliseconds} ms';
@@ -405,8 +346,6 @@ class ApiService {
     throw ApiException(payload.statusCode, 'Unexpected response format from the server.');
   }
 
-  // ------------------------------------------------------------------------------- errors
-
   static const Map<String, String> _fieldLabels = {
     'identifier': 'National ID / Unique ID',
     'national_id': 'National ID',
@@ -425,10 +364,6 @@ class ApiService {
 
   static const Set<String> _locationRoots = {'body', 'query', 'path', 'header', 'cookie'};
 
-  /// Turns a FastAPI error body into a readable message.
-  ///
-  /// Handles `{"detail": "text"}`, validation errors `{"detail": [{"loc": [...], "msg": "..."}]}`
-  /// (HTTP 422), a list of plain strings, and non-JSON bodies.
   static String describeErrorBody(int statusCode, String body) {
     final text = body.trim();
     if (text.isNotEmpty) {
@@ -487,7 +422,6 @@ class ApiService {
     return null;
   }
 
-  /// Strips Pydantic prefixes ("Value error, ...") and names raw field keys nicely.
   static String _readable(String message) {
     var text = message.trim();
     for (final prefix in const <String>['Value error, ', 'Assertion failed, ']) {
@@ -526,10 +460,6 @@ class ApiService {
     }
   }
 
-  // ------------------------------------------------------------------------------- auth
-
-  /// POST /api/auth/register (201). Adults (18+) must pass [nationalId]; minors receive a
-  /// system-generated Unique ID. The returned session is stored, so the patient is signed in.
   Future<AuthSession> register({
     required String fullName,
     required String dateOfBirth,
@@ -558,7 +488,6 @@ class ApiService {
     return _startSession(payload);
   }
 
-  /// POST /api/auth/login with a National ID or a Unique ID.
   Future<AuthSession> login(String identifier, String password) async {
     final payload = await _send(
       'POST',
@@ -578,34 +507,26 @@ class ApiService {
     return session;
   }
 
-  // ------------------------------------------------------------------------------- patient
-
-  /// GET /api/patients/me
   Future<Patient> getProfile() async {
     final payload = await _send('GET', '/api/patients/me');
     return Patient.fromJson(_expectObject(payload));
   }
 
-  /// GET /api/patients/me/records (newest first).
   Future<List<MedicalRecord>> getRecords() async {
     final payload = await _send('GET', '/api/patients/me/records');
     return _expectList(payload, MedicalRecord.fromJson);
   }
 
-  /// GET /api/patients/me/records/{id} with linked tests, medicines and surgeries.
   Future<MedicalRecord> getRecordDetail(int id) async {
     final payload = await _send('GET', '/api/patients/me/records/$id');
     return MedicalRecord.fromJson(_expectObject(payload));
   }
 
-  /// GET /api/patients/me/records/{id}/verify: re-hashes the stored file on the server and
-  /// checks it against the blockchain ledger.
   Future<IntegrityResult> verifyRecordIntegrity(int id) async {
     final payload = await _send('GET', '/api/patients/me/records/$id/verify');
     return IntegrityResult.fromJson(_expectObject(payload));
   }
 
-  /// POST /api/patients/me/symptoms (201): triage + a new appointment request.
   Future<SymptomTriageResponse> submitSymptoms(String symptoms, {int? centerId}) async {
     final payload = await _send(
       'POST',
@@ -618,14 +539,11 @@ class ApiService {
     return SymptomTriageResponse.fromJson(_expectObject(payload));
   }
 
-  /// GET /api/patients/me/appointments (newest first).
   Future<List<AppointmentModel>> getAppointments() async {
     final payload = await _send('GET', '/api/patients/me/appointments');
     return _expectList(payload, AppointmentModel.fromJson);
   }
 
-  /// POST /api/patients/me/appointments/{id}/doctor: the patient chooses (or changes) the doctor
-  /// they want to see. Allowed until the consultation starts.
   Future<AppointmentModel> bookDoctor(int appointmentId, int doctorId) async {
     final payload = await _send(
       'POST',
@@ -635,14 +553,11 @@ class ApiService {
     return AppointmentModel.fromJson(_expectObject(payload));
   }
 
-  /// GET /api/patients/me/notifications: newest first, with the unread count.
   Future<NotificationFeed> getNotifications() async {
     final payload = await _send('GET', '/api/patients/me/notifications');
     return NotificationFeed.fromJson(_expectObject(payload));
   }
 
-  /// POST /api/patients/me/notifications/read: marks [ids] (or, when null, every notification)
-  /// as read and returns the new unread count.
   Future<int> markNotificationsRead({List<int>? ids}) async {
     final payload = await _send(
       'POST',
@@ -652,33 +567,26 @@ class ApiService {
     return _expectObject(payload).readInt('unread_count');
   }
 
-  /// GET /api/patients/me/diagnostic-orders
   Future<List<DiagnosticOrderModel>> getDiagnosticOrders() async {
     final payload = await _send('GET', '/api/patients/me/diagnostic-orders');
     return _expectList(payload, DiagnosticOrderModel.fromJson);
   }
 
-  /// GET /api/patients/me/prescriptions: every prescribed medicine with dispense status.
   Future<List<PrescriptionItemModel>> getPrescriptions() async {
     final payload = await _send('GET', '/api/patients/me/prescriptions');
     return _expectList(payload, PrescriptionItemModel.fromJson);
   }
 
-  /// GET /api/patients/me/surgeries
   Future<List<SurgeryOrderModel>> getSurgeries() async {
     final payload = await _send('GET', '/api/patients/me/surgeries');
     return _expectList(payload, SurgeryOrderModel.fromJson);
   }
 
-  /// GET /api/patients/me/bills: pharmacy bills for items handed over at a counter (newest first).
   Future<List<PharmacyBill>> getBills() async {
     final payload = await _send('GET', '/api/patients/me/bills');
     return _expectList(payload, PharmacyBill.fromJson);
   }
 
-  /// GET /api/patients/me/live: an opaque fingerprint of everything the server holds for the
-  /// signed-in patient. It changes whenever a record, appointment, order, dispense, surgery,
-  /// bill or the profile changes, so polling it tells the app when to refetch.
   Future<String> getLiveStamp() async {
     final payload = await _send('GET', '/api/patients/me/live');
     final stamp = _expectObject(payload).readNonEmptyString('stamp');
@@ -688,9 +596,6 @@ class ApiService {
     return stamp;
   }
 
-  // ------------------------------------------------------------------------------- directory
-
-  /// GET /api/centers?center_type=medical_center|diagnostic_center|pharmacy (approved only).
   Future<List<MedicalCenterModel>> getCenters({String? centerType}) async {
     final type = centerType?.trim() ?? '';
     final payload = await _send(
@@ -702,7 +607,6 @@ class ApiService {
     return _expectList(payload, MedicalCenterModel.fromJson);
   }
 
-  /// GET /api/doctors?specialty=... (approved doctors with BMDC number and chamber schedule).
   Future<List<DoctorSuggestion>> getDoctors({String? specialty}) async {
     final wanted = specialty?.trim() ?? '';
     final payload = await _send(
@@ -714,28 +618,17 @@ class ApiService {
     return _expectList(payload, DoctorSuggestion.fromJson);
   }
 
-  // ------------------------------------------------------------------------------- files
-
-  /// File URL authenticated by the `Authorization` header (used for inline image previews).
   String getFileUrl(int recordId) => '$baseUrl/api/files/$recordId';
 
-  /// File URL authenticated by the `?token=` query parameter, for external apps (PDF viewer,
-  /// browser) that cannot send an Authorization header.
   String getFileDownloadUrl(int recordId, String token) =>
       '$baseUrl/api/files/$recordId?token=${Uri.encodeQueryComponent(token)}';
 
-  /// Headers that authenticate a request made outside this service (e.g. Image.network).
   Map<String, String> authorizationHeaders(String token) => <String, String>{'Authorization': 'Bearer $token'};
 
-  /// Releases the HTTP client and closes the session stream.
   void dispose() {
     _sessionExpiredController.close();
     _client.close();
   }
 }
 
-/// The app-wide API client.
-///
-/// It is a variable (not final) so widget tests can install an [ApiService] backed by a mock
-/// HTTP client before pumping the app; production code never reassigns it.
 ApiService apiService = ApiService();

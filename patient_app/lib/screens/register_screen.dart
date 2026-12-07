@@ -8,19 +8,12 @@ import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'home_shell.dart';
 
-// Client-side checks mirror shared/auth_utils.py so most mistakes are caught before the request;
-// the server re-validates everything and its messages are shown when it disagrees.
 final RegExp _nidPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{2,49}$');
 final RegExp _emailPattern = RegExp(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$");
 final RegExp _phonePattern = RegExp(r'^\+?[0-9 ()-]{6,30}$');
 const int _minPasswordLength = 8;
 const List<String> _genders = <String>['Male', 'Female', 'Other'];
 
-/// Patient self-registration.
-///
-/// Adults (18+) register with their National ID. For patients under 18 the NID field is
-/// replaced by a banner: the server issues a Unique Health ID (UID-YYYY-NNNNNN), which is shown
-/// in a confirmation dialog after registration.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -176,7 +169,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Patient Account')),
+      appBar: AppBar(title: const Text('Create patient account')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -222,9 +215,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           key: const Key('register-submit'),
                           onPressed: _submitting ? null : _submit,
                           icon: _submitting
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-                              : const Icon(Icons.how_to_reg_outlined),
-                          label: Text(_submitting ? 'Creating account...' : 'Create Account'),
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.how_to_reg_outlined, size: 18),
+                          label: Text(_submitting ? 'Creating account…' : 'Create account'),
                         ),
                       ),
                     ),
@@ -247,7 +240,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final age = _age;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -375,7 +368,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildContactCard() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -476,7 +469,7 @@ class _RegistrationSuccessDialogState extends State<_RegistrationSuccessDialog> 
             'at medical centers, diagnostic centers and pharmacies.'
         : 'Use your National ID to sign in, and show it at medical centers, diagnostic centers and pharmacies.';
     return AlertDialog(
-      icon: const Icon(Icons.check_circle_rounded, color: Palette.verified, size: 48),
+      icon: const Icon(Icons.check_circle_outline, color: Palette.verified, size: 32),
       title: const Text('Registration Successful', textAlign: TextAlign.center),
       content: SingleChildScrollView(
         child: Column(
@@ -484,51 +477,42 @@ class _RegistrationSuccessDialogState extends State<_RegistrationSuccessDialog> 
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Welcome, ${session.fullName}.',
+              'Account created for ${session.fullName}',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Palette.textMuted),
             ),
             const SizedBox(height: 16),
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0.92, end: 1),
-              duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 380),
-              curve: Curves.easeOutBack,
-              builder: (context, value, child) => Transform.scale(scale: value, child: child),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                decoration: BoxDecoration(color: Palette.ice, borderRadius: BorderRadius.circular(14)),
-                child: Column(
-                  children: [
-                    const Text(
-                      'YOUR HEALTH ID',
-                      style: TextStyle(
-                        color: Palette.navy,
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                        fontWeight: FontWeight.w700,
-                      ),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Palette.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Palette.divider),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'Your health ID',
+                    style: TextStyle(color: Palette.textFaint, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    session.healthId,
+                    key: const Key('registered-health-id'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Palette.text,
+                      fontFamily: Palette.mono,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w500,
                     ),
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      session.healthId,
-                      key: const Key('registered-health-id'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Palette.navy,
-                        fontFamily: 'monospace',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'ID type: ${session.idType}',
-                      style: const TextStyle(color: Palette.blue, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'ID type: ${session.idType}',
+                    style: const TextStyle(color: Palette.textMuted, fontSize: 13),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -539,7 +523,7 @@ class _RegistrationSuccessDialogState extends State<_RegistrationSuccessDialog> 
               child: TextButton.icon(
                 onPressed: _copy,
                 icon: Icon(_copied ? Icons.check_rounded : Icons.content_copy_rounded, size: 18),
-                label: Text(_copied ? 'Copied' : 'Copy Health ID'),
+                label: Text(_copied ? 'Copied' : 'Copy health ID'),
               ),
             ),
           ],
@@ -548,7 +532,7 @@ class _RegistrationSuccessDialogState extends State<_RegistrationSuccessDialog> 
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
           child: const Text('Continue to My Records'),
         ),
       ],
@@ -556,7 +540,6 @@ class _RegistrationSuccessDialogState extends State<_RegistrationSuccessDialog> 
   }
 }
 
-/// Gives any tappable child a subtle press-in scale without intercepting its gesture.
 class _PressableScale extends StatefulWidget {
   const _PressableScale({required this.child});
 

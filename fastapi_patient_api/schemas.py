@@ -1,10 +1,3 @@
-"""Pydantic v2 request/response models for the NHRS patient API.
-
-Response field names match the ``to_dict()`` output of the ORM models in shared/models.py and
-shared/symptom_triage.py, so routers can build responses with ``Schema.model_validate(obj.to_dict())``
-(or directly from ORM objects via ``from_attributes``).
-"""
-
 from datetime import datetime
 from typing import List, Optional
 
@@ -13,15 +6,8 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 from shared.auth_utils import ADULT_AGE, NID_PATTERN, UNIQUE_ID_PREFIX
 from shared.models import GENDERS, calculate_age
 
-# --------------------------------------------------------------------------- authentication
-
 
 class RegisterRequest(BaseModel):
-    """Patient self-registration (mobile app).
-
-    Adults (>= 18) must supply national_id. For minors (< 18) national_id is ignored and the
-    server issues a Unique ID (UID-<year>-<6 digits>).
-    """
 
     full_name: str = Field(..., min_length=3, max_length=100)
     date_of_birth: str = Field(..., description="YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -66,12 +52,11 @@ class RegisterRequest(BaseModel):
             if self.national_id.upper().startswith(f"{UNIQUE_ID_PREFIX}-"):
                 raise ValueError("national_id cannot start with 'UID-' (reserved for system-generated Unique IDs)")
         else:
-            self.national_id = None  # minors receive a system-generated Unique ID
+            self.national_id = None
         return self
 
 
 class LoginRequest(BaseModel):
-    """Login with a National ID or a Unique ID. Accepts {"identifier": ...} or legacy {"national_id": ...}."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -95,8 +80,6 @@ class TokenResponse(BaseModel):
     full_name: str
     is_minor: bool
 
-
-# --------------------------------------------------------------------------- patient profile & records
 
 
 class PatientProfileResponse(BaseModel):
@@ -202,8 +185,6 @@ class IntegrityVerificationResponse(BaseModel):
     message: str
 
 
-# --------------------------------------------------------------------------- symptom triage & directory
-
 
 class SymptomSubmissionRequest(BaseModel):
     symptoms: str = Field(..., min_length=3, max_length=2000)
@@ -303,8 +284,6 @@ class DiagnosticOrderResponse(BaseModel):
     completed_at: Optional[datetime] = None
 
 
-# --------------------------------------------------------------------------- pharmacy bills & live updates
-
 
 class PharmacyBillItemResponse(BaseModel):
     id: int
@@ -322,7 +301,6 @@ class PharmacyBillItemResponse(BaseModel):
 
 
 class PharmacyBillResponse(BaseModel):
-    """A pharmacy sale: amounts are decimal Taka strings ("123.50"); *_paisa are the exact integers."""
 
     id: int
     bill_number: Optional[str] = None
@@ -348,16 +326,12 @@ class PharmacyBillResponse(BaseModel):
 
 
 class LiveStampResponse(BaseModel):
-    """Changes whenever anything visible to the signed-in patient changes (poll it, then refetch)."""
 
     stamp: str
 
 
-# --------------------------------------------------------------------------- doctor choice & notifications
-
 
 class BookDoctorRequest(BaseModel):
-    """The doctor the patient wants to see (any approved doctor from /api/doctors)."""
 
     doctor_id: int = Field(..., ge=1)
 
@@ -383,7 +357,6 @@ class NotificationFeedResponse(BaseModel):
 
 
 class MarkNotificationsReadRequest(BaseModel):
-    """ids to mark as read; omit (or send null) to mark every notification as read."""
 
     ids: Optional[List[int]] = Field(default=None, max_length=500)
 

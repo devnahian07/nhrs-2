@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Appointments &amp; Symptom Intake{% endblock %}
+{% block title %}Appointments &amp; symptom intake{% endblock %}
 
-{#- Health ID badge group: NID / UID type badge, the ID itself and a Minor badge for patients under 18. -#}
 {% macro health_id_badges(patient) -%}
   {%- if patient -%}
     <span class="{{ 'badge-nid' if patient.national_id else 'badge-uid' }}" title="{{ patient.id_type }}">{{ patient.id_label }}</span>
@@ -13,8 +12,6 @@
   {%- endif -%}
 {%- endmacro %}
 
-{#- Doctor <select> for booking / changing the doctor the PATIENT chose: matching specialties first.
-    Pre-selects only the doctor already booked; nothing is chosen automatically. -#}
 {% macro doctor_select(select_id, rec_ids, current_id) -%}
   {%- set recommended = assignable_doctors|selectattr('id', 'in', rec_ids)|list -%}
   {%- set others = assignable_doctors|rejectattr('id', 'in', rec_ids)|list -%}
@@ -92,7 +89,7 @@
     background: var(--nhrs-ice);
     color: var(--nhrs-navy);
     font-size: 0.74rem;
-    font-weight: 700;
+    font-weight: 500;
   }
   .status-pill.is-active .pill-count {
     background: rgba(255, 255, 255, 0.25);
@@ -115,7 +112,7 @@
     color: var(--nhrs-navy);
     font-family: var(--nhrs-mono);
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: 500;
   }
   .appt-title {
     display: flex;
@@ -124,7 +121,7 @@
     gap: 0.5rem;
     margin: 0;
     font-size: 1.02rem;
-    font-weight: 700;
+    font-weight: 500;
   }
   .appt-title a {
     color: var(--nhrs-navy);
@@ -139,9 +136,9 @@
     margin-right: 0.15rem;
     color: var(--nhrs-muted);
     font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .appt-facts {
     display: grid;
@@ -153,9 +150,9 @@
   .appt-facts dt {
     color: var(--nhrs-muted);
     font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .appt-facts dd {
     margin: 0.1rem 0 0;
@@ -169,7 +166,7 @@
   .appt-assign .assign-label {
     color: var(--nhrs-navy);
     font-size: 0.82rem;
-    font-weight: 700;
+    font-weight: 500;
     white-space: nowrap;
   }
   .appt-closed {
@@ -191,7 +188,7 @@
   }
   .symptom-counter.is-near-limit {
     color: var(--nhrs-amber);
-    font-weight: 700;
+    font-weight: 500;
   }
   .list-summary {
     color: var(--nhrs-muted);
@@ -216,7 +213,7 @@
 <header class="page-header u-rise-in">
   <div>
     <span class="page-eyebrow"><i class="fa-solid fa-hospital-user me-1" aria-hidden="true"></i>Center intake &amp; doctor booking</span>
-    <h1 class="page-title">Appointments &amp; Symptom Intake</h1>
+    <h1 class="page-title">Appointments &amp; symptom intake</h1>
     <p class="page-subtitle">
       Record walk-in symptoms and book the doctor the patient chooses.
       {% if my_center %}
@@ -226,7 +223,7 @@
   </div>
   <div class="page-actions">
     <a class="btn btn-outline-teal u-press" href="{{ url_for('register_patient') }}">
-      <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register Patient
+      <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Register patient
     </a>
     <a class="btn btn-soft u-press" href="{{ url_for('dashboard') }}">
       <i class="fa-solid fa-gauge-high me-1" aria-hidden="true"></i>Dashboard
@@ -235,13 +232,12 @@
 </header>
 
 <div class="row g-4">
-  {# ---------------------------------------------------------------- walk-in intake #}
   <div class="col-xl-4">
     <div class="intake-sticky">
       <section class="section-card intake-card u-rise-in" id="intake" aria-labelledby="intake-title">
         <div class="section-card-header">
           <h2 class="section-card-title" id="intake-title">
-            <i class="fa-solid fa-notes-medical" aria-hidden="true"></i>Walk-in Symptom Intake
+            <i class="fa-solid fa-notes-medical" aria-hidden="true"></i>Walk-in symptom intake
           </h2>
         </div>
         <div class="section-card-body">
@@ -303,7 +299,7 @@
             </div>
 
             <button type="submit" class="btn btn-teal w-100 u-press" id="intakeSubmit">
-              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><span id="intakeSubmitLabel">{{ 'Record & Book' if form['doctor_id'] else 'Record Intake' }}</span>
+              <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><span id="intakeSubmitLabel">{{ 'Record & Book' if form['doctor_id'] else 'Record intake' }}</span>
             </button>
           </form>
         </div>
@@ -311,12 +307,11 @@
     </div>
   </div>
 
-  {# ---------------------------------------------------------------- appointment list #}
   <div class="col-xl-8">
     <section class="section-card u-rise-in" aria-labelledby="list-title">
       <div class="section-card-header">
         <h2 class="section-card-title" id="list-title">
-          <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>All Appointments
+          <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>All appointments
         </h2>
         <span class="list-summary">
           {{ status_counts['active'] }} active &middot; {{ status_counts['completed'] }} completed &middot; {{ status_counts['all'] }} total
@@ -464,7 +459,7 @@
                   {% endfor %}
                 </select>
                 <button type="submit" class="btn btn-sm btn-teal"{% if not assignable_doctors %} disabled{% endif %}>
-                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor_id else 'Book Doctor' }}
+                  <i class="fa-solid fa-user-check me-1" aria-hidden="true"></i>{{ 'Change Doctor' if a.doctor_id else 'Book doctor' }}
                 </button>
               </form>
             {% else %}
@@ -476,7 +471,7 @@
             <div class="queue-actions">
               {% if a.patient.health_id %}
                 <a class="btn btn-sm btn-outline-teal" href="{{ url_for('patient_detail', health_id=a.patient.health_id) }}">
-                  <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open Chart
+                  <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Open chart
                 </a>
               {% endif %}
               {% if rec_ids and a.status != 'completed' %}
@@ -526,7 +521,7 @@
     var submitLabel = document.getElementById("intakeSubmitLabel");
     if (doctor && submitLabel) {
       var updateLabel = function () {
-        submitLabel.textContent = doctor.value ? "Record & Book" : "Record Intake";
+        submitLabel.textContent = doctor.value ? "Record & Book" : "Record intake";
       };
       doctor.addEventListener("change", updateLabel);
       updateLabel();

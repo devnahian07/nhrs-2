@@ -9,9 +9,6 @@ import '../theme/palette.dart';
 import '../widgets/fade_slide_in.dart';
 import 'notifications_screen.dart';
 
-/// Bills tab: pharmacy bills for medicines and other items handed over at a pharmacy counter,
-/// with an outstanding-balance summary and an itemised receipt for each bill. Bills are paid
-/// at the counter; this screen shows their paid / unpaid status and updates live.
 class BillsScreen extends StatefulWidget {
   const BillsScreen({super.key});
 
@@ -20,7 +17,6 @@ class BillsScreen extends StatefulWidget {
 }
 
 class _BillsScreenState extends State<BillsScreen> with LiveRefreshMixin<BillsScreen> {
-  /// Shared with an open receipt sheet so it follows live updates (e.g. a bill marked paid).
   final ValueNotifier<List<PharmacyBill>> _bills = ValueNotifier<List<PharmacyBill>>(const <PharmacyBill>[]);
   bool _loading = true;
   bool _loadedOnce = false;
@@ -44,8 +40,6 @@ class _BillsScreenState extends State<BillsScreen> with LiveRefreshMixin<BillsSc
     await _load(silent: true);
   }
 
-  /// Loads the bills. A [silent] reload (live update) keeps the current list on screen, never
-  /// shows the loading state and does not report errors.
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -86,7 +80,7 @@ class _BillsScreenState extends State<BillsScreen> with LiveRefreshMixin<BillsSc
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pharmacy Bills'), actions: const [NotificationBell(), SizedBox(width: 4)]),
+      appBar: AppBar(title: const Text('Pharmacy bills'), actions: const [NotificationBell(), SizedBox(width: 4)]),
       body: AnimatedSwitcher(
         duration: Motion.medium,
         switchInCurve: Motion.emphasized,
@@ -148,10 +142,6 @@ class _BillsScreenState extends State<BillsScreen> with LiveRefreshMixin<BillsSc
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------------------------
-
 class _BillsSummaryCard extends StatelessWidget {
   final List<PharmacyBill> bills;
 
@@ -167,56 +157,52 @@ class _BillsSummaryCard extends StatelessWidget {
 
     return Container(
       key: const Key('bills-summary'),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: const LinearGradient(
-          colors: <Color>[Palette.navy, Palette.blue],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: const <BoxShadow>[BoxShadow(color: Color(0x22000000), blurRadius: 12, offset: Offset(0, 4))],
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Palette.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.account_balance_wallet_outlined, color: Palette.sky, size: 20),
-              const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'Outstanding at pharmacies',
-                  style: TextStyle(color: Palette.ice, fontWeight: FontWeight.w600, fontSize: 13),
+                  style: TextStyle(color: Palette.textMuted, fontSize: 13),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
-                child: Text(
-                  allPaid ? 'All paid' : '${unpaid.length} unpaid',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11.5),
-                ),
+              StatusBadge(
+                label: allPaid ? 'All paid' : '${unpaid.length} unpaid',
+                tone: allPaid ? StatusTone.neutral : StatusTone.pending,
+                showIcon: false,
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           AnimatedSwitcher(
             duration: Motion.medium,
             transitionBuilder: fadeScaleTransition,
             child: Text(
               formatTaka(unpaidTotal),
               key: ValueKey<int>(unpaidTotal),
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 30, letterSpacing: 0.2),
+              style: const TextStyle(
+                color: Palette.text,
+                fontWeight: FontWeight.w500,
+                fontSize: 28,
+                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            allPaid ? 'Nothing to pay right now.' : 'Pay at the pharmacy counter; the bill updates here automatically.',
-            style: const TextStyle(color: Palette.ice, fontSize: 12.5, height: 1.35),
+            allPaid ? 'Nothing to pay right now' : 'Pay at the pharmacy counter; the bill updates here automatically.',
+            style: const TextStyle(color: Palette.textFaint, fontSize: 12.5, height: 1.4),
           ),
-          const SizedBox(height: 14),
-          const Divider(color: Color(0x33FFFFFF), height: 1),
+          const SizedBox(height: 16),
+          const Divider(height: 1),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -245,17 +231,21 @@ class _SummaryFigure extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Palette.text,
+            fontWeight: FontWeight.w500,
+            fontSize: 16,
+            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(color: Palette.sky, fontSize: 12)),
+        Text(label, style: const TextStyle(color: Palette.textFaint, fontSize: 12)),
       ],
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Bill card
-// ---------------------------------------------------------------------------------------------
 
 class _BillCard extends StatelessWidget {
   final PharmacyBill bill;
@@ -276,11 +266,9 @@ class _BillCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: Palette.ice, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.local_pharmacy_outlined, color: Palette.blue),
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.local_pharmacy_outlined, size: 20, color: Palette.textFaint),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -291,7 +279,7 @@ class _BillCard extends StatelessWidget {
                       bill.pharmacyName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Palette.text),
+                      style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: Palette.text),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -299,13 +287,12 @@ class _BillCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Palette.textMuted,
-                        fontFamily: 'monospace',
+                        color: Palette.textFaint,
+                        fontFamily: Palette.mono,
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       '${formatDateTimeLabel(bill.createdAt)}  ·  ${bill.itemCountLabel}',
                       style: const TextStyle(color: Palette.textMuted, fontSize: 12.5),
@@ -313,15 +300,20 @@ class _BillCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
                     bill.totalLabel,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Palette.navy),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 16,
+                      color: Palette.text,
+                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   AnimatedSwitcher(
                     duration: Motion.medium,
                     transitionBuilder: fadeScaleTransition,
@@ -336,10 +328,6 @@ class _BillCard extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Receipt sheet
-// ---------------------------------------------------------------------------------------------
 
 class _BillReceiptSheet extends StatelessWidget {
   final int billId;
@@ -407,26 +395,25 @@ class _BillReceiptSheet extends StatelessWidget {
               children: [
                 Text(
                   bill.pharmacyName,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: Palette.text),
+                  style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 18, color: Palette.text),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   bill.billNumber,
                   style: const TextStyle(
-                    color: Palette.textMuted,
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.w600,
+                    color: Palette.textFaint,
+                    fontFamily: Palette.mono,
                     fontSize: 12.5,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           StatusBadge(label: bill.statusLabel, tone: tone),
         ],
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       MessageBanner(
         tone: bill.isPaid ? BannerTone.success : BannerTone.warning,
         icon: bill.isPaid ? Icons.check_circle_outline : Icons.schedule_rounded,
@@ -441,7 +428,7 @@ class _BillReceiptSheet extends StatelessWidget {
       ),
       Card(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Column(
             children: [
               if (bill.items.isEmpty)
@@ -460,12 +447,12 @@ class _BillReceiptSheet extends StatelessWidget {
       const SizedBox(height: 12),
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             children: [
               _AmountRow(label: 'Subtotal', value: formatTaka(bill.subtotalPaisa)),
               if (bill.hasDiscount) _AmountRow(label: 'Discount', value: '- ${formatTaka(bill.discountPaisa)}'),
-              const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider()),
+              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
               _AmountRow(label: 'Total', value: bill.totalLabel, emphasized: true),
             ],
           ),
@@ -479,7 +466,7 @@ class _BillReceiptSheet extends StatelessWidget {
       const SectionHeader(title: 'Pharmacy', icon: Icons.storefront_outlined),
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -522,13 +509,17 @@ class _BillItemRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.productName,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Palette.text),
+                  style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14.5, color: Palette.text),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Text(
                 formatTaka(item.lineTotalPaisa),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Palette.text),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  color: Palette.text,
+                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
@@ -538,22 +529,22 @@ class _BillItemRow extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              StatusBadge(label: item.categoryLabel, tone: StatusTone.info, showIcon: false),
+              StatusBadge(label: item.categoryLabel, tone: StatusTone.neutral, showIcon: false),
               Text(item.quantityLabel, style: const TextStyle(color: Palette.textMuted, fontSize: 12.5)),
             ],
           ),
           if (prescribed != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.medication_outlined, size: 15, color: Palette.verified),
-                const SizedBox(width: 6),
+                const Icon(Icons.medication_outlined, size: 16, color: Palette.textFaint),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     recordId == null
                         ? 'Prescribed: $prescribed'
                         : 'Prescribed: $prescribed (Prescription #$recordId)',
-                    style: const TextStyle(color: Palette.verified, fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: const TextStyle(color: Palette.textMuted, fontSize: 12.5),
                   ),
                 ),
               ],
@@ -575,23 +566,25 @@ class _AmountRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = emphasized
-        ? const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Palette.navy)
+        ? const TextStyle(fontWeight: FontWeight.w500, fontSize: 17, color: Palette.text)
         : const TextStyle(color: Palette.textMuted, fontSize: 14);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           Expanded(child: Text(label, style: style)),
-          Text(value, style: style.copyWith(color: emphasized ? Palette.navy : Palette.text)),
+          Text(
+            value,
+            style: style.copyWith(
+              color: Palette.text,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
         ],
       ),
     );
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Loading skeleton (static, so it never keeps the frame scheduler busy)
-// ---------------------------------------------------------------------------------------------
 
 class _BillsSkeleton extends StatelessWidget {
   const _BillsSkeleton({super.key});
@@ -610,7 +603,7 @@ class _BillsSkeleton extends StatelessWidget {
       children: [
         Semantics(
           label: 'Loading your pharmacy bills',
-          child: bone(double.infinity, 150, radius: 16),
+          child: bone(double.infinity, 150, radius: 12),
         ),
         const SizedBox(height: 20),
         for (var i = 0; i < 3; i++) ...[
@@ -619,7 +612,7 @@ class _BillsSkeleton extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  bone(44, 44, radius: 12),
+                  bone(20, 20, radius: 6),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
