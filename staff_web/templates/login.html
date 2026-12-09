@@ -20,27 +20,6 @@
     <p class="login-hero-lead">
       The staff portal for doctors, medical assistants, diagnostic centers, approved pharmacies and administrators
     </p>
-
-    <figure class="sealed-record" aria-label="Example of a sealed prescription">
-      <div class="sr-head">
-        <span class="sr-type">Prescription</span>
-        <span class="sr-id">Record #1 &middot; 06 Dec 2026</span>
-      </div>
-      <div class="sr-patient">
-        <span class="sr-name">Al Nahian Demo Patient</span>
-        <span class="sr-mono">NID-0001-DEMO</span>
-      </div>
-      <p class="sr-dx">Pharyngitis, initial consultation</p>
-      <ol class="sr-rx">
-        <li><span>Amoxicillin 500mg</span><span class="sr-dose">1 capsule &middot; 3 times daily &middot; 7 days</span></li>
-        <li><span>Paracetamol 500mg</span><span class="sr-dose">1 tablet &middot; every 6 hours as needed &middot; 5 days</span></li>
-      </ol>
-      <div class="sr-sign">Dr. John Doe, MD</div>
-      <div class="sr-ledger">
-        <span class="sr-seal"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Verified</span>
-        <span class="sr-hash">Block #1 &middot; sha256 fc97fa&hellip;08c266f</span>
-      </div>
-    </figure>
     <ul class="login-features u-stagger">
       <li style="--i:0">
         <span class="feature-icon" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
@@ -61,7 +40,7 @@
     </ul>
     <p class="login-hero-note">
       <i class="fa-solid fa-mobile-screen-button me-1" aria-hidden="true"></i>
-      Patients use the NHRS mobile app with their NID or Unique ID (demo: <span class="id-chip">NID-0001-DEMO</span> or <span class="id-chip">UID-2026-0001</span>).
+      Patients use the NHRS mobile app with their NID or Unique ID
     </p>
   </section>
 
@@ -134,44 +113,6 @@
       </div>
     </div>
 
-    <div class="card demo-box mt-3 u-rise-in">
-      <div class="card-body p-3">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h3 class="h6 mb-0">Demo credentials</h3>
-          <span class="text-secondary small">Click a row to fill the form</span>
-        </div>
-        <div class="table-responsive">
-          <table class="table table-sm table-hover align-middle mb-0 demo-cred-table">
-            <thead>
-              <tr>
-                <th scope="col">Role</th>
-                <th scope="col">Username</th>
-                <th scope="col">Password</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% set demo_accounts = [
-                ('admin', 'Administrator', 'admin', 'AdminPass123!'),
-                ('doctor', 'Doctor - Cardiologist', 'dr_john', 'DoctorPass123!'),
-                ('doctor', 'Doctor - Neurologist', 'dr_ayesha', 'DoctorPass123!'),
-                ('doctor', 'Doctor - Pulmonologist', 'dr_karim', 'DoctorPass123!'),
-                ('doctor', 'Doctor - Pediatrician', 'dr_nadia', 'DoctorPass123!'),
-                ('assistant', 'Medical Assistant (Diagnostic Hub)', 'assistant_sarah', 'AssistPass123!'),
-                ('pharmacist', 'Pharmacist (CarePlus Pharmacy)', 'pharma_rahim', 'PharmaPass123!'),
-              ] %}
-              {% for demo_role, demo_label, demo_username, demo_password in demo_accounts %}
-                <tr class="demo-cred" data-username="{{ demo_username }}" data-password="{{ demo_password }}" tabindex="0" role="button"
-                    aria-label="Fill the sign-in form with {{ demo_username }}">
-                  <td><span class="demo-role">{{ demo_label }}</span></td>
-                  <td><code>{{ demo_username }}</code></td>
-                  <td><code>{{ demo_password }}</code></td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
   </section>
 </div>
 {% endblock %}
@@ -204,29 +145,6 @@
         }
       });
     }
-    function fillDemo(row) {
-      if (!usernameInput || !passwordInput) {
-        return;
-      }
-      usernameInput.value = row.getAttribute("data-username") || "";
-      passwordInput.value = row.getAttribute("data-password") || "";
-      document.querySelectorAll(".demo-cred.is-selected").forEach(function (other) {
-        other.classList.remove("is-selected");
-      });
-      row.classList.add("is-selected");
-      passwordInput.focus();
-    }
-    document.querySelectorAll(".demo-cred").forEach(function (row) {
-      row.addEventListener("click", function () {
-        fillDemo(row);
-      });
-      row.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          fillDemo(row);
-        }
-      });
-    });
   })();
 </script>
 {% endblock %}
